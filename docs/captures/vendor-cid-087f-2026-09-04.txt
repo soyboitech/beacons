@@ -1,0 +1,185 @@
+SIG company ID 0x087F ("PCAM-CID") capture extract, 2026-09-04
+Source: firmware/tools/detection logs/drive_home_9-4.log, a 391,005-line / 34 MB run of
+firmware/tools/capture-log.py. That directory is gitignored by the .gitignore pattern
+"firmware/tools/detection logs/", and so is every *.log in the tree by the "*.log" pattern in the
+same file, so nothing in the raw file can be checked from the repo. This extract is the evidence
+base for the { 0, 0x087F, "PCAM-CID", VG_PCAM } row in firmware/lib/acab_core/vendor_capture.h and
+is committed so that row can be re-checked without the raw files: every raw 0x087F advert line from
+the three cited logs that carry advert bytes at all (drive_home_9-4, aug-9-drive2, compare-dual),
+plus the name-only sightings from the two that do not (camarillo_drive, santabarbara).
+Board: rev-A beacon board on /dev/cu.usbmodem101, ACAB capture build. Local wall clock:
+"capture start" 10:11:40, last data line 14:20:23, "capture end" 14:20:24.
+
+HOW THE LINES WERE SELECTED
+Every line carrying "adv=" was hex-decoded and walked as AD structures (length byte, type byte,
+payload; stop on a zero length byte), and a line was kept only when a walked AD type 0xFF carried
+0x7F 0x08 as its first two payload bytes, which is company ID 0x087F little-endian on the wire. A
+substring search for "7F08" inside the advert hex returns 31 lines in drive_home_9-4.log; the walk
+returns 27. The four extra are the reason the walk matters, and they are listed at the bottom of
+this file: three are Apple 0x004C manufacturer payloads that happen to contain the byte pair, and
+one is a 0x16 service-data structure under UUID 0xFCF1. None is a 0x087F device.
+
+1. POPULATION IN drive_home_9-4.log
+19 distinct MACs carry company ID 0x087F. 10 advertise a PCAM_ name, 9 do not:
+  PCAM_       xx:xx:xx:xx:xx:xx PCAM_xxxxxx   xx:xx:xx:xx:xx:xx PCAM_xxxxxx
+              xx:xx:xx:xx:xx:xx PCAM_xxxxxx   xx:xx:xx:xx:xx:xx PCAM_xxxxxx
+              xx:xx:xx:xx:xx:xx PCAM_xxxxxx   xx:xx:xx:xx:xx:xx PCAM_xxxxxx
+              xx:xx:xx:xx:xx:xx PCAM_xxxxxx   xx:xx:xx:xx:xx:xx PCAM_xxxxxx
+              xx:xx:xx:xx:xx:xx PCAM_xxxxxx   xx:xx:xx:xx:xx:xx PCAM_xxxxxx
+  other       xx:xx:xx:xx:xx:xx CFQUnnnnnn    xx:xx:xx:xx:xx:xx GVnnnnnnn
+              xx:xx:xx:xx:xx:xx CFQUnnnnnn    xx:xx:xx:xx:xx:xx Fnnnnn
+              xx:xx:xx:xx:xx:xx GVnnnnnnn     xx:xx:xx:xx:xx:xx CFQUnnnnnn
+              xx:xx:xx:xx:xx:xx GVnnnnnnn     xx:xx:xx:xx:xx:xx Wnnnnn
+              xx:xx:xx:xx:xx:xx PCTGW_nnnnn
+The vendor_capture.h row comment SAID "Ten devices on the 2026-09-04 drive alone" when this extract
+was written. Ten is the PCAM_ count, not the 0x087F count: nineteen devices on that drive carry the
+company ID. The header's EVIDENCE BASE paragraph has since been corrected from this file and
+now reads "24 distinct MACs across the three logs that record advert bytes (drive_home_9-4
+holds 19 of them)", so the two agree.
+Two more logs add 5 devices, so 24 distinct MACs total: aug-9-drive2 has xx:xx:xx:xx:xx:xx
+PCAM_xxxxxx, xx:xx:xx:xx:xx:xx HVnnnnnnn and xx:xx:xx:xx:xx:xx HVnnnnnnn; compare-dual has
+xx:xx:xx:xx:xx:xx PCAM_xxxxxx and xx:xx:xx:xx:xx:xx nnnnnnn.
+
+2. TWO ADVERT SHAPES, NOT ONE
+The population splits cleanly, 12 devices each across the three logs.
+  shape A  02 01 06 | 09 FF 7F08 0A 01 <4 varying> | 0C 09 "PCAM_" + last 3 MAC bytes in hex
+  shape B  02 01 06 | 0E FF 7F08 00 00 00 <8 BCD bytes> | <len> 09 <name>
+In drive_home_9-4.log that is 17 shape-A lines and 10 shape-B lines. The name rule holds for all 12
+shape-A devices with no exceptions: the Complete Local Name is exactly "PCAM_" plus the last three
+address bytes uppercase. No shape-B name restates its address. The shape-B name length varies with
+the name, so the name AD length byte is 0x07 to 0x0C, and only the manufacturer structure is fixed
+width there. The 8 trailing shape-B bytes are BCD-valid in every nibble for all 12 devices (16
+digits) and always start 08. Their leading 8 digits cluster the devices into four runs: 08nnnnnn
+(5 devices), 08nnnnnn (4), 08nnnnnn (2), 08nnnnnn (1).
+The vendor_capture.h row comment recorded shape A only and called the field shape "byte-identical in
+every sighting" when this extract was written. Shape B is a second, longer manufacturer structure
+under the same company ID. The header's FIELD SHAPE block has since been rewritten from this
+extract: it now lists BOTH shapes with these byte sketches and states the bytes are NOT
+byte-identical across sightings, so the two agree.
+
+3. THE LENGTH BYTE SAYS FOUR VARYING BYTES, NOT THREE
+Shape A manufacturer structure, in full: 09 FF 7F 08 0A 01 xx xx xx xx.
+The AD length byte counts every byte after itself: 0x09 = 9. One of those is the AD type (0xFF), two
+are the company ID (7F 08), two are the 0A 01 lead-in. 9 - 1 - 2 - 2 = 4. Four varying bytes follow
+0x0A 0x01, and the raw lines below show four: xx xx xx xx, xx xx xx xx, xx xx xx xx and so on. The
+whole shape-A advert is 26 bytes, 3 + 10 + 13, which is the 52 hex characters printed per line.
+The vendor_capture.h comment wrote "<3 varying bytes>" when this extract was written. That was
+off by one and the length byte is what settles it. The header's FIELD SHAPE block has since
+been corrected and now sketches "<4 varying>" and says the 0x09 length byte settles the count
+at FOUR, which is also what test_vendor_capture.cpp's PCAM fixture NOTE says, so all three
+agree.
+Those four bytes are also not constant per device. xx:xx:xx:xx:xx:xx advertised 0A 01 27 xx xx xx at
+483.0 s and 0A 01 28 xx xx xx at 483.8 s in aug-9-drive2.log, 0.8 s apart. Byte 0 ranges 0x1E-0x2D
+across the population and is the only one seen to move; bytes 2 and 3 were stable for every device
+that was heard more than once. So the retired "byte-identical in every sighting" wording was wrong
+even inside one device, which is why the header now says the bytes are NOT byte-identical across
+sightings.
+
+4. WHICH LOGS ACTUALLY CARRY 0x087F ADVERT BYTES
+  drive_home_9-4.log   49,245 "[ble] ... adv=" lines   27 raw 0x087F lines, 19 devices
+  aug-9-drive2.log      9,952                           4 raw 0x087F lines,  3 devices
+  compare-dual.log      7,001                           3 raw 0x087F lines,  2 devices
+  camarillo_drive.log       0                           0
+  santabarbara.log          0                           0
+camarillo_drive and santabarbara contain no "[ble] ... adv=" lines at all. They were logged by the
+product image, which prints no BLE payload, so neither log can corroborate a byte-level claim about
+this or any other advert. What they do have is name-only classifier lines, reproduced below: five
+PCAM_ plus two CFQU BLE sightings in camarillo, one PCAM_ in santabarbara. camarillo also has a WiFi
+SSID "PCAM26n" on a randomized MAC (xx:xx:xx:xx:xx:xx). That is a WiFi SSID string, not a BLE
+company ID, and it is not evidence about 0x087F.
+The vendor_capture.h comment cited five logs for a shape claim "byte-identical in every sighting
+across five drive logs" when this extract was written. Only three of the five contain any advert
+bytes. The header's EVIDENCE BASE paragraph has since been narrowed to those three and now says
+camarillo_drive and santabarbara "cannot support a byte-level claim", so the two agree.
+Read counts as a floor, not a census. 171 "[ble] ... adv=" lines in drive_home_9-4.log are truncated
+by serial drops and 9 more fail the AD walk, so 49,065 of 49,245 decode cleanly. None of the damaged
+lines contains 7F08.
+
+5. BEST RSSI
+-56 dBm, xx:xx:xx:xx:xx:xx (PCAM_xxxxxx), drive_home_9-4.log at 7898.6 s / 12:23:19. That device was
+heard 6 times in 13 s on a rising ramp, -93 -86 -80 -74 -63 -56, which reads as a close pass. The
+-56 dBm figure in vendor_capture.h is correct. No other device in the population beat -78 dBm.
+
+6. ADDRESS TYPE
+All 24 addresses are BLE random-static: the top two bits of the first octet are set in every case.
+Sorted, the 24 first octets are C6 C6 C8 C9 CB CC D2 D2 D3 DE E1 E2 E9 E9 EC EF F1 F3 F3 F9 FA FB FD
+FE, and the lowest of them is 0xC6, so every one is >= 0xC0. The vendor_capture.h claim holds, 24 of
+24.
+There is no OUI in this population to look up, which is the point of carrying the company ID.
+
+REGISTRY NOTE, NOT CAPTURE EVIDENCE
+This paragraph is not derived from the logs. It comes from an external copy of the Bluetooth SIG
+published company_identifiers list, where 0x087F (decimal 2175) resolves to Phillips Connect
+Technologies LLC, a trailer-telematics vendor. The tree's own data is consistent with that: one
+device in the same 0x087F population advertises PCTGW_nnnnn, which reads as Phillips Connect
+Technologies GateWay. Treat this as a lead only. Re-confirm it directly against the SIG
+assigned-numbers list before the row is promoted anywhere out of capture, because nothing in this
+repo holds a copy of that list to check against. vendor_capture.h said the registrant was unresolved
+when this extract was written; the row comment, acab_version.h's 2.0.8 block, acab_scanner.h's
+vendor-counter comment and docs/signatures.md have all since been updated to name Phillips
+Connect Technologies with this same re-confirm caveat, so none of them still calls the family
+unattributed.
+Separately: "PCAM" is a vendor-chosen advertised name and is not evidence of a camera. A name string
+costs a vendor nothing to pick, this project has already paid once for reading a product out of a
+broadcast label, and trailer telematics is a better fit for the observed data than any imaging
+device. The name is logged, not believed, and it must not enter a category decision.
+
+RAW LINES, drive_home_9-4.log, all 27
+[  4575.1s  11:27:55] [ble] xx:xx:xx:xx:xx:xx rssi=-90 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  4725.4s  11:30:26] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  4726.7s  11:30:27] [ble] xx:xx:xx:xx:xx:xx rssi=-82 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  5616.2s  11:45:16] [ble] xx:xx:xx:xx:xx:xx rssi=-86 name="GVnnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0A09xxxxxxxxxxxxxxxxxx
+[  5616.6s  11:45:17] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  6852.2s  12:05:52] [ble] xx:xx:xx:xx:xx:xx rssi=-91 name="PCTGW_nnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0C09xxxxxxxxxxxxxxxxxxxxxx
+[  6854.6s  12:05:55] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  6896.2s  12:06:36] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="CFQUnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0B09xxxxxxxxxxxxxxxxxxxx
+[  6897.5s  12:06:38] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="CFQUnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0B09xxxxxxxxxxxxxxxxxxxx
+[  7885.4s  12:23:06] [ble] xx:xx:xx:xx:xx:xx rssi=-93 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  7887.6s  12:23:08] [ble] xx:xx:xx:xx:xx:xx rssi=-86 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  7897.3s  12:23:17] [ble] xx:xx:xx:xx:xx:xx rssi=-80 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  7897.3s  12:23:18] [ble] xx:xx:xx:xx:xx:xx rssi=-87 name="Wnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0709xxxxxxxxxxxx
+[  7897.8s  12:23:18] [ble] xx:xx:xx:xx:xx:xx rssi=-74 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  7898.3s  12:23:18] [ble] xx:xx:xx:xx:xx:xx rssi=-63 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  7898.6s  12:23:19] [ble] xx:xx:xx:xx:xx:xx rssi=-56 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  7900.5s  12:23:21] [ble] xx:xx:xx:xx:xx:xx rssi=-78 name="Wnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0709xxxxxxxxxxxx
+[  8321.0s  12:30:21] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="CFQUnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0B09xxxxxxxxxxxxxxxxxxxx
+[  8624.0s  12:35:24] [ble] xx:xx:xx:xx:xx:xx rssi=-91 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  8624.4s  12:35:25] [ble] xx:xx:xx:xx:xx:xx rssi=-85 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[  8638.9s  12:35:39] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="Fnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0709xxxxxxxxxxxx
+[  9419.6s  12:48:40] [ble] xx:xx:xx:xx:xx:xx rssi=-91 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[ 10570.4s  13:07:51] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[ 10571.5s  13:07:52] [ble] xx:xx:xx:xx:xx:xx rssi=-89 name="GVnnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0A09xxxxxxxxxxxxxxxxxx
+[ 11296.3s  13:19:56] [ble] xx:xx:xx:xx:xx:xx rssi=-92 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[ 12137.6s  13:33:58] [ble] xx:xx:xx:xx:xx:xx rssi=-90 name="GVnnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0A09xxxxxxxxxxxxxxxxxx
+[ 12138.2s  13:33:58] [ble] xx:xx:xx:xx:xx:xx rssi=-85 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+
+RAW LINES, aug-9-drive2.log, all 4
+[   483.0s  11:59:35] [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[   483.5s  11:59:36] [ble] xx:xx:xx:xx:xx:xx rssi=-84 name="HVnnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0A09xxxxxxxxxxxxxxxxxx
+[   483.8s  11:59:36] [ble] xx:xx:xx:xx:xx:xx rssi=-82 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+[   735.9s  12:03:48] [ble] xx:xx:xx:xx:xx:xx rssi=-89 name="HVnnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0A09xxxxxxxxxxxxxxxxxx
+
+RAW LINES, compare-dual.log, all 3 (this log timestamps as bare seconds, no wall clock)
+  873.97 [ble] xx:xx:xx:xx:xx:xx rssi=-88 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+  875.62 [ble] xx:xx:xx:xx:xx:xx rssi=-81 name="PCAM_xxxxxx" adv=02010609FF7F080A01xxxxxxxx0C095043414D5Fxxxxxxxxxxxx
+  875.86 [ble] xx:xx:xx:xx:xx:xx rssi=-83 name="nnnnnnn" adv=0201060EFF7F08000000xxxxxxxxxxxxxxxx0809xxxxxxxxxxxxxx
+
+NAME-ONLY SIGHTINGS, camarillo_drive.log and santabarbara.log (no advert bytes, product image)
+[   404.5s  11:44:48] [ACAB] Nearby device    BLE  xx:xx:xx:xx:xx:xx rssi=-89 conf=0 CFQUnnnnnnhardware OUI
+[   580.2s  11:47:44] [ACAB] Nearby device    BLE  xx:xx:xx:xx:xx:xx rssi=-88 conf=0 PCAM_xxxxxxrandomized MAC
+[   719.0s  11:50:03] [ACAB] Nearby device    BLE  xx:xx:xx:xx:xx:xx rssi=-85 conf=0 PCAM_xxxxxxrandomized MAC
+[  3111.2s  12:29:55] [ACAB] Nearby device    BLE  xx:xx:xx:xx:xx:xx rssi=-91 conf=0 PCAM_xxxxxxhardware OUI
+[  4970.1s  13:00:54] [ACAB] Nearby device    BLE  xx:xx:xx:xx:xx:xx rssi=-82 conf=0 PCAM_xxxxxxhardware OUI
+[  5569.3s  13:10:53] [ACAB] Nearby device    BLE  xx:xx:xx:xx:xx:xx rssi=-88 conf=0 CFQUnnnnnnhardware OUI
+[  5599.4s  13:11:23] [ACAB] Nearby device    WiFi xx:xx:xx:xx:xx:xx rssi=-91 conf=0 PCAM26nrandomized MAC
+[  1109.5s  16:58:08] [ACAB] Nearby device    BLE  xx:xx:xx:xx:xx:xx rssi=-90 conf=0 PCAM_xxxxxxrandomized MAC
+Four of those eight addresses are labelled "hardware OUI" while carrying random-static addresses of
+exactly the same form as the four labelled "randomized MAC". That is the locally-administered-bit
+test failing to tell a random-static address from a public one, the defect vendor_capture.h already
+records. It is visible here because the same family lands on both sides of it.
+
+SUBSTRING FALSE POSITIVES IN drive_home_9-4.log, rejected by the AD walk
+[  2586.2s  10:54:46] [ble] xx:xx:xx:xx:xx:xx rssi=-86 name="" adv=1EFF4C0012190092892F2F7597A117491A639D06593D13B507F08FD6A70000
+[  5417.2s  11:41:57] [ble] 1F:E1:5A:xx:xx:xx rssi=-89 name="" adv=0201021716F1FC04F9807F081489C3005BFA241624BAC81BFC4BDE
+[  6466.8s  11:59:27] [ble] 45:6E:80:xx:xx:xx rssi=-90 name="" adv=02011A020A0C0CFF4C001007721F6091907F08
+[ 13279.4s  13:53:00] [ble] 78:4F:7D:xx:xx:xx rssi=-87 name="" adv=02011A020A0C0CFF4C001007341FEAD06B7F08
