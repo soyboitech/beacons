@@ -116,7 +116,7 @@ order, and no stronger glasses result appears. Raw matching of a shared ID
 does not settle product type for the other 15 addresses either.
 
 Tracker address counts are not device counts and do not establish unwanted
-tracking. xx:xx:xx:xx:xx:xx alone appears in 833 parsed BLE rows from 12:13:38
+tracking. One random address alone appears in 833 parsed BLE rows from 12:13:38
 to 16:03:02, peak -48 dBm; that is a persistent presence across most of the
 capture, not hundreds of separate tags. Ownership/movement cannot be inferred
 from this log. The two other particularly strong Find My addresses each have
