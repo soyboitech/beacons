@@ -303,6 +303,23 @@ class OtaSafetyPolicyTest {
         )
     }
 
+    /** A board back on an older version is worded by what the app saw before the link dropped:
+     *  the board's "done" (it accepted the image and restarted) or no "done" at all. Both
+     *  sentences are written out, so swapping the two cases, or wording them alike, fails.
+     *  TWIN: OtaVersionGateTests testBoardBackOnOldFirmwareIsWordedByWhetherItAcceptedTheImage
+     *  (iOS), the same two sentences. */
+    @Test
+    fun `a board back on old firmware is worded by whether it accepted the image`() {
+        assertEquals(
+            "The board accepted the update and restarted, then came back on its previous firmware, so it stayed safe. The update didn't take; try again.",
+            otaCameBackOnOldFirmwareMessage(boardAccepted = true),
+        )
+        assertEquals(
+            "The connection dropped before the board confirmed the update, and it came back on its previous firmware, so it stayed safe. The update didn't take; try again.",
+            otaCameBackOnOldFirmwareMessage(boardAccepted = false),
+        )
+    }
+
     @Test
     fun `non-ascii digits never pass the firmware version gate`() {
         // Char.isDigit() is Unicode-aware; each of these parsed as "numeric" before the ASCII
