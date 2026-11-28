@@ -69,6 +69,20 @@ final class OtaVersionGateTests: XCTestCase {
         XCTAssertFalse(try status(version: "ESP32").updateAvailable(latest: "2.0.6"))
     }
 
+    /// A board back on an older version is worded by what the app saw before the link dropped:
+    /// the board's "done" (it accepted the image and restarted) or no "done" at all. Both
+    /// sentences are written out, so swapping the two cases, or wording them alike, fails.
+    /// TWIN: OtaSafetyPolicyTest "a board back on old firmware is worded by whether it accepted
+    /// the image" (Android), the same two sentences.
+    func testBoardBackOnOldFirmwareIsWordedByWhetherItAcceptedTheImage() {
+        XCTAssertEqual(
+            BLEManager.otaCameBackOnOldFirmwareReason(boardAccepted: true),
+            "The board accepted the update and restarted, then came back on its previous firmware, so it stayed safe. The update didn't take; try again.")
+        XCTAssertEqual(
+            BLEManager.otaCameBackOnOldFirmwareReason(boardAccepted: false),
+            "The connection dropped before the board confirmed the update, and it came back on its previous firmware, so it stayed safe. The update didn't take; try again.")
+    }
+
     /// alerts.cpp buzzerTone mutes the shutdown motif and the rev-B hold-to-start ack from 2.2.1;
     /// older firmware plays them muted, so the Alerts caption and Desert note must keep warning
     /// there. Both sides of the boundary are asserted, so moving the threshold either way fails.

@@ -1553,6 +1553,19 @@ internal fun decideOtaPostReboot(
 internal fun otaDoneCanAdvance(phase: OtaPhase, imageEnded: Boolean): Boolean =
     phase == OtaPhase.SENDING && imageEnded
 
+/** The failure copy for [OtaPostRebootDecision.ROLLED_BACK]: the board is back on a version below
+ *  the target. Two events end there and the copy names which one this run saw. [boardAccepted] is
+ *  true when the board's "done" notify arrived, so it had validated the image and was restarting
+ *  into it; false when the link dropped after the end control with no "done", where the app
+ *  cannot tell whether the image was ever switched in.
+ *  TWIN: iOS BLEManager.otaCameBackOnOldFirmwareReason(boardAccepted:), the same two sentences;
+ *  OtaSafetyPolicyTest and OtaVersionGateTests pin both. */
+internal fun otaCameBackOnOldFirmwareMessage(boardAccepted: Boolean): String =
+    if (boardAccepted)
+        "The board accepted the update and restarted, then came back on its previous firmware, so it stayed safe. The update didn't take; try again."
+    else
+        "The connection dropped before the board confirmed the update, and it came back on its previous firmware, so it stayed safe. The update didn't take; try again."
+
 enum class MuteScope { PERMANENT, ONE_HOUR, ONE_DAY, HERE }
 
 /** Whether a configured mute is suppressing the device right now. A place rule remains
@@ -3191,6 +3204,12 @@ class AcabBleManager(private val context: Context) {
     // disconnect after this is a PROBABLE SUCCESS, not a failure: we enter the reboot/confirm path
     // and let the post-reboot version read decide. Mirrors iOS OTASession.ended. Cleared on reset.
     @Volatile private var otaEnded = false
+    // True once the board's "done" notify arrived for this run: it validated the image and is
+    // about to restart into it. Stays false when the reboot/confirm path is entered from a link
+    // drop after the end control instead (the probable-success branch of onConnectionStateChange).
+    // Read only to word a ROLLED_BACK outcome (otaCameBackOnOldFirmwareMessage). Cleared in
+    // startOta, beside otaEnded. TWIN: iOS OTARebootWait.boardAccepted.
+    @Volatile private var otaBoardAccepted = false
     // True while the post-reboot reconnect loop is running, so a stale-client disconnect can't
     // spawn a second, concurrent reconnect loop (the confirmed OTA reconnect blocker).
     @Volatile private var otaReconnecting = false
@@ -4860,6 +4879,7 @@ class AcabBleManager(private val context: Context) {
         otaRebootGen = -1        // fresh run: no generation pinned until "done" arms one
         otaStreaming = false
         otaEnded = false
+        otaBoardAccepted = false
         otaBoardSessionArmed = false
         otaOwnerConnectGen = ownerConnectGen
         val session = ++otaSessionId
@@ -5240,8 +5260,9 @@ class AcabBleManager(private val context: Context) {
     }
 
     /** Board rebooted after a flash and we've reconnected. If it now reports the target version,
-     *  send confirm to disarm rollback; if it came back on a PARSEABLE older version, it rolled
-     *  back and is safe; if the version string is garbage, say so without claiming either
+     *  send confirm to disarm rollback; if it came back on a PARSEABLE older version, it is safe
+     *  on its previous firmware (otaCameBackOnOldFirmwareMessage words whether the board had
+     *  accepted the image); if the version string is garbage, say so without claiming either
      *  outcome. Runs off whichever status frame arrives first after READY (bounded by
      *  armPostRebootStatusCap). */
     private fun checkPostRebootConfirm() {
@@ -5273,9 +5294,11 @@ class AcabBleManager(private val context: Context) {
                 clearOtaStreamState()
             }
             OtaPostRebootDecision.ROLLED_BACK -> {
-                // Came back on the previous firmware: the board's boot-attempt rollback reverted it.
+                // Back on a version below the target. After a "done" the board had set the new
+                // image to boot and restarted, so that image did not hold; without one the image
+                // may never have been switched in. The copy says which this run saw.
                 setOtaPhase(OtaPhase.FAILED,
-                    message = "The board came back on its previous firmware, so it stayed safe. The update didn't take; try again.")
+                    message = otaCameBackOnOldFirmwareMessage(otaBoardAccepted))
                 clearOtaStreamState()
             }
             OtaPostRebootDecision.UNKNOWN -> {
@@ -5671,6 +5694,7 @@ class AcabBleManager(private val context: Context) {
                 otaStreaming = false
                 otaBoardSessionArmed = false
                 otaAwaitingConfirm = true
+                otaBoardAccepted = true   // words a later ROLLED_BACK; the no-"done" path leaves it false
                 // The board has NOT rebooted yet (~250 ms away) and this link is still up, so pin
                 // the generation: no frame from it may decide the outcome. See otaRebootGen.
                 otaRebootGen = connectGen
