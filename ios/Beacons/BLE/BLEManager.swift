@@ -1270,6 +1270,14 @@ func detectionLogClearAction(isDemoMode: Bool) -> DetectionLogClearAction {
 /// user's retained detections seen in UserDefaults.
 func seenWatermarkWritesAllowed(isDemoMode: Bool) -> Bool { !isDemoMode }
 
+/// A foreground return re-reads Bluetooth permission only while no CBCentralManager exists yet,
+/// and never on sample data: that pins .connected, so writing .idle there dropped the tab shell
+/// behind ConnectView under a live Sample banner. exitDemo() restores the real state on the way
+/// out. Android needs no twin: its resume sync never touches the link state in sample data.
+func foregroundResyncsBluetoothPermission(hasCentral: Bool, isDemoMode: Bool) -> Bool {
+    !hasCentral && !isDemoMode
+}
+
 /// The sample log's one "new" baseline: the rows the seed flags `"new": true` read New, the rest
 /// read seen. `isUnseen` compares `first > watermark` on the live axis, so a flagged row stamped at
 /// `seededAt` sits above the watermark (`seededAt - 1 s`) and an unflagged row stamped at
@@ -2897,7 +2905,7 @@ final class BLEManager: NSObject, ObservableObject {
             self.retryManagedListPersistence()
             // If permission changed in Settings while the first-use manager was deferred, create
             // it now without requiring a relaunch. Denied/restricted remain an actionable state.
-            if self.central == nil {
+            if foregroundResyncsBluetoothPermission(hasCentral: self.central != nil, isDemoMode: self.demoMode) {
                 switch self.bluetoothAuthorization {
                 case .allowedAlways: self.initializeCentral()
                 case .denied, .restricted: self.connectionState = .unauthorized
