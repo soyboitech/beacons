@@ -608,6 +608,12 @@ final class MuteAndNearbyPolicyTests: XCTestCase {
         XCTAssertTrue(seenWatermarkWritesAllowed(isDemoMode: false))
     }
 
+    func testForegroundLeavesSampleDataConnected() {
+        XCTAssertTrue(foregroundResyncsBluetoothPermission(hasCentral: false, isDemoMode: false))
+        XCTAssertFalse(foregroundResyncsBluetoothPermission(hasCentral: false, isDemoMode: true))
+        XCTAssertFalse(foregroundResyncsBluetoothPermission(hasCentral: true, isDemoMode: false))
+    }
+
     func testDemoTourIsOptInForVisualFixtureLaunches() {
         XCTAssertTrue(shouldPresentSampleTour(isDemoMode: true, tourRequested: true))
         XCTAssertFalse(shouldPresentSampleTour(isDemoMode: true, tourRequested: false))
