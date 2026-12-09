@@ -34,15 +34,17 @@ static volatile uint8_t gVolume = 80;   // 0..100
 // Default on so a first-time board visibly shows it's alive. Gates ledOn() below, so one flag
 // silences every LED path (heartbeat, patterns, jingle) at once.
 static volatile bool    gLedEnabled = true;
-// Startup and shutdown sounds: the boot jingle, the hold-to-start beep and the power-down motif.
-// They play through the detection-alert mute (alert mode, Desert) so the owner always hears the
-// board turn on and off; this is the one switch that silences them. Default on.
+// Power sounds: the boot jingle, the hold-to-start beep, the power-down motif, and on a board with
+// a cell the low-battery warning and the battery-empty power-down. They play through the
+// detection-alert mute (alert mode, Desert) so the owner always hears the board turn on and off
+// and run low; this is the one switch that silences them. Default on.
 static volatile bool    gPowerSnd = true;
-// True only while one of those three cues plays, so buzzerTone applies gPowerSnd instead of
-// gBuzzer. A plain flag is enough: the boot jingle runs before advertising and the scanner start
+// True only while one of those cues plays, so buzzerTone applies gPowerSnd instead of gBuzzer. A
+// plain flag is enough: the boot jingle runs before advertising and the scanner start
 // (acabBleBegin has run, but nothing can connect or detect yet); the rev-B ack is queued at the
 // gate commit and finishes during the release wait and radio init, seconds before the jingle, and
-// plays on the alert task itself; the power-down cue suspends the alert task first.
+// plays on the alert task itself, as the low-battery warning does (queued from loop(), long after
+// the jingle); the power-down cues suspend the alert task first.
 static volatile bool    gPowerCue = false;
 
 // How often the idle heartbeat pulses when no alert is queued (the alertTask wakes on this
@@ -56,6 +58,7 @@ static const AcabDeviceType ACAB_ALERT_TEST    = (AcabDeviceType)0xFE;   // volu
 static const AcabDeviceType ACAB_ALERT_CONNECT = (AcabDeviceType)0xFD;   // app linked
 static const AcabDeviceType ACAB_ALERT_REVEAL  = (AcabDeviceType)0xFC;   // first catch of a session
 static const AcabDeviceType ACAB_ALERT_POWER_ON = (AcabDeviceType)0xFB;  // button-hold accepted
+static const AcabDeviceType ACAB_ALERT_LOW_BATTERY = (AcabDeviceType)0xFA;  // battery at 10%, at 5%
 
 // Armed at boot and on each app connection; the next NEW detection plays the "reveal"
 // sting in place of its class pattern, so the first catch of a session lands like the
@@ -138,8 +141,8 @@ static void buzzerFreq(int freq) { ledcSetup(BUZZER_LEDC_CHANNEL, freq, BUZZER_L
 static void buzzerOff() { buzzerDuty(0); }
 
 // Start a tone at `freq`, scaled to the current volume, then by an optional per-call scale
-// (0-100%, default full). The alert mute (gBuzzer) gates every sound except the three power
-// cues, which follow the power-sounds setting instead (2.2.3). Volume 0 silences everything, and
+// (0-100%, default full). The alert mute (gBuzzer) gates every sound except the power cues,
+// which follow the power-sounds setting instead (2.2.3). Volume 0 silences everything, and
 // LED output stays independently governed by the lights-out setting.
 static void buzzerTone(int freq, int scalePct = 100) {
     const bool audible = gPowerCue ? gPowerSnd : gBuzzer;
@@ -231,6 +234,21 @@ static void playPowerOnAck() {
     gPowerCue = false;
 }
 
+// Battery at 10% and again at 5% (battery_cue.h, polled from main.cpp's status tick). Two plain,
+// flat, low tones, the second shorter and lower (owner's spec, 2026-12-09: a 0.7 s tone, then a
+// 0.4 s lower one), in the power-cue band at its 60% scale. No other cue pairs a long low note with
+// a shorter one (body cam is three quick equal blips at 3.1 kHz, network camera two rising ones),
+// it never rises like boot and takes one step down where off runs all the way down, and it has
+// none of the connect chirp's fast high wobble (3.2 kHz) or its upward sweep. A power cue, like the ack above: it sounds through
+// the alert mute, and with power sounds off it is the LED flashes alone (lights out governs those).
+static void playLowBattery() {
+    gPowerCue = true;
+    beep(1200, 700, 60);   // booooo
+    vTaskDelay(pdMS_TO_TICKS(90));
+    beep(900, 400, 60);    // boooop, lower
+    gPowerCue = false;
+}
+
 // A different sound per target class.
 static void playPattern(AcabDeviceType type) {
     // Frequencies sit in the PKLCS1212 piezo's loud band (~2.4-3.9 kHz, peak 4 kHz);
@@ -297,6 +315,7 @@ static void alertTask(void*) {
             else if (type == ACAB_ALERT_CONNECT)  playConnect();
             else if (type == ACAB_ALERT_REVEAL)   playReveal();
             else if (type == ACAB_ALERT_POWER_ON) playPowerOnAck();
+            else if (type == ACAB_ALERT_LOW_BATTERY) playLowBattery();
             else                                  playPattern(type);
         } else {
             heartbeatPulse();
@@ -368,7 +387,7 @@ void alertsBootJingle(bool physicalStart) {
     gPowerCue = false;
 }
 
-void alertsPowerDown() {
+void alertsPowerDown(bool batteryEmpty) {
     // Own the buzzer + LED alone for the shutdown cue. The alertTask time-slices with this (loop) task
     // on core 1, so without this a detection pattern firing at the same instant would overwrite the
     // cue's tone and toggle the LED mid-motif; and detections queued during the multi-second nRF park
@@ -384,17 +403,35 @@ void alertsPowerDown() {
     // plays through the alert mute like the boot jingle (2.2.3), and power sounds off silences it.
     // ~0.7s, before the nRF park handshake, so deep sleep never clips it.
     gPowerCue = true;
-    beep(1850, 90, 60); vTaskDelay(pdMS_TO_TICKS(30));   // DEE   - boot's top note, now the START
-    beep(1450, 70, 60); vTaskDelay(pdMS_TO_TICKS(30));   //  da   - stepping down (boot stepped up)
-    beep(1150, 70, 60); vTaskDelay(pdMS_TO_TICKS(40));   //   da
-    warble(950, 160, 3, 26, 60);                          // slowing "spin-down" wobble, lower + lazier
-    caw(1400, 500, 220, 60);                              // settle: sweep DOWN to the floor, ends low = off
+    if (batteryEmpty) {
+        // The battery ran out (battery_cue.h): the same motif winding down like a dying motor.
+        // The three steps run at about half speed with no gaps, so they drone into each other; the
+        // wobble is slower and lower; the last sweep is three times as long and sags below the
+        // usual floor. Still only descends. ~2.2s, still ahead of the park handshake.
+        beep(1850, 200, 60);                              // DEE  - held
+        beep(1450, 200, 60);                              //  da  - straight on, no gap
+        beep(1150, 240, 60);                              //   da
+        warble(850, 90, 6, 70, 60);                       // slow, low drone wobble
+        caw(1000, 400, 700, 60);                          // long sag to below the off floor
+    } else {
+        beep(1850, 90, 60); vTaskDelay(pdMS_TO_TICKS(30));   // DEE   - boot's top note, now the START
+        beep(1450, 70, 60); vTaskDelay(pdMS_TO_TICKS(30));   //  da   - stepping down (boot stepped up)
+        beep(1150, 70, 60); vTaskDelay(pdMS_TO_TICKS(40));   //   da
+        warble(950, 160, 3, 26, 60);                          // slowing "spin-down" wobble, lower + lazier
+        caw(1400, 500, 220, 60);                              // settle: sweep DOWN to the floor, ends low = off
+    }
     gPowerCue = false;
 }
 
 void alertsPowerOnAck() {
     if (!gAlertQ) return;
     AcabDeviceType t = ACAB_ALERT_POWER_ON;
+    xQueueSend(gAlertQ, &t, 0);
+}
+
+void alertsLowBattery() {
+    if (!gAlertQ) return;
+    AcabDeviceType t = ACAB_ALERT_LOW_BATTERY;
     xQueueSend(gAlertQ, &t, 0);
 }
 
