@@ -426,7 +426,7 @@ def _toggle_title_rows():
         ("Offline buffer toggle title", "board records while ", r"bufferSubtitle,"),
         ("Desert mode toggle title", "show \\+ log ANY", None),
         ("Board LED lights-out toggle title", "no LEDs", None),
-        ("Alerts power sounds toggle title", "startup and shutdown sounds ", None),
+        ("Alerts power sounds toggle title", "startup, shutdown and low-battery sounds ", None),
         ("Display higher-contrast toggle title", "brighter secondary text",
          r"if \(ContrastMode\.systemHasControl\)"),
         # The two subtitles differ on purpose (the surfaces differ), so the Android side is
