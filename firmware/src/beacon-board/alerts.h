@@ -5,8 +5,9 @@
  * from the app and persist across reboots. POWER SOUNDS ARE THEIR OWN SETTING (2.2.3, owner
  * decision): the boot jingle, the hold-to-start beep and the power-down motif play through the
  * detection-alert mute (alert mode, Desert), so the owner always hears the board turn on and
- * off. The "psnd" setting is the one switch that silences them. Volume 0 still silences every
- * sound, and lights out still governs every LED path.
+ * off. The low-battery warning and the battery-empty power-down (boards with a cell) are power
+ * sounds too (owner decision 2026-12-09). The "psnd" setting is the one switch that silences
+ * them. Volume 0 still silences every sound, and lights out still governs every LED path.
  */
 #ifndef ACAB_ALERTS_H
 #define ACAB_ALERTS_H
@@ -41,7 +42,9 @@ void alertsPowerOnAck();
 // (~0.7s), safe to call right before deep sleep. Suspends the alert task first (alertsQuiesce),
 // so this is the last thing heard. Ignores the detection-alert mute; silenced by power sounds
 // off. The LED still honors lights out, and volume 0 remains fully silent.
-void alertsPowerDown();
+// batteryEmpty: the board is turning itself off because the battery ran out (battery_cue.h). The
+// same motif played as a slower, lower drone (~2.2s, still blocking), so the owner can hear why.
+void alertsPowerDown(bool batteryEmpty = false);
 
 // Stop the alert task and every output, for a park path that must emit nothing more: the silent
 // boot-gate re-sleeps (a pocket bump, charge-while-off) call this at the top of powerOffDeepSleep
@@ -59,16 +62,22 @@ void alertsArmHeartbeat();
 // first-contact "reveal" sting for this session. Call on the rising edge of a link.
 void alertsConnected();
 
+// Queue the low-battery warning: a 0.7 s low tone, then a 0.4 s lower one. main.cpp calls it when the battery
+// reaches 10% and again at 5% (battery_cue.h decides when, and keeps it from repeating). A power
+// sound: it plays through the detection-alert mute, power sounds off leaves its LED flashes.
+void alertsLowBattery();
+
 // Queue a non-blocking alert for a detection. Only `isNew` hits beep.
 void alertsSignal(AcabDeviceType type, bool isNew);
 
 // Detection/session alert audio on/off. Persisted to NVS. Off silences every sound except the
-// three power cues, which follow alertsSetPowerSoundsEnabled; the LED paths keep running.
+// power cues, which follow alertsSetPowerSoundsEnabled; the LED paths keep running.
 void alertsSetBuzzerEnabled(bool on);
 bool alertsBuzzerEnabled();
 
-// Startup and shutdown sounds (the boot jingle, the hold-to-start beep, the power-down motif) on
-// or off, independent of the alert mute. Persisted to NVS ("psnd"), default on.
+// Power sounds (the boot jingle, the hold-to-start beep, the power-down motif, the low-battery
+// warning and the battery-empty power-down) on or off, independent of the alert mute. Persisted to
+// NVS ("psnd"), default on.
 void alertsSetPowerSoundsEnabled(bool on);
 bool alertsPowerSoundsEnabled();
 

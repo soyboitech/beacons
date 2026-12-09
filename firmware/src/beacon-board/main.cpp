@@ -31,6 +31,7 @@
 #include "ota_update.h"   // ESP32 self-update over BLE + boot-attempt rollback
 #include "acab_banner.h"
 #ifdef ACAB_DUAL_RADIO
+#include "battery_cue.h"  // acabBatteryCueStep: low-battery warnings and the battery-empty power-off
 #include <Preferences.h>   // NVS: committed power state (pwrCommittedOn)
 #include "esp_sleep.h"    // soft power: the slide switch parks us in deep sleep instead of cutting the cell
 #include "driver/rtc_io.h"
@@ -45,6 +46,9 @@ static const gpio_num_t kNrfResetPin = GPIO_NUM_6;   // S3 D5 -> nRF RESET (soft
 // not generated for us).
 static int readBatteryPct();
 static bool readBatteryCharging();
+// !physicalStart, set in setup() before the first status tick. battery_cue.h keeps a warm boot's
+// first reading quiet, so a crash loop on a low cell cannot beep on every boot.
+static bool gBatWarmBoot = false;
 // WiFi.mode()/promiscuous startup returns with the radio enabled, but leave one short electrical
 // settling interval before the first ADC seed. This is far below the nRF's ~2 s boot time, so it
 // does not create a meaningful unpolled-UART window.
@@ -312,11 +316,16 @@ static void btnWaitRelease(uint32_t capMs);   // defined below; powerOffDeepSlee
 static bool btnHeldFor(uint32_t holdMs);
 
 // announce = play the power-down cue first. Only the RUNNING->off call sites pass true (the loop
-// off-poll and the app power-off drain); the boot-gate re-sleeps (a bump-wake that fails the hold)
-// pass false and stay SILENT, the same reason the boot jingle now sits below the gate - a pocket
-// bump must never make a sound.
-static void powerOffDeepSleep(bool announce = false) {
-    Serial.println("[pwr] switch OFF -> parking nRF + deep sleep (flip to 'on' to wake)");
+// off-poll, the app power-off drain and the battery-empty power-off); the boot-gate re-sleeps (a
+// bump-wake that fails the hold) pass false and stay SILENT, the same reason the boot jingle now
+// sits below the gate - a pocket bump must never make a sound.
+// batteryEmpty = the battery ran out (battery_cue.h, from loop()'s status tick): play the slower
+// battery-empty cue instead, and on a slide board wake on the slide going to 'off' (see the ext0
+// arm at the end). Committed OFF like any other power-off, so after charging the owner turns it
+// on by hand (owner decision 2026-12-09); power coming back does not restart it.
+static void powerOffDeepSleep(bool announce = false, bool batteryEmpty = false) {
+    Serial.println(batteryEmpty ? "[pwr] battery empty -> parking nRF + deep sleep (charge, then turn on)"
+                                : "[pwr] switch OFF -> parking nRF + deep sleep (flip to 'on' to wake)");
     pwrCommit(false);   // record the decision FIRST: if anything below crashes, the next boot
                         // must still know the unit chose OFF (see pwrCommittedOn)
     // Stop the alert task on EVERY park path, silent ones included: the nRF handshake below runs
@@ -330,7 +339,7 @@ static void powerOffDeepSleep(bool announce = false) {
         // never mis-arms it), then play the mirror-of-boot power-down cue. Both are skipped on the
         // silent boot-gate paths so a pocket bump makes no sound and tells no app anything.
         acabBleNotifyPoweringOff();
-        alertsPowerDown();
+        alertsPowerDown(batteryEmpty);
     }
     // Resend 'P' until the nRF acks, capped at 3s. A blind single send races the nRF's boot:
     // if the switch is flipped off within ~2s of power-on the co-processor hasn't started its
@@ -420,9 +429,18 @@ static void powerOffDeepSleep(bool announce = false) {
         Serial.println("[pwr] waiting for button release before arming wake");
         btnWaitRelease(10000);
     }
+    // A battery-empty power-off on a slide board leaves the slide at 'on', holding the line LOW, so
+    // a LOW wake would fire at once and run the empty board again. Wake on the slide going to 'off'
+    // instead: that boot parks through the gate's switch-off branch, which re-arms the LOW wake,
+    // and sliding back on starts the board as usual. The button carrier reads HIGH here (released
+    // above), so it keeps the LOW wake. Read before the RTC pad calls below take the pin.
+    // ponytail: asleep with the slide still on, the pull-up below draws through the closed slide
+    // (the same pull current a running slide board draws) until the owner slides it off. Not
+    // measured; swap in a timer wake if a bench drain says that empties a resting cell too far.
+    const int wakeLevel = (batteryEmpty && digitalRead(kSwSensePin) == LOW) ? 1 : 0;
     rtc_gpio_pullup_en(kSwSensePin);       // keep the pull alive through deep sleep
     rtc_gpio_pulldown_dis(kSwSensePin);
-    esp_sleep_enable_ext0_wakeup(kSwSensePin, 0);   // wake when the switch pulls it LOW again
+    esp_sleep_enable_ext0_wakeup(kSwSensePin, wakeLevel);   // normally: wake when the switch pulls it LOW again
     esp_deep_sleep_start();          // does not return; wake = fresh boot
 }
 
@@ -1090,6 +1108,7 @@ void setup() {
     // periodic status. A USB-only SKU returns -1 and continues to omit the key.
     acabScannerBegin(cfg, onDetection);
     delay(kBatteryStartupSettleMs);
+    gBatWarmBoot = !physicalStart;
     acabBleSetBatteryPct(readBatteryPct());
     acabBleSetCharging(readBatteryCharging());
     acabBleUpdateStatus();
@@ -1456,8 +1475,17 @@ void loop() {
     if (now - lastStatus > 5000) {
         lastStatus = now;
 #ifdef ACAB_DUAL_RADIO
-        acabBleSetBatteryPct(readBatteryPct());   // fresh battery % into the status notify
+        const int batPct = readBatteryPct();
+        acabBleSetBatteryPct(batPct);              // fresh battery % into the status notify
         acabBleSetCharging(readBatteryCharging()); // ...and the charging flag (readBatteryPct set it)
+        // The same percent and flag drive the board's own battery cues (battery_cue.h): a warning
+        // at 10% and at 5%, and at 0% on battery a power-off with the battery-empty cue. Skipped
+        // mid-OTA like the app's power-off; the next tick asks again.
+        static AcabBatteryCueState sBatCue;
+        const AcabBatteryCue batCue =
+            acabBatteryCueStep(sBatCue, batPct, readBatteryCharging(), gBatWarmBoot);
+        if (batCue == ACAB_BAT_CUE_LOW) alertsLowBattery();
+        else if (batCue == ACAB_BAT_CUE_EMPTY && !otaInProgress()) powerOffDeepSleep(true, true);
 #endif
         acabBleUpdateStatus();
     }
