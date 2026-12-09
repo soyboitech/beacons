@@ -315,6 +315,36 @@ final class ExportTests: XCTestCase {
         XCTAssertEqual(snapshot.lastSeen(for: d.id), now)
     }
 
+    /// 2026-12-05 export, end to end: a network camera heard live, then a NEWER replay of it, then
+    /// a relaunch. That row came back time_basis=reconstructed on a phone-clock stamp, with no
+    /// maker and no wifi_channel. Android has no hosted manager test; its pure halves are
+    /// HistoryReplayPolicyTest.newerReplayKeepsTheLiveRowsDetail and
+    /// liveFirstSeenOnAReplayedRowIsTaggedExact.
+    func testLiveRowReplacedByANewerReplayKeepsItsEvidenceAcrossARelaunch() throws {
+        let manager = makeManager()
+        let live = try decode(
+            #"{"t":10,"s":1,"meth":1,"c":65,"mac":"44:19:b6:22:0a:5c","rssi":-70,"# +
+            #""det":"Hikvision on wifi","ch":149,"n":2}"#)
+        let liveAt = Date(timeIntervalSince1970: 1_790_000_000.5)
+        manager.testSeedContributionDetection(live, firstSeen: liveAt, lastSeen: liveAt)
+        manager.testIngestHistory(try decode(
+            #"{"t":10,"s":1,"meth":1,"c":65,"mac":"44:19:b6:22:0a:5c","rssi":-80,"n":9,"# +
+            #""hist":true,"seq":8,"at":1790000600,"boot":3,"ms":605000}"#))
+        try manager.testRelaunchRoundTrip()
+
+        let csv = BLEManager.buildCSV(manager.detectionExportSnapshot().rows)
+        let records = try XCTUnwrap(ContributionCsv.parseDocument(csv)?.records)
+        XCTAssertEqual(records.count, 2)
+        let header = records[0], row = records[1]
+        func cell(_ name: String) -> String { row[header.firstIndex(of: name)!] }
+        XCTAssertEqual(cell("detected_at"), "2026-09-21T14:13:20.500Z")
+        XCTAssertEqual(cell("time_basis"), "exact")
+        XCTAssertEqual(cell("time_precision_s"), "")
+        XCTAssertEqual(cell("wifi_channel"), "149")
+        XCTAssertEqual(cell("maker"), try XCTUnwrap(live.maker))
+        XCTAssertEqual(cell("sightings"), "9", "the replay is still the row")
+    }
+
     func testLoneCarriageReturnInUasIdCannotBypassRealEmitterRedaction() throws {
         // A lone CR is a CSV record separator just like LF/CRLF. uas_id precedes every drone and
         // operator location column, so leaving it unquoted lets the apparent row break before the
