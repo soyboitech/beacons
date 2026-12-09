@@ -82,4 +82,48 @@ final class HistoryReplayPolicyTests: XCTestCase {
         XCTAssertTrue(replayReplacesRow(stamp: liveSeenAt, rowLastSeen: liveSeenAt))
         XCTAssertTrue(replayReplacesRow(stamp: replayStamp, rowLastSeen: nil))
     }
+
+    /// 2026-12-05 export: a device heard live, then replaced by a NEWER replay, lost its maker,
+    /// company_id and wifi_channel, because the replay was filed bare. Fixtures are verbatim in
+    /// Android's twin, HistoryReplayPolicyTest.newerReplayKeepsTheLiveRowsDetail.
+    func testNewerReplayKeepsTheLiveRowsDetail() throws {
+        func decode(_ json: String) throws -> Detection { try Detection.decodeWireJSON(Data(json.utf8)) }
+        let live = try decode(
+            #"{"t":10,"s":1,"meth":1,"c":65,"mac":"44:19:b6:22:0a:5c","rssi":-70,"# +
+            #""det":"Hikvision on wifi","ch":149,"n":2}"#)
+        let replay = try decode(
+            #"{"t":10,"s":1,"meth":1,"c":65,"mac":"44:19:b6:22:0a:5c","rssi":-80,"n":9,"# +
+            #""hist":true,"seq":8,"at":1790000600,"boot":3,"ms":605000}"#)
+        let replayStamp = try XCTUnwrap(replay.capturedAt)
+        XCTAssertTrue(replayReplacesRow(stamp: replayStamp, rowLastSeen: replayStamp.addingTimeInterval(-60)))
+        let filed = replayKeepingLiveDetail(replay, over: live)
+        XCTAssertEqual(filed.detail, "Hikvision on wifi")
+        XCTAssertEqual(filed.wifiChannel, 149)
+        // Everything else is the replay's.
+        XCTAssertEqual(filed.rssi, -80)
+        XCTAssertEqual(filed.count, 9)
+        XCTAssertTrue(filed.isHistory)
+
+        let liveGlasses = try decode(
+            #"{"t":9,"s":0,"meth":3,"c":85,"mac":"c4:0b:31:aa:10:02","rssi":-70,"# +
+            #""name":"Ray-Ban Meta 0A3F","cid":427,"n":2}"#)
+        let replayGlasses = try decode(
+            #"{"t":9,"s":0,"meth":3,"c":85,"mac":"c4:0b:31:aa:10:02","rssi":-75,"name":"Ray-Ba","# +
+            #""n":4,"hist":true,"seq":9,"at":1790000600,"boot":3,"ms":605000}"#)
+        let glasses = replayKeepingLiveDetail(replayGlasses, over: liveGlasses)
+        XCTAssertEqual(glasses.companyId, 427)
+        XCTAssertEqual(glasses.name, "Ray-Ban Meta 0A3F")
+
+        // A different kind of sighting keeps nothing: an untagged advert's replay must not be
+        // labelled with the tagged advert's body cam signature.
+        let tagged = try decode(
+            #"{"t":3,"s":0,"meth":8,"c":90,"mac":"d8:1f:65:00:00:01","rssi":-82,"# +
+            #""det":"BWC DEVICE","n":2}"#)
+        let untaggedReplay = try decode(
+            #"{"t":3,"s":0,"meth":1,"c":75,"mac":"d8:1f:65:00:00:01","rssi":-85,"n":3,"# +
+            #""hist":true,"seq":10,"at":1790000600,"boot":3,"ms":605000}"#)
+        XCTAssertNil(replayKeepingLiveDetail(untaggedReplay, over: tagged).detail)
+        // No row to keep from: the replay as it came.
+        XCTAssertEqual(replayKeepingLiveDetail(replay, over: nil), replay)
+    }
 }

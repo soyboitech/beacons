@@ -312,11 +312,13 @@ struct Detection: Identifiable, Equatable {
     let mac: String
     let rssi: Int
 
-    let name: String?            // advertised name
+    // name, detail, companyId and wifiChannel are `var` for one writer: replayKeepingLiveDetail
+    // (BLEManager.swift) puts back the ones a replay cannot carry.
+    var name: String?            // advertised name
     let uasID: String?           // RID serial / operator id  (json "id")
-    let detail: String?          // raven fw, ssid, op-id, etc. (json "det")
-    let companyId: Int?          // BLE mfg company ID, SIG assigned # (json "cid"); nil for WiFi / no mfg data
-    let wifiChannel: Int?        // WiFi channel the frame arrived on (json "ch"); nil for BLE and replayed (hist) rows
+    var detail: String?          // raven fw, ssid, op-id, etc. (json "det")
+    var companyId: Int?          // BLE mfg company ID, SIG assigned # (json "cid"); nil for WiFi / no mfg data
+    var wifiChannel: Int?        // WiFi channel the frame arrived on (json "ch"); nil for BLE and replayed (hist) records
 
     let lat: Double?
     let lon: Double?

@@ -294,7 +294,8 @@ data class Detection(
     // BLE manufacturer company ID (Bluetooth SIG assigned #); null for WiFi devices or a BLE
     // advert with no manufacturer data. The field the glasses/tracker detectors key on.
     val companyId: Int? = null,
-    // WiFi rx channel (json "ch"); null for BLE and replayed rows. Band: [wifiBandGhz].
+    // WiFi rx channel (json "ch"); null for BLE and replayed records, though a replay that
+    // replaces a live row keeps the row's ([replayKeepingLiveDetail]). Band: [wifiBandGhz].
     // TWIN: iOS Detection.wifiChannel.
     val wifiChannel: Int? = null,
 ) {
