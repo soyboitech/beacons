@@ -69,23 +69,36 @@ inline AcabHostEsp ESP;
 inline uint32_t acabHostNonzeroPwmWrites = 0;
 inline uint32_t acabHostLedLowWrites = 0;
 inline uint32_t acabHostLastPwmDuty = 0;
+inline uint32_t acabHostFirstNonzeroPwmDuty = 0;   // a fade starts here...
+inline uint32_t acabHostLastNonzeroPwmDuty = 0;    // ...and ends here
+inline uint32_t acabHostMaxPwmDuty = 0;            // the loudest point between
+inline uint32_t acabHostPwmRetunes = 0;            // ledcSetup calls: one per new pitch
 
 inline void acabHostResetOutputs() {
     acabHostNonzeroPwmWrites = 0;
     acabHostLedLowWrites = 0;
     acabHostLastPwmDuty = 0;
+    acabHostFirstNonzeroPwmDuty = 0;
+    acabHostLastNonzeroPwmDuty = 0;
+    acabHostMaxPwmDuty = 0;
+    acabHostPwmRetunes = 0;
 }
 
 inline void pinMode(uint8_t, uint8_t) {}
 inline void digitalWrite(uint8_t, uint8_t value) {
     if (value == LOW) acabHostLedLowWrites++;
 }
-inline double ledcSetup(uint8_t, double frequency, uint8_t) { return frequency; }
+inline double ledcSetup(uint8_t, double frequency, uint8_t) { acabHostPwmRetunes++; return frequency; }
 inline void ledcAttachPin(uint8_t, uint8_t) {}
 inline double ledcWriteTone(uint8_t, double frequency) { return frequency; }
 inline void ledcWrite(uint8_t, uint32_t duty) {
     acabHostLastPwmDuty = duty;
-    if (duty != 0) acabHostNonzeroPwmWrites++;
+    if (duty != 0) {
+        if (acabHostNonzeroPwmWrites == 0) acabHostFirstNonzeroPwmDuty = duty;
+        acabHostLastNonzeroPwmDuty = duty;
+        if (duty > acabHostMaxPwmDuty) acabHostMaxPwmDuty = duty;
+        acabHostNonzeroPwmWrites++;
+    }
 }
 
 // ---------------------------------------------------------------------------

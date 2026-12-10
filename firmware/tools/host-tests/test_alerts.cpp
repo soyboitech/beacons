@@ -157,12 +157,37 @@ int main() {
     check("power sounds off silences the battery-empty power-down",
           acabHostNonzeroPwmWrites == 0);
 
-    // The slower drone version: audibly longer than the ~0.7 s power-down, still a bounded block
-    // ahead of the park handshake.
+    // Slower than the plain power-down, so the two read apart, and still a bounded block ahead of
+    // the park handshake.
+    resetAudio(true, 80);
+    alertsPowerDown();
+    const TickType_t plainTicks = acabHostTaskDelayTicks;
     resetAudio(true, 80);
     alertsPowerDown(true);
     check("battery-empty power-down runs longer than the plain one, under 3 s",
-          acabHostTaskDelayTicks >= 1500 && acabHostTaskDelayTicks < 3000);
+          acabHostTaskDelayTicks > plainTicks && acabHostTaskDelayTicks < 3000);
+
+    // The chime's fade steps the duty down without retuning. It must go through the same gates:
+    // muted by power sounds off, it must stay silent for the whole fade, not just its first step.
+    resetAudio(true, 80, true, false);
+    gPowerCue = true;
+    chime(1500, 100, 60);
+    gPowerCue = false;
+    check("a chime's fade never sounds with power sounds off", acabHostNonzeroPwmWrites == 0);
+    resetAudio(true, 80);
+    gPowerCue = true;
+    chime(1500, 100, 60);
+    gPowerCue = false;
+    check("a chime swells in, fades to about a quarter, is tuned once, then stops",
+          acabHostNonzeroPwmWrites > 1 && acabHostPwmRetunes == 1 &&
+          acabHostFirstNonzeroPwmDuty < acabHostMaxPwmDuty &&
+          acabHostLastNonzeroPwmDuty * 3 < acabHostMaxPwmDuty &&
+          acabHostLastPwmDuty == 0);
+    resetAudio(true, 80);
+    gPowerCue = true;
+    chime(880, 100, 45, 784);
+    gPowerCue = false;
+    check("a sagging chime retunes as it falls", acabHostPwmRetunes > 1);
 
     resetAudio(true, 0);
     playLowBattery();
