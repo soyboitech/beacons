@@ -43,7 +43,8 @@ void alertsPowerOnAck();
 // so this is the last thing heard. Ignores the detection-alert mute; silenced by power sounds
 // off. The LED still honors lights out, and volume 0 remains fully silent.
 // batteryEmpty: the board is turning itself off because the battery ran out (battery_cue.h). The
-// same motif played as a slower, lower drone (~2.2s, still blocking), so the owner can hear why.
+// battery-empty cue plays instead: four soft, sad falling chime notes (~1.9s, still blocking), so the
+// owner can hear why.
 void alertsPowerDown(bool batteryEmpty = false);
 
 // Stop the alert task and every output, for a park path that must emit nothing more: the silent
@@ -62,9 +63,10 @@ void alertsArmHeartbeat();
 // first-contact "reveal" sting for this session. Call on the rising edge of a link.
 void alertsConnected();
 
-// Queue the low-battery warning: a 0.7 s low tone, then a 0.4 s lower one. main.cpp calls it when the battery
-// reaches 10% and again at 5% (battery_cue.h decides when, and keeps it from repeating). A power
-// sound: it plays through the detection-alert mute, power sounds off leaves its LED flashes.
+// Queue the low-battery warning: two soft falling chime notes, 0.7 s then a 0.4 s lower one that
+// sags. main.cpp calls it when the battery reaches 10% and again at 5% (battery_cue.h decides
+// when, and keeps it from repeating). A power sound: it plays through the detection-alert mute,
+// power sounds off leaves its LED flashes.
 void alertsLowBattery();
 
 // Queue a non-blocking alert for a detection. Only `isNew` hits beep.
