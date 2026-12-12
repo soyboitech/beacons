@@ -24,8 +24,10 @@
  * a Remote ID row), and operator position LAST, since on a drone record it is the most useful field to a
  * person deciding what to do. Never elidable, because users and parsers depend on them: type,
  * source, method, confidence, MAC, RSSI, name, detail, the UAS id, the subject lat/lon, the
- * sighting count, and the new flag. Change this order only with the test that pins it, in the same
- * commit, saying why here.
+ * sighting count, and the new flag. One exception: a Desert Wi-Fi client's name is the network it
+ * WANTS, and only the kind says so, so at the kind's level that row gives up the name and keeps the
+ * kind (acabElideDropsWantedName); without its kind the app reads the wanted network as the device's
+ * own name. Change this order only with the test that pins it, in the same commit, saying why here.
  */
 #ifndef ACAB_DETECT_ELIDE_H
 #define ACAB_DETECT_ELIDE_H
@@ -85,6 +87,11 @@ inline bool acabElideKeeps(AcabElidableField field, uint8_t level) {
         case ACAB_FIELD_PILOT: return level < ACAB_ELIDE_PILOT;
         default:               return false;
     }
+}
+
+/// True when a row of kind DK_WIFI_CLIENT gives up its name, and keeps its kind, at `level`.
+inline bool acabElideDropsWantedName(bool wifiClient, uint8_t level) {
+    return wifiClient && !acabElideKeeps(ACAB_FIELD_KIND, level);
 }
 
 /// Wire key for a field, for the serial warning and for tests that assert the documented order
