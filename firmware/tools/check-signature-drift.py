@@ -2411,10 +2411,9 @@ _KT_ARM_GAP = r"\s*(?://[^\n]*\s*)*"
 #
 # THE PROMISE IS SCOPED, and the scoping is the promise, not hedging. "if this phone saved a
 # mode" is there because a phone that never enabled Desert itself holds nothing and gets no control;
-# "when that section is shown" is there because a mesh-detect board draws no Alerts row at all; and
-# the waiting clause is the durability the offer actually has (persisted beside the pre-Desert mode,
-# republished at launch) plus the two panel surfaces that carry it when the cards cannot. A copy
-# that drops any of the three is promising a control that can fail to appear.
+# "under Beacon" names the tab and no row, because a mesh-detect board draws no Alerts row at all;
+# and "nothing changes until you tap it" is the offer itself. (Shortened 2026-12-12 at the owner's
+# request; the offer's survival across restarts is still true but is no longer promised here.)
 #
 # THE CLOSING CLAUSE IS NOW TWO ARMS, and it was one arm too few: it promised the Beacon tab while
 # the beacon was disconnected, and with no session at all there IS no Beacon tab - neither app
@@ -2424,33 +2423,22 @@ _KT_ARM_GAP = r"\s*(?://[^\n]*\s*)*"
 # so a side that deletes either surface has to delete its half of this promise too.
 _FAQ_DESERT_PROMISES = (
     ("the desert-mode answer still promises an offer, not an automatic restore",
-     re.escape("there is a limit on how fast the beacon reports. desert mode sets the board to silent"
-               " while it runs. turning desert mode off yourself restores your previous alert"
-               " mode, unless you picked a mode by hand (including silent) while desert mode was"
-               " running. when the board ends desert mode on its own (after a USB reflash that"
-               " erases the board, on an older board, or because another paired phone ended it),"
-               " the app doesn't change"
-               " your alert mode. if this phone saved a mode when desert mode started, the app"
-               " offers to restore it: a Restore Alerts control appears on the desert card under"
-               " Beacon, and under alerts when that section is shown. nothing changes until you"
-               " tap it. the offer stays after app restarts. it moves to the top of the Beacon tab"
-               " when board controls are unavailable, and to the connect screen when the app is"
-               " scanning for a beacon again, so you can tap it with the beacon off or not"
-               " connected.")),
+     re.escape("when you turn desert mode off, your previous alert mode comes back, unless you chose a"
+               " mode yourself while it was on.")
+     + r"(?:\\n)+" +
+     re.escape("if the board or another paired phone ends desert mode, the app doesn't change your"
+               " alert mode, so alerts can stay silent. if this phone saved a mode when desert mode"
+               " started, a Restore Alerts control appears under Beacon, or on the connect screen"
+               " while the app is looking for a beacon. nothing changes until you tap it.")),
     # The Mac reads its own wording of the same answer (aMac): the same promise, said for a Mac.
     ("the Mac's desert-mode answer makes the same promise",
-     re.escape("desert mode sets the board to silent while it runs. turning desert mode off"
-               " yourself restores your previous alert mode, unless you picked a mode by hand"
-               " (including silent) while desert mode was running. when the board ends desert"
-               " mode on its own (after a USB reflash that erases the board, on an older board,"
-               " or because another paired device ended it), the app doesn't change your alert"
-               " mode. if this Mac saved a mode when desert mode started, the app offers to"
-               " restore it: a Restore Alerts control appears on the desert card under Beacon,"
-               " and under alerts when that section is shown. nothing changes until you click"
-               " it. the offer stays after app restarts. it moves to the top of the Beacon tab"
-               " when board controls are unavailable, and to the connect screen when the app is"
-               " scanning for a beacon again, so you can click it with the beacon off or not"
-               " connected.")),
+     re.escape("when you turn desert mode off, your previous alert mode comes back, unless you chose a"
+               " mode yourself while it was on.")
+     + r"(?:\\n)+" +
+     re.escape("if the board or another paired device ends desert mode, the app doesn't change your"
+               " alert mode, so alerts can stay silent. if this Mac saved a mode when desert mode"
+               " started, a Restore Alerts control appears under Beacon, or on the connect screen"
+               " while the app is looking for a beacon. nothing changes until you click it.")),
 )
 
 # The checklist's state sentences both phones draw byte for byte (decisions U2-a), for the
