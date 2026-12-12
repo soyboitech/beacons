@@ -98,6 +98,9 @@ CANARIES = {
     # 2.2.5: no new literal reaches every production image. The mute rule, the category gate, the
     # otaFinish lock and the NVS removal add none, and the 15 capture rows compile out.
     "2.2.5": None,
+    # 2.3.0: no new text reaches every production image either. The battery sounds are in the
+    # beacon boards only, and the Desert labels travel as the number "k".
+    "2.3.0": None,
 }
 
 HERE = os.path.dirname(os.path.abspath(__file__))
