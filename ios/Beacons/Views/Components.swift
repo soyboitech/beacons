@@ -1143,20 +1143,44 @@ extension View {
     func onHingeMove(_ action: @escaping () -> Void) -> some View { modifier(HingeMove(action: action)) }
 }
 
-/// Reports whether the system draws this view's bars as iPhone Duo's vertical bar (UIKit's
-/// `verticalBarEdge`, iOS 27.1). False on every other device, size class and pose. The Map uses
-/// it to move its floating buttons into the toolbar, where the system can stack them in the bar.
-struct VerticalBarProbe: UIViewRepresentable {
-    @Binding var present: Bool
+/// Where the system draws its bars, as VerticalBarProbe last read them. One value for the main
+/// window (`shared`), written by every probe in it: iPhone and iPad have one scene. A sheet has
+/// traits of its own, so a sheet that holds tabs or a map passes one of its own down
+/// (`\.systemBars`) and never overwrites the window's. A view that first appears after any probe has
+/// reported (the Map, opened from another tab) reads the right value on its first frame; a probe
+/// of its own reports a frame late, and the Map's buttons used to draw floating on the map, then
+/// jump into the bar (iPhone Duo simulator, iOS 27.2, 2026-12-06). Observation tracks the reads
+/// wherever they happen in a body, like TypePrefs.
+@Observable
+@MainActor
+final class SystemBars {
+    static let shared = SystemBars()
+    /// iPhone Duo's vertical bar (UIKit's `verticalBarEdge`, iOS 27.1). False on every other
+    /// device, size class and pose.
+    var vertical = false
+    /// The idiom floats the tab bar at the top at regular width: iPad. An iPhone keeps it at the
+    /// bottom at every width, iPhone Duo's inner display in portrait included, which is regular
+    /// width. True until a probe reports, so an iPad's first frame is what it always was.
+    var topTabBarIdiom = true
+}
 
-    func makeUIView(context: Context) -> ProbeView { ProbeView() }
-    func updateUIView(_ view: ProbeView, context: Context) {
-        let binding = $present
-        view.report = { if binding.wrappedValue != $0 { binding.wrappedValue = $0 } }
+extension EnvironmentValues {
+    @Entry var systemBars = SystemBars.shared
+}
+
+/// Writes its SystemBars when it joins a window and when the traits behind the vertical bar
+/// change. Reads its own trait collection, not UIDevice: the idiom is the scene's. TabHeader
+/// carries one on every tab root, MapHeader one on the Known ALPR Map.
+struct VerticalBarProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.bars = context.environment.systemBars
+        return view
     }
+    func updateUIView(_ view: ProbeView, context: Context) {}
 
     final class ProbeView: UIView {
-        var report: (Bool) -> Void = { _ in }
+        var bars = SystemBars.shared
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -1179,11 +1203,16 @@ struct VerticalBarProbe: UIViewRepresentable {
 
         /// Async: a trait change can land inside a SwiftUI update, where a state write is refused.
         private func publish() {
+            guard window != nil else { return }
+            let topTabBarIdiom = traitCollection.userInterfaceIdiom == .pad
+            var vertical = false
             #if compiler(>=6.4)   // iOS 27.1 SDK only (see FoldLine.init)
-            guard #available(iOS 27.1, *), window != nil else { return }
-            let present = traitCollection.verticalBarEdge != .unspecified
-            DispatchQueue.main.async { [weak self] in self?.report(present) }
+            if #available(iOS 27.1, *) { vertical = traitCollection.verticalBarEdge != .unspecified }
             #endif
+            DispatchQueue.main.async { [bars] in
+                if bars.vertical != vertical { bars.vertical = vertical }
+                if bars.topTabBarIdiom != topTabBarIdiom { bars.topTabBarIdiom = topTabBarIdiom }
+            }
         }
     }
 }
@@ -1242,23 +1271,22 @@ struct TabHeader<Trailing: View>: ViewModifier {
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.systemBars) private var bars
 
-    /// iPhone Duo's vertical bar (VerticalBarProbe), read from this tab root.
-    @State private var verticalBar = false
-
-    /// Compact width, or iPhone Duo's vertical bar: there the tab bar is at the bottom or the side
-    /// and the bar's centre is free, so the inline title would draw there a second time ("Status
-    /// Status" on the inner display, iPhone Duo simulator, iOS 27.2, 2026-12-06). At other regular
-    /// widths the floating tab bar holds the centre (see the type's doc comment for the
-    /// measurement). The iOS 18 branch below keeps its principal at every width: no iPadOS 18
-    /// runtime was measured.
+    /// The floating tab bar holds the bar's centre only at regular width on an idiom that floats it
+    /// at the top (iPad), and not under iPhone Duo's vertical bar (see the type's doc comment for
+    /// the measurement). Everywhere else the centre is free, so the inline title would draw there
+    /// a second time: compact width, the Duo's vertical bar ("Status Status", inner display in
+    /// landscape) and the Duo's inner display in portrait, regular width with the tab bar at the
+    /// bottom ("Map Map"; iPhone Duo simulator, iOS 27.2, 2026-12-06). The iOS 18 branch below
+    /// keeps its principal at every width: no iPadOS 18 runtime was measured.
     private var usesHiddenPrincipal: Bool {
         #if targetEnvironment(macCatalyst)
         // The Mac's tabs are a sidebar, so the bar's centre is free here too ("Status" twice
         // when they were in the window's title bar, Mac Catalyst, macOS 27.2, 2026-12-09).
         true
         #else
-        hSize != .regular || verticalBar
+        !(hSize == .regular && bars.topTabBarIdiom && !bars.vertical)
         #endif
     }
 
@@ -1271,7 +1299,7 @@ struct TabHeader<Trailing: View>: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         let titled = content.navigationTitle(title)
-            .background(VerticalBarProbe(present: $verticalBar))
+            .background(VerticalBarProbe())
         if tabHeaderUsesSingleRow(dynamicTypeSize) {
             if #available(iOS 26, *) {
                 titled

@@ -923,7 +923,8 @@ struct MapTabView: View {
     /// the toolbar (`mapBarButtons`), where it can stack them in the bar. Both stay at their
     /// defaults on every other device.
     @State private var fold = FoldLine()
-    @State private var hasVerticalBar = false
+    @Environment(\.systemBars) private var bars
+    private var hasVerticalBar: Bool { bars.vertical }
     /// iPhone Duo's inner display: the user gave the map both halves (`paneHandle`). Not
     /// persisted, like `legendExpanded`: every launch opens on the split. Read by `paneX` and by
     /// the selection hook in `mapPresented`; it changes nothing while no fold splits the tab.
@@ -1954,7 +1955,6 @@ struct MapTabView: View {
             #endif
         }
         .readFold(into: $fold)
-        .background(VerticalBarProbe(present: $hasVerticalBar))
         .background(ACABTheme.bg.ignoresSafeArea())
         // The header row holds the title alone: layers and locate float on the map (the floating
         // stack), so TabHeader draws no trailing items. Under iPhone Duo's vertical bar they
@@ -4286,6 +4286,7 @@ private struct MapHeader<Trailing: View>: ViewModifier {
         #else
         if camerasOnly {
             content
+                .background(VerticalBarProbe())
                 .navigationTitle(MapTabView.camerasOnlyTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
