@@ -146,8 +146,11 @@ targets:
         # makes the launch screen, alerts and UIKit-presented controllers dark from the start;
         # dark systemBackground is 000000, the same as ACABTheme.bg, so no UIColorName is needed.
         UIUserInterfaceStyle: Dark
+        # One window, except Beacons Dev on the Mac, whose USB Console has a window of its own
+        # (APP_MULTIPLE_WINDOWS below). UIKit reads the string "NO" as false (Mac Catalyst test app,
+        # macOS 27.2, 2026-12-12; on iPad, SingleWindowTests).
         UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
+          UIApplicationSupportsMultipleScenes: "$(APP_MULTIPLE_WINDOWS)"
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UISupportedInterfaceOrientations~ipad:
@@ -181,6 +184,7 @@ targets:
         # (the file says why), and no App Group, because the widget that reads the group does
         # not ship on the Mac.
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Beacons/Beacons-Mac.entitlements
+        APP_MULTIPLE_WINDOWS: "NO"
       configs:
         Dev:
           PRODUCT_BUNDLE_IDENTIFIER: tech.beacons.app.dev
@@ -194,6 +198,7 @@ targets:
           # The Mac entitlements plus serial-port access for the Dev-only USB Console
           # (USBConsoleView.swift), so the store build never carries it.
           "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Beacons/Beacons-Mac-Dev.entitlements
+          "APP_MULTIPLE_WINDOWS[sdk=macosx*]": "YES"
 
   # Logic tests for the app's pure rules and the manager seams that expose them, including the
   # parity fixtures that hold this app and the Android app to ONE set of thresholds (a band

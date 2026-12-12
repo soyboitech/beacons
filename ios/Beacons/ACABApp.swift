@@ -10,7 +10,7 @@ struct ACABApp: App {
     @StateObject private var contrast = ContrastPreference.shared
     @Environment(\.scenePhase) private var scenePhase
     #if targetEnvironment(macCatalyst) && BLE_TRACE
-    @State private var showUSBConsole = false
+    @Environment(\.openWindow) private var openWindow
     #endif
 
     var body: some Scene {
@@ -68,19 +68,26 @@ struct ACABApp: App {
                     if phase == .active { ble.reconcileDriveMode() }
                 }
                 #if targetEnvironment(macCatalyst) && BLE_TRACE
-                .sheet(isPresented: $showUSBConsole) { USBConsoleView().preferredColorScheme(.dark) }
+                .background(QuitsWithWindow())
                 #endif
-                // The Mac's sheets take the window's size (macWindowSheet). Last, so every sheet
-                // above, the USB Console's included, is inside it.
+                // The Mac's sheets take the window's size (macWindowSheet).
                 .macWindowSizeReader()
         }
         #if targetEnvironment(macCatalyst) && BLE_TRACE
-        // Beacons Dev on the Mac only: a read-only view of a plugged-in board's USB serial port.
+        // Beacons Dev on the Mac only: a read-only view of a plugged-in board's USB serial port, in a
+        // window of its own, so it can be resized and watched beside the app.
         .commands {
             CommandMenu("Debug") {
-                Button("USB Console…") { showUSBConsole = true }
+                // One value, so a second press brings the open console forward, not a second one
+                // that would find the port taken.
+                Button("USB Console…") { openWindow(id: USBConsoleView.windowID, value: USBConsoleView.windowID) }
                     .keyboardShortcut("u", modifiers: [.command, .option])
             }
+        }
+        #endif
+        #if targetEnvironment(macCatalyst) && BLE_TRACE
+        WindowGroup(id: USBConsoleView.windowID, for: String.self) { _ in
+            USBConsoleView().preferredColorScheme(.dark)
         }
         #endif
     }
@@ -105,6 +112,10 @@ final class LaunchDelegate: UIResponder, UIApplicationDelegate {
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
         guard builder.system == .main else { return }
+        #if BLE_TRACE
+        // Beacons Dev may open more windows only so the USB Console can have one. The app stays one.
+        builder.remove(menu: .newScene)
+        #endif
         func item(_ title: String, _ command: MacMenuCommand) -> UICommand {
             UICommand(title: title, action: #selector(macMenu(_:)), propertyList: command.rawValue)
         }

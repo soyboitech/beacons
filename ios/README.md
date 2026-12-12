@@ -72,8 +72,8 @@ Each launch also writes a file named after the launch time. On the Mac it goes t
 `~/Library/Containers/tech.beacons.app.dev/Data/Documents/ble-trace/`, and on a phone to the
 app's Documents folder.
 
-On the Mac, Beacons Dev also has **Debug > USB Console…** (⌥⌘U), a read-only view of a
-plugged-in board's USB serial port. It shows the same text `firmware/tools/capture-log.py`
+On the Mac, Beacons Dev also has **Debug > USB Console…** (⌥⌘U), a window with a
+read-only view of a plugged-in board's USB serial port. It shows the same text `firmware/tools/capture-log.py`
 records: the boot report, `[ACAB]` detection lines and `[diag]`. It lists each port with the
 board's MAC, opens it without resetting the board, reopens it after an unplug or a restart, and
 saves the lines with Save…. It never writes to the board. Close any other reader of the port

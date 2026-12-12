@@ -5,7 +5,8 @@ import IOKit.serial
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Dev build, Mac only (Debug > USB Console…): a read-only view of a board's USB serial port.
+/// Dev build, Mac only (Debug > USB Console…, in its own window): a read-only view of a board's USB
+/// serial port.
 /// Bench diagnostics for slim units and dev firmware. It shows what the board already prints on
 /// its USB port: the boot report, the `[ACAB]` detection lines, `[diag]` every 5 s on dual-radio
 /// boards, and `[pair]`, `[ota]` and `[pwr]` lines. That is the same text
@@ -198,9 +199,34 @@ final class USBConsole: ObservableObject {
     }
 }
 
+/// On the main window. A Mac app that may open more windows no longer quits when one closes, and
+/// skips willTerminate when it does quit, so Beacons Dev would keep the board's one Bluetooth link,
+/// or lose the log's last rows (both measured with a two-window test app, macOS 27.2, 2026-12-12).
+/// When the main window goes, by its close button or ⌘Q, this runs the quit-time work itself
+/// (BLEManager.macBeforeQuit) and quits, as the one-window store build does.
+struct QuitsWithWindow: UIViewRepresentable {
+    func makeUIView(context: Context) -> ProbeView { ProbeView() }
+    func updateUIView(_ view: ProbeView, context: Context) {}
+
+    final class ProbeView: UIView {
+        private var observer: NSObjectProtocol?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard observer == nil, let scene = window?.windowScene else { return }
+            observer = NotificationCenter.default.addObserver(
+                forName: UIScene.didDisconnectNotification, object: scene, queue: .main) { _ in
+                NotificationCenter.default.post(name: UIApplication.willTerminateNotification,
+                                                object: UIApplication.shared)
+                exit(0)
+            }
+        }
+    }
+}
+
 struct USBConsoleView: View {
+    static let windowID = "usb-console"
     @StateObject private var console = USBConsole()
-    @Environment(\.dismiss) private var dismiss
     @State private var filter = ""
     @State private var follow = true
     @State private var saving: String?   // the text a Save panel is open for
@@ -247,10 +273,6 @@ struct USBConsoleView: View {
             .navigationTitle("USB Console")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Clear") { console.clear() }
                     Button("Save…") { save() }
@@ -258,7 +280,6 @@ struct USBConsoleView: View {
                 }
             }
         }
-        .macWindowSheet()
         .onAppear { console.start() }
         .onDisappear { console.stop() }
         .fileExporter(isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } }),
