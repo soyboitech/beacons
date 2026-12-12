@@ -91,5 +91,58 @@ class HistoryReplayPolicyTest {
         assertTrue(replayReplacesRow(replayStamp, null))
     }
 
+    /** 2026-12-05 export: a device heard live, then replaced by a NEWER replay, lost its maker,
+     *  company_id and wifi_channel, because the replay was filed bare. Fixtures are verbatim in
+     *  iOS's twin, HistoryReplayPolicyTests.testNewerReplayKeepsTheLiveRowsDetail. */
+    @Test fun newerReplayKeepsTheLiveRowsDetail() {
+        val live = decode(
+            """{"t":10,"s":1,"meth":1,"c":65,"mac":"44:19:b6:22:0a:5c","rssi":-70,""" +
+            """"det":"Hikvision on wifi","ch":149,"n":2}""")
+        val replay = decode(
+            """{"t":10,"s":1,"meth":1,"c":65,"mac":"44:19:b6:22:0a:5c","rssi":-80,"n":9,""" +
+            """"hist":true,"seq":8,"at":1790000600,"boot":3,"ms":605000}""")
+        assertTrue(replayReplacesRow(replay.at * 1000L, replay.at * 1000L - 60_000L))
+        val filed = replayKeepingLiveDetail(replay, live)
+        assertEquals("Hikvision on wifi", filed.detail)
+        assertEquals(149, filed.wifiChannel)
+        // Everything else is the replay's.
+        assertEquals(-80, filed.rssi)
+        assertEquals(9, filed.count)
+        assertTrue(filed.hist)
+
+        val liveGlasses = decode(
+            """{"t":9,"s":0,"meth":3,"c":85,"mac":"c4:0b:31:aa:10:02","rssi":-70,""" +
+            """"name":"Ray-Ban Meta 0A3F","cid":427,"n":2}""")
+        val replayGlasses = decode(
+            """{"t":9,"s":0,"meth":3,"c":85,"mac":"c4:0b:31:aa:10:02","rssi":-75,"name":"Ray-Ba",""" +
+            """"n":4,"hist":true,"seq":9,"at":1790000600,"boot":3,"ms":605000}""")
+        val glasses = replayKeepingLiveDetail(replayGlasses, liveGlasses)
+        assertEquals(427, glasses.companyId)
+        assertEquals("Ray-Ban Meta 0A3F", glasses.name)
+
+        // A different kind of sighting keeps nothing: an untagged advert's replay must not be
+        // labelled with the tagged advert's body cam signature.
+        val tagged = decode(
+            """{"t":3,"s":0,"meth":8,"c":90,"mac":"d8:1f:65:00:00:01","rssi":-82,""" +
+            """"det":"BWC DEVICE","n":2}""")
+        val untaggedReplay = decode(
+            """{"t":3,"s":0,"meth":1,"c":75,"mac":"d8:1f:65:00:00:01","rssi":-85,"n":3,""" +
+            """"hist":true,"seq":10,"at":1790000600,"boot":3,"ms":605000}""")
+        assertNull(replayKeepingLiveDetail(untaggedReplay, tagged).detail)
+        // No row to keep from: the replay as it came.
+        assertEquals(replay, replayKeepingLiveDetail(replay, null))
+    }
+
+    /** The other half of the same rows: the relaunch relabelled their live first-seen as
+     *  Reconstructed. The tag that stops it goes on a replayed row with a real stamp only. */
+    @Test fun liveFirstSeenOnAReplayedRowIsTaggedExact() {
+        val realStamp = 1_790_000_000_682L
+        assertEquals("e", liveFirstSeenTag(offline = true, firstSeen = realStamp)?.optString("k"))
+        // A live row already reloads as Exact, a pseudo stamp as Unknown: neither gets a tag.
+        assertNull(liveFirstSeenTag(offline = false, firstSeen = realStamp))
+        assertNull(liveFirstSeenTag(offline = true, firstSeen = AcabBleManager.HIST_PSEUDO_BASE - 7_000L))
+        assertNull(liveFirstSeenTag(offline = true, firstSeen = null))
+    }
+
     private fun decode(json: String): Detection = Detection.fromWireJson(json, JSONObject(json))
 }
