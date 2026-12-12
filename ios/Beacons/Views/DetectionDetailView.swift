@@ -210,9 +210,11 @@ func dossierBodyCamFallbackLine(isReplay: Bool) -> String {
 /// so the per-method lines would claim a signature matched. `detail` is that file's address
 /// label (bleAddrLabel, desertClassifyWiFi), which the footer draws verbatim under this line; an
 /// unknown label or none (a buffered record keeps no detail) gets the first sentence alone.
+/// `label` is the row's DesertLabel title: a signature match it is not, so the line says so.
 /// TWIN: android DetailScreen.kt `dossierNearbyDeviceLine`.
-func dossierNearbyDeviceLine(detail: String?) -> String {
-    let base = "Desert mode lists every nearby device it hears, and no signature matched this one."
+func dossierNearbyDeviceLine(detail: String?, label: String? = nil) -> String {
+    let guess = label.map { " \"\($0)\" is a best guess from what it broadcasts." } ?? ""
+    let base = "Desert mode lists every nearby device it hears, and no signature matched this one.\(guess)"
     switch detail {
     case "randomized MAC":
         return "\(base) \"randomized MAC\" means the address isn't from a maker's registered block. Phones, watches, and earbuds use addresses like this and change them often, so the same device can come back under a new one."
@@ -806,7 +808,7 @@ struct DetectionDetailView: View {
         // Desert mode's ambient rows match no signature but still carry a method (SSID on WiFi),
         // so the per-method lines below would claim a match. TWIN: android DetailScreen.kt
         // plainMatchLine, the same branch in the same place.
-        if d.type == .nearbyDevice { return Text(dossierNearbyDeviceLine(detail: d.detail)) }
+        if d.type == .nearbyDevice { return Text(dossierNearbyDeviceLine(detail: d.detail, label: d.desertLabel)) }
         switch d.method {
         case .oui:
             // An OUI block is one of two very different things and the copy has to say which.
@@ -1079,7 +1081,8 @@ struct DetectionDetailView: View {
         idRow("Identifier", d.mac, monospaced: true)
         timeRow("First seen", ble.firstSeenDate(for: d.id))
         timeRow("Last seen", ble.lastSeenDate(for: d.id), sampleReadsNow: true)
-        if let n = d.name, !n.isEmpty { idRow("Name", n) }
+        // A probe request names the network it wants, not itself.
+        if let n = d.name, !n.isEmpty { idRow(d.desertKind == DesertLabel.wantsNetwork ? "Looking for" : "Name", n) }
         if let id = d.uasID, !id.isEmpty { idRow(d.type == .drone ? "UAS ID" : "Serial", id) }
         // No separate "Manufacturer" row: maker's step 2 IS ridManufacturer, so it now
         // renders as Maker above. Keeping both printed the same company twice, three rows

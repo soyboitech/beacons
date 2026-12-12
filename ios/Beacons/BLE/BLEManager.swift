@@ -4259,7 +4259,7 @@ final class BLEManager: NSObject, ObservableObject {
         var lastAt = 0.0
         if let latest = detections.first(where: { !timeBasis(for: $0.id, stamp: lastSeen[$0.id]).hidesInstant }),
            let seen = lastSeen[latest.id] {
-            lastType = latest.type.label
+            lastType = latest.type == .nearbyDevice ? "Ambient device" : latest.type.label
             lastAt = seen.timeIntervalSince1970
         }
         let connected = connectionState == .connected || demoMode
@@ -7509,7 +7509,11 @@ final class BLEManager: NSObject, ObservableObject {
                     considerObserverPin(for: d.id, coordinate: coord, rssi: d.rssi)
                 }
             }
-            store[d.id] = d
+            // A frame without the Desert kind (the board dropped it from a full message) keeps the
+            // last one heard from this address, or the row's label would flicker.
+            var row = d
+            row.desertKind = d.desertKind ?? store[d.id]?.desertKind
+            store[d.id] = row
             lastSeen[d.id] = observedAt
             recordContributionObservation(d, observedAt: observedAt,
                                            observerLocation: freshCoord)

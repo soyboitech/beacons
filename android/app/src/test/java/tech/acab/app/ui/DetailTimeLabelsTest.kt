@@ -136,6 +136,8 @@ class DetailTimeLabelsTest {
         }
         assertEquals(base, dossierNearbyDeviceLine(null))
         assertEquals(base, dossierNearbyDeviceLine("some future label"))
+        assertEquals("$base \"Likely car\" is a best guess from what it broadcasts.",
+            dossierNearbyDeviceLine(null, "Likely car"))
     }
 
     /** The "confidence" row: the verdict, then the percent, at the verdict edges 50 and 80 (the

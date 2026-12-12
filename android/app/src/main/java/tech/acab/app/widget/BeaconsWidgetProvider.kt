@@ -360,7 +360,7 @@ internal fun widgetLastLine(lastType: String, lastAt: Long, connected: Boolean, 
     when {
         lastType.isNotEmpty() && lastAt > 0 ->
             WidgetLastLine(lastIcon(lastType), isHit = true,
-                text = "${lastType.lowercase()} · ${relativeAgo(lastAt, nowMs)}")
+                text = "${if (lastType == "NEARBY") "ambient" else lastType.lowercase()} · ${relativeAgo(lastAt, nowMs)}")
         connected -> WidgetLastLine(R.drawable.ic_w_shield, isHit = false, text = "no detections")
         else -> WidgetLastLine(R.drawable.ic_w_shield, isHit = false, text = "open the app to connect")
     }

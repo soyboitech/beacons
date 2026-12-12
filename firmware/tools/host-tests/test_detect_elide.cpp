@@ -20,10 +20,10 @@ int main() {
     printf("\n=== live-notify field elision ===\n");
 
     // THE DOCUMENTED ORDER (detect_elide.h), asserted as a sequence rather than field by field:
-    // diagnostics first (cid, then ch), operator position last.
+    // diagnostics first (cid, then ch), then the Desert kind, operator position last.
     static const AcabElidableField kOrder[] = {
-        ACAB_FIELD_CID,  ACAB_FIELD_CH,   ACAB_FIELD_PALT, ACAB_FIELD_HGT, ACAB_FIELD_VSPD,
-        ACAB_FIELD_SPD,  ACAB_FIELD_HDG,  ACAB_FIELD_STA, ACAB_FIELD_PILOT
+        ACAB_FIELD_CID,  ACAB_FIELD_CH,   ACAB_FIELD_KIND, ACAB_FIELD_PALT, ACAB_FIELD_HGT,
+        ACAB_FIELD_VSPD, ACAB_FIELD_SPD,  ACAB_FIELD_HDG,  ACAB_FIELD_STA, ACAB_FIELD_PILOT
     };
     const int n = (int)(sizeof(kOrder) / sizeof(kOrder[0]));
 
@@ -57,7 +57,12 @@ int main() {
          acabElideKeeps(ACAB_FIELD_PALT, ACAB_ELIDE_CH) &&
          acabElideKeeps(ACAB_FIELD_PILOT, ACAB_ELIDE_CH));
     chk("the wire key for the channel is \"ch\"", strcmp(acabElideKey(ACAB_FIELD_CH), "ch") == 0);
-    chk("third squeeze gives up operator ALTITUDE, keeping the rest",
+    chk("the Desert kind outlives the two diagnostics and goes third",
+         acabElideKeeps(ACAB_FIELD_KIND, ACAB_ELIDE_CH) &&
+        !acabElideKeeps(ACAB_FIELD_KIND, ACAB_ELIDE_KIND) &&
+         acabElideKeeps(ACAB_FIELD_PALT, ACAB_ELIDE_KIND) &&
+         strcmp(acabElideKey(ACAB_FIELD_KIND), "k") == 0);
+    chk("fourth squeeze gives up operator ALTITUDE, keeping the rest",
         !acabElideKeeps(ACAB_FIELD_PALT, ACAB_ELIDE_PALT) &&
          acabElideKeeps(ACAB_FIELD_HGT,  ACAB_ELIDE_PALT) &&
          acabElideKeeps(ACAB_FIELD_PILOT, ACAB_ELIDE_PALT));
