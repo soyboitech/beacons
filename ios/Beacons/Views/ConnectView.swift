@@ -1049,6 +1049,7 @@ struct ConnectView: View {
 /// this sheet's. TWIN: android AcabApp.kt KnownAlprMapScreen.
 private struct KnownALPRMapSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var bars = SystemBars()
     #if targetEnvironment(macCatalyst)
     /// The map's options popover has Esc before this sheet does (MacEscapeClaims).
     @State private var escapeClaims = MacEscapeClaims()
@@ -1057,6 +1058,7 @@ private struct KnownALPRMapSheet: View {
     var body: some View {
         // Not a landing place for a dossier's Open in Map: it draws no detections.
         let map = MapTabView(camerasOnly: true).environment(\.receivesMapFocus, false)
+            .environment(\.systemBars, bars)
         #if targetEnvironment(macCatalyst)
         VStack(spacing: 0) {
             Text(MapTabView.camerasOnlyTitle)
@@ -1083,6 +1085,7 @@ private struct KnownALPRMapSheet: View {
 /// first map open. TWIN: android AcabApp.kt SavedLogScreen.
 private struct SavedLogTabs: View {
     @State private var tab = 2
+    @State private var bars = SystemBars()
     @Environment(\.dismiss) private var dismiss
     #if targetEnvironment(macCatalyst)
     /// The Map's details pane, or the Log's search or selected rows, have Esc (MacEscapeClaims),
@@ -1131,6 +1134,7 @@ private struct SavedLogTabs: View {
                 .macHidesTabBar()
         }
         .tint(ACABTheme.tint)
+        .environment(\.systemBars, bars)
         // A dossier's Open in Map: MapTabView consumes the stashed coordinate itself (MapFocus).
         .onReceive(NotificationCenter.default.publisher(for: MapFocus.notification)) { _ in
             tab = 1
