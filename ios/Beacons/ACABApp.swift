@@ -118,7 +118,7 @@ final class LaunchDelegate: UIResponder, UIApplicationDelegate {
         guard builder.system == .main else { return }
         #if BLE_TRACE
         // Beacons Dev may open more windows only so the USB Console can have one. The app stays one.
-        builder.remove(menu: .newScene)
+        builder.remove(menu: .newItem)
         #endif
         func item(_ title: String, _ command: MacMenuCommand) -> UICommand {
             UICommand(title: title, action: #selector(macMenu(_:)), propertyList: command.rawValue)

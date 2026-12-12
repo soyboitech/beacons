@@ -1154,7 +1154,9 @@ extension View {
 @Observable
 @MainActor
 final class SystemBars {
-    static let shared = SystemBars()
+    // nonisolated: the environment key's default value is read off the main actor's isolation.
+    nonisolated static let shared = SystemBars()
+    nonisolated init() {}
     /// iPhone Duo's vertical bar (UIKit's `verticalBarEdge`, iOS 27.1). False on every other
     /// device, size class and pose.
     var vertical = false
