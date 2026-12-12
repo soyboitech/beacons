@@ -1163,6 +1163,14 @@ static int  gBatMv = 0;
 // the calibrated ADC (x2 for the divider), EMA-smooth it, map the loaded LiPo curve.
 static int readBatteryPct() {
     const int PIN = 8;                       // XIAO D9 = GPIO8 (ADC1_CH7)
+    // A rev-A slim has no divider here, so the pin floats and holds stray charge (a slim on the
+    // bench read 160 to 430 mV, 2026-12-12). Between 2.0 and 3.0 V that would be an empty cell, and
+    // the battery-empty power-off would turn off a board that has none. Drain it first: a floating
+    // pin then reads near 0, and a real divider is back at VBAT/2 within microseconds. Each read
+    // puts the pin back in analog mode itself; the first one is the settling time.
+    pinMode(PIN, INPUT_PULLDOWN);
+    delayMicroseconds(50);
+    (void)analogReadMilliVolts(PIN);
     uint32_t sum = 0;
     for (int i = 0; i < 32; i++) sum += analogReadMilliVolts(PIN);
     int raw = (int)(sum / 32) * 2;           // battery millivolts

@@ -37,7 +37,9 @@
 //        for the link. No partition, fw label, OTA receiver, signing key, BLE proto, RING_FORMAT or
 //        NVS-key change. Older apps ignore "k", and newer apps label older boards' rows from the
 //        name and company ID alone, so there is no release order. nRF app unchanged (v3).
-//        beacon-board: RAM 78852 bytes (+8), flash 1036897 bytes (+1416).
+//        The battery input is drained before each reading: a rev-A slim leaves it floating, and stray
+//        charge there could have read as an empty cell and turned the board off.
+//        beacon-board: RAM 78852 bytes (+8), flash 1036993 bytes (+1512).
 // 2.2.5: mutes by id, and one category gate. An ignore-list entry can be a row's dedup key as well as
 //        a MAC, so a Remote ID drone or a body cam sent with its serial is dropped by its id
 //        whatever address carries it (acabIgnoreListDrops in dedup_key.h); a drone's frames from a
