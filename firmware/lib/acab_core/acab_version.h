@@ -27,6 +27,17 @@
 // field above 1023 is therefore un-shippable over the air: the apps compare unclamped, would keep offering
 // the update, and the board would refuse it forever. Bump the MINOR when the patch field runs out.
 //
+// 2.3.0: battery sounds, longer uptime and Desert labels. A beacon with a battery plays a soft two-note
+//        chime when it reaches 10% and again at 5%, and at 0% a longer chime, then turns itself off
+//        as the power button would (battery_cue.h has the rules); charging it does not turn it back
+//        on. These are power sounds, so they play through the alert mute and {"psnd":false} silences
+//        them, but the power-off at 0% stays. "up" comes from the 64-bit timer, so it no longer
+//        wraps at 49.7 days. A Desert row carries what the device likely is in "k"
+//        (AcabDesertKind); it is the first thing dropped after cid and ch when a row is too long
+//        for the link. No partition, fw label, OTA receiver, signing key, BLE proto, RING_FORMAT or
+//        NVS-key change. Older apps ignore "k", and newer apps label older boards' rows from the
+//        name and company ID alone, so there is no release order. nRF app unchanged (v3).
+//        beacon-board: RAM 78852 bytes (+8), flash 1036825 bytes (+1344).
 // 2.2.5: mutes by id, and one category gate. An ignore-list entry can be a row's dedup key as well as
 //        a MAC, so a Remote ID drone or a body cam sent with its serial is dropped by its id
 //        whatever address carries it (acabIgnoreListDrops in dedup_key.h); a drone's frames from a
@@ -367,7 +378,7 @@
 // 2.0.0: the Colonel Panic builds pick up the full v2 detection set the beacon board ships
 // with (offline buffer, watchlist/custom category, ignore list, refreshed OUIs, glasses).
 #ifndef ACAB_FW_VERSION
-#define ACAB_FW_VERSION "2.2.5"
+#define ACAB_FW_VERSION "2.3.0"
 #endif
 
 #endif // ACAB_VERSION_H
