@@ -1760,6 +1760,35 @@ SHARED_CONSTANTS = (
                 r'(?:[^\n]*\n){0,6}?\s*\.lineLimit\(1\)\s*\.minimumScaleFactor\(([0-9.]+)\)'),
         "android": (AND_ACAB_APP, r"\binternal\s+const\s+val\s+WORDMARK_MIN_FIT\s*=\s*([0-9.]+)f\b"),
     },
+    # The connect screen's Known ALPR Map: the button, the screen's title, and its two sentences.
+    {
+        "what": "connect camera map button",
+        "kind": "string",
+        "why": "README and the FAQ tell the reader to tap this button by name on either phone",
+        "ios": (IOS_CONNECT_VIEW, r'exploreButton\("(Known [^"]*)"\)'),
+        "android": (AND_ACAB_APP, r'"(Known [^"]*)" to onAlprMap'),
+    },
+    {
+        "what": "camera map title",
+        "kind": "string",
+        "why": "the same screen carries the same name on both phones",
+        "ios": (IOS_MAP_TAB, r'static let camerasOnlyTitle = "([^"]*)"'),
+        "android": (AND_MAP_SCREEN, r'const val KNOWN_ALPR_MAP_TITLE = "([^"]*)"'),
+    },
+    {
+        "what": "camera map location offer",
+        "kind": "string",
+        "why": "the privacy promise made before the Location request is one promise",
+        "ios": (IOS_MAP_TAB, r'static let camerasLocationOffer = "([^"]*)"'),
+        "android": (AND_MAP_SCREEN, r'const val MAP_CAMERAS_LOCATION_OFFER =\s*"([^"]*)"'),
+    },
+    {
+        "what": "camera map layer-off line",
+        "kind": "string",
+        "why": "the empty map is explained in the same words on both phones",
+        "ios": (IOS_MAP_TAB, r'static let camerasLayerOff = "([^"]*)"'),
+        "android": (AND_MAP_SCREEN, r'const val MAP_CAMERAS_LAYER_OFF =\s*"([^"]*)"'),
+    },
     # The 2026-09-26 UI review batch (decisions R19): the strings both apps settled to one wording
     # and case, each pinned at the literal a view draws.
     {

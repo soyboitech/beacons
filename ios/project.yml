@@ -159,8 +159,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.beacons.app
         GENERATE_INFOPLIST_FILE: NO
-        LOCATION_USAGE_DESCRIPTION: "Used to map and geotag detections, share your current location with your own beacon over encrypted Bluetooth, and keep Live Mode active in the background. Coordinates are not automatically uploaded; you choose whether to include them in an export or contribution."
-        "LOCATION_USAGE_DESCRIPTION[sdk=macosx*]": "Used to map and geotag detections and share your current location with your own beacon over encrypted Bluetooth. Coordinates are not automatically uploaded; you choose whether to include them in an export or contribution."
+        LOCATION_USAGE_DESCRIPTION: "Used to open the map where you are, map and geotag detections, share your current location with your own beacon over encrypted Bluetooth, and keep Live Mode active in the background. Coordinates are not automatically uploaded; you choose whether to include them in an export or contribution."
+        "LOCATION_USAGE_DESCRIPTION[sdk=macosx*]": "Used to open the map where you are, map and geotag detections, and share your current location with your own beacon over encrypted Bluetooth. Coordinates are not automatically uploaded; you choose whether to include them in an export or contribution."
         # Mac Catalyst: the same target and sources run as a Mac app (Product > Destination >
         # My Mac (Mac Catalyst)), under the same bundle ID as the iPhone app rather than Xcode's
         # derived maccatalyst.* one. The widget stays off the Mac through platformFilter above;
