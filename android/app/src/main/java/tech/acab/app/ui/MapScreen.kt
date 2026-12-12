@@ -2180,7 +2180,7 @@ fun MapScreen(
                         role = Role.Switch,
                         onValueChange = alpr::setEnabled,
                     ),
-                    supporting = { Kicker("draws community-mapped camera locations, on by default. the dataset is one offline download; no location, viewport, or detection data is attached, and the site host sees an ordinary web request. pins are mapped locations, not live detections.") },
+                    supporting = { Kicker("draws community-mapped camera locations, on by default. the dataset is one offline download, kept current with small updates; no location, viewport, or detection data is attached, and the site host sees an ordinary web request. pins are mapped locations, not live detections.") },
                     trailing = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
