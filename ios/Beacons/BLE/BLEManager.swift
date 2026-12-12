@@ -2022,8 +2022,8 @@ final class BLEManager: NSObject, ObservableObject {
     /// (.unknown) and hides the scan panel. Under this hook the manager NEVER creates its
     /// CBCentralManager (initializeCentral returns first), reads Bluetooth as granted
     /// (bluetoothAuthorization) and rests on .idle: the connect screen draws its idle, allowed
-    /// state (Scan for Beacons, the setup line, See How It Works, and the `-boardKind` row when
-    /// that flag is also set). Nothing scans: a Scan for Beacons tap reaches
+    /// state (Scan for Beacons, the setup line, See How It Works, Known ALPR Map, and the
+    /// `-boardKind` row when that flag is also set). Nothing scans: a Scan for Beacons tap reaches
     /// initializeCentral and stops there. Read once, when the manager is built, because it must act
     /// before init(defaults:) would create the central; ACABApp's onAppear is too late for that.
     /// Compiled out of Release with the rest of this block, so no real launch can reach it.
@@ -3212,6 +3212,14 @@ final class BLEManager: NSObject, ObservableObject {
         } else {
             startLocationIfNeeded()
         }
+    }
+
+    /// The connect screen's camera map (MapTabView.camerasOnly) asks on the user's own tap, on a
+    /// phone that may never have had a board, so the first-run gate above does not apply. Starts
+    /// nothing here: MapKit follows the position itself.
+    func requestLocationForCameraMap() {
+        guard locationManager.authorizationStatus == .notDetermined else { return }
+        locationManager.requestWhenInUseAuthorization()
     }
 
     /// HERE is a 50 m binary decision, so ask Core Location for a fix meaningfully tighter than

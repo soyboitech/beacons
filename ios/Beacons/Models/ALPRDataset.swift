@@ -440,8 +440,8 @@ final class ALPRStore: ObservableObject {
     }
 
     /// The camera points inside `region`, capped so a zoomed-out view never tries to draw the
-    /// whole set. Returns [] past the cap (caller shows a "zoom in" hint instead).
-    func nodes(in region: MKCoordinateRegion, cap: Int = 500) -> [(id: String, coord: CLLocationCoordinate2D, maker: String, tier: UInt8, confirmed: Bool, directionCdeg: UInt16?)] {
+    /// whole set. Returns nil past the cap (the caller shows a "zoom in" hint instead).
+    func nodes(in region: MKCoordinateRegion, cap: Int = 500) -> [(id: String, coord: CLLocationCoordinate2D, maker: String, tier: UInt8, confirmed: Bool, directionCdeg: UInt16?)]? {
         guard !nodes.isEmpty else { return [] }
         let query = Self.indexedNodeIndices(
             coordinates: nodes,
@@ -451,7 +451,7 @@ final class ALPRStore: ObservableObject {
             includeUnverified: showUnverified,
             cap: cap
         )
-        guard !query.exceededCap else { return [] }
+        guard !query.exceededCap else { return nil }
         return query.indices.map { index in
             let coordinate = nodes[index]
             let isConfirmed = index < nodeConfirmed.count ? nodeConfirmed[index] : true

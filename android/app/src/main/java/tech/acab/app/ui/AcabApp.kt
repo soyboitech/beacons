@@ -349,8 +349,11 @@ internal fun AcabApp(
     // map camera, log pause snapshot, or dossier. Opaque connect/OTA surfaces can cover it, but
     // the parked shell is both pointer-disabled and hidden from accessibility while covered.
     var shellEstablished by rememberSaveable { mutableStateOf(state == ConnState.READY) }
+    // The connect screen's Known ALPR Map. A board that connects under it closes it, so the next
+    // disconnect lands on the connect screen (iOS drops the sheet with ConnectView).
+    var showAlprMap by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state) {
-        if (state == ConnState.READY) shellEstablished = true
+        if (state == ConnState.READY) { shellEstablished = true; showAlprMap = false }
     }
 
     // AcabBleManager keeps its auto-reconnect flag internal, but the transition is visible from
@@ -634,24 +637,35 @@ internal fun AcabApp(
         return@Box
     }
 
+    if (showAlprMap) {
+        KnownAlprMapScreen(
+            ble = ble,
+            locationGranted = locationGranted,
+            onRequestLocation = onRequestLocation,
+            onClose = { showAlprMap = false },
+        )
+        return@Box
+    }
+
     if (preConnectHelpOpen) {
         PreConnectHelpScreen(onClose = { preConnectHelpOpen = false })
         return@Box
     }
 
     val seeHowItWorks: () -> Unit = { ble.seedDemoData() }
+    val openAlprMap: () -> Unit = { showAlprMap = true }
     // THE CONNECT ORDER is fixed by contracts 9.5 ("settles 2m"): the hero (the wordmark and the
     // tagline), the restore offer, the per-state panel (in the idle arm the setup line, the scan
-    // button, See How It Works and, only before Nearby devices is granted, the one-line
-    // rationale), the inline scan panel (the pair-window line rests under the hint of a failed
+    // button, See How It Works, Known ALPR Map and, only before Nearby devices is granted, the
+    // one-line rationale), the inline scan panel (the pair-window line rests under the hint of a failed
     // connect a second phone can cause, ConnectionHintPanel), then one grouped list (saved log, what your beacon can hear, setup +
     // pairing help, get a beacon), then the footnote, the screen's one passive statement (the
     // owner's middle-ground pick, 2026-09-25: the passive idea is said once). iOS ConnectView
     // draws the same sections in the same order (in the states with no scan panel both apps draw
-    // the sample button below that state's panel), with one recorded difference: while a connect is in
+    // those last two buttons below that state's panel), with one recorded difference: while a connect is in
     // flight (CONNECTING or BONDING, the `linking` gate below, a reconnect included) this list
-    // hides "See How It Works", "View saved log (N)" and "Get a beacon", where iOS keeps all three
-    // through `.connecting` (TWIN: the PLATFORM DIFFERENCE note on iOS ConnectView.setupIntro).
+    // hides "See How It Works", "Known ALPR Map", "View saved log (N)" and "Get a beacon", where
+    // iOS keeps all four through `.connecting` (TWIN: the PLATFORM DIFFERENCE note on iOS ConnectView.setupIntro).
     // ONE scrolling list, so nothing is pinned outside the scroll at large text.
     //
     // THE BOARD THIS LIST NAMES (resolveScreenKind): the target while a connect, pairing or reconnect
@@ -717,7 +731,7 @@ internal fun AcabApp(
                             }
                         })
                     }
-                    item { SeeHowItWorksButton(onClick = seeHowItWorks) }
+                    item { ExploreButtons(seeHowItWorks, openAlprMap) }
                 }
                 else -> {
                     when {
@@ -730,11 +744,11 @@ internal fun AcabApp(
                                     )
                                 })
                             }
-                            item { SeeHowItWorksButton(onClick = seeHowItWorks) }
+                            item { ExploreButtons(seeHowItWorks, openAlprMap) }
                         }
                         !permissionsGranted && nearbyPermissionDenial == NearbyPermissionDenial.RETRYABLE -> {
                             item { PermissionRetryPanel(kind = screenKind, onTryAgain = onRequestPermissions) }
-                            item { SeeHowItWorksButton(onClick = seeHowItWorks) }
+                            item { ExploreButtons(seeHowItWorks, openAlprMap) }
                         }
                         else -> {
                         item {
@@ -755,6 +769,7 @@ internal fun AcabApp(
                                     }
                                 },
                                 onSeeHowItWorks = seeHowItWorks,
+                                onAlprMap = openAlprMap,
                             )
                         }
                         if (found.isEmpty() && state == ConnState.SCANNING) {
@@ -969,7 +984,7 @@ private fun BeaconHearsPanel() {
     }
 }
 
-/** The idle arm's fork: the one setup line, the scan button, See How It Works, then (only before
+/** The idle arm's fork: the one setup line, the scan button, [ExploreButtons], then (only before
  *  the system has asked) the one-line permission rationale. TWIN: iOS ConnectView.setupIntro. */
 @Composable
 private fun ScanCtaPanel(
@@ -978,6 +993,7 @@ private fun ScanCtaPanel(
     scanning: Boolean,
     onAllowScan: () -> Unit,
     onSeeHowItWorks: () -> Unit,
+    onAlprMap: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
@@ -991,7 +1007,7 @@ private fun ScanCtaPanel(
             Text(scanButtonTitle(isScanning = scanning, granted = permissionsGranted),
                 style = MaterialTheme.typography.titleMedium)
         }
-        SeeHowItWorksButton(onClick = onSeeHowItWorks)
+        ExploreButtons(onSeeHowItWorks, onAlprMap)
         // Before the system has asked, one line says what the dialog that "Continue" opens is
         // for. Once the permission is granted it has nothing left to explain. The "already paired
         // to another phone?" line no longer rests here: it is in Setup + pairing help (q-setup,
@@ -1011,12 +1027,17 @@ private fun ScanCtaPanel(
     }
 }
 
-/** The sample-data path: the full app on sample data, no beacon needed. The one copy of the
- *  label, drawn in the idle fork and after each blocked state's panel. */
+/** What the app can do with no beacon: the sample tour, then the real map of known cameras. The
+ *  one copy of the pair, drawn in the idle fork and after each blocked state's panel. TWIN: iOS
+ *  ConnectView.explore. */
 @Composable
-private fun SeeHowItWorksButton(onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-        Text("See How It Works", style = MaterialTheme.typography.titleMedium)
+private fun ExploreButtons(onSeeHowItWorks: () -> Unit, onAlprMap: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((label, onClick) in listOf("See How It Works" to onSeeHowItWorks, "Known ALPR Map" to onAlprMap)) {
+            FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text(label, style = MaterialTheme.typography.titleMedium)
+            }
+        }
     }
 }
 
@@ -1504,6 +1525,42 @@ private fun LiveNotificationBlockedBanner(onDismiss: () -> Unit, modifier: Modif
                     .clickable(onClickLabel = "dismiss notification help", role = Role.Button, onClick = onDismiss)
                     .padding(8.dp),
             )
+        }
+    }
+}
+
+/** The known ALPR cameras on a map of their own, no board needed: [MapScreen] with camerasOnly,
+ *  under the same title bar as the saved log. TWIN: iOS ConnectView.swift KnownALPRMapSheet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KnownAlprMapScreen(
+    ble: AcabBleManager,
+    locationGranted: Boolean,
+    onRequestLocation: () -> Unit,
+    onClose: () -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Surface(
+        Modifier.fillMaxSize().semantics { paneTitle = KNOWN_ALPR_MAP_TITLE },
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+        ) {
+            TopAppBar(
+                title = { Text(KNOWN_ALPR_MAP_TITLE) },
+                actions = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close known ALPR map")
+                    }
+                },
+            )
+            // The title bar took the status-bar inset already (SavedLogScreen).
+            Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.statusBars)) {
+                MapScreen(ble, onSelect = {}, locationGranted = locationGranted,
+                    onRequestLocation = onRequestLocation, camerasOnly = true)
+            }
         }
     }
 }

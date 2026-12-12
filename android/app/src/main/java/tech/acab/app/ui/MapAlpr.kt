@@ -366,6 +366,12 @@ class AlprOverlayHolder {
     var onAimed: ((Boolean) -> Unit)? = null
     private var lastAimed: Boolean? = null
 
+    /** Reports whether the viewport holds more than [CAP] cameras, in which case none are drawn,
+     *  so the map can say "zoom in" instead of looking empty ([alprHintText]). Fired from
+     *  [rebuild], only on a flip. */
+    var onOverCap: ((Boolean) -> Unit)? = null
+    private var lastOverCap = false
+
     companion object {
         const val MIN_ZOOM = 11.0     // don't draw cameras zoomed further out than ~city level
         private const val CAP = 500           // max markers drawn in one viewport (matches iOS ALPRDataset)
@@ -446,12 +452,13 @@ class AlprOverlayHolder {
         rings.clear()
         val ic = icons
         if (!enabled || ic == null || nodes.isEmpty() || map.zoomLevelDouble < MIN_ZOOM) {
-            map.invalidate(); reportPeekCount(0); reportAimed(false); return
+            map.invalidate(); reportPeekCount(0); reportAimed(false); reportOverCap(false); return
         }
         val box = map.boundingBox
         val nLat = box.latNorth; val sLat = box.latSouth
         val eLon = box.lonEast; val wLon = box.lonWest
         var drawn = 0
+        var overCap = false
         var i = 0
         val n = nodes.size
         while (i + 1 < n) {
@@ -473,7 +480,7 @@ class AlprOverlayHolder {
                 // buys headroom under CAP rather than silently costing it.
                 if (!primary && !showUnverified) continue
                 // too many visible in view: draw none, wait for zoom-in
-                if (drawn >= CAP) { folder.items.clear(); rings.clear(); break }
+                if (drawn >= CAP) { folder.items.clear(); rings.clear(); overCap = true; break }
                 val marker = AlprRingMarker(map).apply {
                     position = GeoPoint(lat, lon)
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
@@ -527,6 +534,7 @@ class AlprOverlayHolder {
         applyPeek(map)
         // After the loop, so a cull that overran CAP (rings cleared) reports no wedge either.
         reportAimed(rings.any { it.aimed })
+        reportOverCap(overCap)
         map.invalidate()
     }
 
@@ -567,6 +575,12 @@ class AlprOverlayHolder {
         if (n == lastPeekCount) return
         lastPeekCount = n
         onPeekCount?.invoke(n)
+    }
+
+    private fun reportOverCap(overCap: Boolean) {
+        if (overCap == lastOverCap) return
+        lastOverCap = overCap
+        onOverCap?.invoke(overCap)
     }
 
     private fun reportAimed(aimed: Boolean) {
@@ -610,5 +624,7 @@ class AlprOverlayHolder {
         reportAimed(false)
         onAimed = null
         lastAimed = null
+        reportOverCap(false)
+        onOverCap = null
     }
 }

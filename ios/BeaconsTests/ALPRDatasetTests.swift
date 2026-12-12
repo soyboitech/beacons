@@ -887,6 +887,23 @@ final class ALPRDatasetTests: XCTestCase {
         XCTAssertNil(ALPRStore.delta(from: held, in: Data("{\"schema\":1}".utf8), fullSize: 1000), "older manifest")
     }
 
+    /// The case that shipped wrong: a dense city holds more than the 500 cameras one view draws at a
+    /// span well inside the zoom floor, so the map drew none and said nothing.
+    /// TWIN: android AlprHintTextTest.
+    func testAlprHintText() {
+        func hint(noData: Bool = false, notPublished: Bool = false, zoomedOut: Bool = false,
+                  overCap: Bool = false) -> String? {
+            MapTabView.alprHintText(noData: noData, notPublished: notPublished,
+                                    zoomedOut: zoomedOut, overCap: overCap)
+        }
+        XCTAssertNil(hint())
+        XCTAssertEqual(hint(zoomedOut: true), "zoom in to see mapped cameras")
+        XCTAssertEqual(hint(overCap: true), "zoom in to see mapped cameras")
+        // Zooming in cannot help while there is no data.
+        XCTAssertEqual(hint(noData: true, zoomedOut: true), "couldn't load camera data · check your connection")
+        XCTAssertEqual(hint(noData: true, notPublished: true), "camera data not published yet · try again later")
+    }
+
     func testDatasetURLAllowlistRejectsRedirectAndCredentialEscapes() {
         XCTAssertTrue(ALPRStore.isAllowedDatasetURL(URL(string: "https://soyboi.tech/data/alpr.bin")))
         XCTAssertTrue(ALPRStore.isAllowedDatasetURL(URL(string: "https://soyboi.tech:443/data/alpr.bin")))
