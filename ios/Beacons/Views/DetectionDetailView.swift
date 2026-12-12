@@ -653,8 +653,8 @@ struct DetectionDetailView: View {
                     // `maker` leads because it is the name the device's own payload carried;
                     // `vendor` is the per-type fallback. For a body cam both read the same
                     // signature, so a recognized Motorola or Utility hit names its own maker.
-                    // With no signature it recognizes (a replayed row carries no detail),
-                    // `vendor` names all three makers together, Axon first, so a body-cam row
+                    // With no signature it recognizes (a row known only from replays carries no
+                    // detail), `vendor` names all three makers together, Axon first, so a body-cam row
                     // names Axon alone only when an Axon signature fired. maker is nil for
                     // Flock, so the ALPR case above is unaffected. The maker is dropped when it
                     // IS the headline (dossierHeroSubtitle), so "Meta" never reads twice.

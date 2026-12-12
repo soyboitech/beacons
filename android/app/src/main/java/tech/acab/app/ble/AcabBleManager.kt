@@ -140,6 +140,39 @@ internal fun historyEnvelopeAuthorizesCheckpoint(beginSeen: Boolean): Boolean = 
 internal fun replayReplacesRow(replayStamp: Long, rowLastSeen: Long?): Boolean =
     rowLastSeen == null || replayStamp >= rowLastSeen
 
+/** The record a replay that DOES replace the row ([replayReplacesRow]) files. Not older is not
+ *  richer: the replay still has no det, cid or ch and only 6 characters of name, so filing it bare
+ *  over a row first heard live blanked that row's maker, company_id, wifi_channel and
+ *  bodycam_signature (2026-12-05 export). Each comes back from the row, but only when the replay is
+ *  the same kind of sighting (source, method, confidence): a cam that alternates a tagged and an
+ *  untagged advert must not have its untagged replay labelled with the tag's signature, and a
+ *  BLE Remote ID replay must not claim the channel of a Wi-Fi frame. Flight telemetry is not
+ *  carried either: it describes one moment, and pairing it with the replay's later position would
+ *  state something nobody measured. TWIN: iOS `replayKeepingLiveDetail(_:over:)` in
+ *  BLEManager.swift, the same rule; each HistoryReplayPolicy suite pins it. */
+internal fun replayKeepingLiveDetail(replay: Detection, row: Detection?): Detection {
+    if (row == null || row.source != replay.source || row.method != replay.method ||
+        row.confidence != replay.confidence) return replay
+    return replay.copy(
+        detail = replay.detail ?: row.detail,
+        companyId = replay.companyId ?: row.companyId,
+        wifiChannel = replay.wifiChannel ?: row.wifiChannel,
+        name = if (row.name != null && row.name.startsWith(replay.name ?: "")) row.name else replay.name,
+    )
+}
+
+/** The "_tq" tag for a persisted row that has no histTime. A replayed row with none has a
+ *  first-seen read off the phone clock: heard live, then replaced by a newer replay. It is tagged
+ *  "e" (Exact), because the reload reads an untagged offline row as one written before "_tq"
+ *  existed and calls it Reconstructed, which put "derived from board uptime" on six phone-clock
+ *  times in the 2026-12-05 export. null for a live row (untagged already reloads as Exact) and for
+ *  a pseudo stamp (untagged already reloads as Unknown). TWIN: the .exact basis iOS checkpointRow
+ *  writes for the same row. */
+internal fun liveFirstSeenTag(offline: Boolean, firstSeen: Long?): JSONObject? =
+    if (offline && firstSeen != null && firstSeen > AcabBleManager.HIST_PSEUDO_BASE) {
+        JSONObject().put("k", "e")
+    } else null
+
 internal const val DURABLE_BUFFER_KEY_BYTES = 32
 
 internal fun durableBufferKeyIsUsable(raw: ByteArray?): Boolean =
@@ -2557,17 +2590,18 @@ internal val DETECTION_CSV_COLUMNS: List<String> = listOf(
     "rid_status", "maker", "wifi_channel", "wifi_band_ghz", "bodycam_signature",
 )
 
-/** A detection row's wifi_channel and wifi_band_ghz cells, "" when absent (BLE, replayed rows).
- *  Top-level so a JVM test needs no manager. TWIN: iOS BLEManager.buildCSV's wifi cells. */
+/** A detection row's wifi_channel and wifi_band_ghz cells, "" when absent (BLE, rows known only
+ *  from replays). Top-level so a JVM test needs no manager. TWIN: iOS BLEManager.buildCSV's wifi
+ *  cells. */
 internal fun detectionCsvWifiCells(channel: Int?): List<String> =
     listOf(channel?.toString() ?: "", wifiBandGhz(channel) ?: "")
 
 /** A detection row's bodycam_signature cell: which body-cam rule fired, as a [BodyCamSignature]
  *  raw value, so an export says "BWC DEVICE" vs "Axon Bluetooth ID" instead of leaving it to be
- *  inferred from matched_on and confidence. "" for every other row and for a replayed one (the
- *  buffer keeps no detail). Never the raw detail: a drone's detail carries the broadcast Operator
- *  ID ("op ..."), and this file is what a contribution shares. TWIN: iOS BLEManager.buildCSV's
- *  last cell. */
+ *  inferred from matched_on and confidence. "" for every other row and for one known only from
+ *  replays (the buffer keeps no detail). Never the raw detail: a drone's detail carries the
+ *  broadcast Operator ID ("op ..."), and this file is what a contribution shares. TWIN: iOS
+ *  BLEManager.buildCSV's last cell. */
 internal fun detectionCsvSignatureCell(d: Detection): String = d.bodyCamSignature?.raw ?: ""
 
 /** Rebuild the compact wire JSON for a filed detection (enough to reload it). Top-level so
@@ -6384,7 +6418,7 @@ class AcabBleManager(private val context: Context) {
                     ReplayPinContest.FLOOR -> considerStaleLocatedSample(d.id, replayCoord)
                 }
             }
-            if (replacesRow) file(d, ts)
+            if (replacesRow) file(replayKeepingLiveDetail(d, store[d.id]), ts)
             // Only claim the time quality when this record's stamp is the one that stuck as
             // firstSeen, whether or not it replaced the row: an older record kept off the row can
             // still pull firstSeen back (iOS ingestHistory notes the basis in that branch too). A
@@ -9691,6 +9725,7 @@ class AcabBleManager(private val context: Context) {
                         // row. Without it a bracketed record reloads as "time unknown" and the
                         // work of bounding it is quietly lost.
                         ht?.let { o.put("_sk", it.sortKey); basisToJson(it.basis)?.let { b -> o.put("_tq", b) } }
+                        if (ht == null) liveFirstSeenTag(d.offline, fs)?.let { o.put("_tq", it) }
                         // Closest-observer evidence is one pair. A coordinate without its peak
                         // cannot reject a weaker sample after relaunch; a peak without its
                         // coordinate can block the first located sample entirely. No Android
@@ -9840,7 +9875,9 @@ class AcabBleManager(private val context: Context) {
                         d.offline -> TimeBasis.Unknown
                         else -> null
                     }
-                    basis?.let { basis ->
+                    // Exact is only ever written to keep the fallback above off a live first-seen;
+                    // a live stamp has no histTime, so it gets none here either.
+                    basis?.takeIf { it !is TimeBasis.Exact }?.let { basis ->
                         histTime[d.id] = HistTime(basis, o.optLong("_sk", fs))
                         // Rebuild the boot bounds off the reloaded log as well, so a drain in THIS
                         // session can bracket against boots anchored in an earlier one.
@@ -9879,8 +9916,9 @@ class AcabBleManager(private val context: Context) {
         is TimeBasis.Unknown -> JSONObject().put("k", "u")
     }
 
-    /** Read back [basisToJson]. Null for a row with no tag, which is every row an older build
-     *  wrote and every live row: the caller leaves those as Exact. */
+    /** Read back [basisToJson], plus the "e" tag persistDetections writes on a replayed row whose
+     *  first-seen is live. Null for a row with no tag, which is every row an older build wrote and
+     *  every other live row: the caller leaves those as Exact. */
     private fun basisFromJson(o: JSONObject): TimeBasis? {
         val t = o.optJSONObject("_tq") ?: return null
         return when (t.optString("k")) {
@@ -9893,6 +9931,7 @@ class AcabBleManager(private val context: Context) {
                 if (a == null && z == null) TimeBasis.Unknown else TimeBasis.Bracketed(a, z)
             }
             "u" -> TimeBasis.Unknown
+            "e" -> TimeBasis.Exact
             else -> null
         }
     }

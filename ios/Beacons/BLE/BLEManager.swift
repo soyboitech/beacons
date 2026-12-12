@@ -1501,6 +1501,27 @@ func replayReplacesRow(stamp: Date, rowLastSeen: Date?) -> Bool {
     return stamp >= rowLastSeen
 }
 
+/// The record a replay that DOES replace the row (`replayReplacesRow`) files. Not older is not
+/// richer: the replay still has no det, cid or ch and only 6 characters of name, so filing it bare
+/// over a row first heard live blanked that row's maker, company_id, wifi_channel and
+/// bodycam_signature (2026-12-05 export). Each comes back from the row, but only when the replay is
+/// the same kind of sighting (source, method, confidence): a cam that alternates a tagged and an
+/// untagged advert must not have its untagged replay labelled with the tag's signature, and a
+/// BLE Remote ID replay must not claim the channel of a Wi-Fi frame. Flight telemetry is not
+/// carried either: it describes one moment, and pairing it with the replay's later position would
+/// state something nobody measured. TWIN: Android `replayKeepingLiveDetail(replay, row)` in
+/// AcabBleManager.kt, the same rule; each HistoryReplayPolicy suite pins it.
+func replayKeepingLiveDetail(_ replay: Detection, over row: Detection?) -> Detection {
+    guard let row, row.source == replay.source, row.method == replay.method,
+          row.confidence == replay.confidence else { return replay }
+    var d = replay
+    d.detail = replay.detail ?? row.detail
+    d.companyId = replay.companyId ?? row.companyId
+    d.wifiChannel = replay.wifiChannel ?? row.wifiChannel
+    if let full = row.name, full.hasPrefix(replay.name ?? "") { d.name = full }
+    return d
+}
+
 let durableBufferKeyByteCount = 32
 
 enum DurableBufferKeyReadResult {
@@ -5462,12 +5483,14 @@ final class BLEManager: NSObject, ObservableObject {
         // every field it knew about. Byte-identical to Android's, which is why it moves in the same
         // commit or not at all: the UI now names a manufacturer, and the evidence file has to be
         // able to say the same thing. wifi_channel and wifi_band_ghz follow it on the same rule;
-        // blank on BLE and replayed rows, and not a location, so no redaction set names them.
+        // blank on BLE rows and rows known only from replays, and not a location, so no
+        // redaction set names them.
         // bodycam_signature comes last: which body-cam rule fired (BodyCamSignature, a closed set
         // of firmware strings), so an export says "BWC DEVICE" vs "Axon Bluetooth ID" instead of
         // leaving it to be inferred from matched_on and confidence. Blank for every other row and
-        // for a replayed row (the buffer keeps no detail). Never the raw detail: a drone's detail
-        // carries the broadcast Operator ID ("op ..."), and this file is what a contribution shares.
+        // for a row known only from replays (the buffer keeps no detail). Never the raw detail: a
+        // drone's detail carries the broadcast Operator ID ("op ..."), and this file is what a
+        // contribution shares.
         // The header is ContributionCsv.detectionColumns, shared with the contribution redactor so
         // a rename can never leave a location column unblanked - the redactor now fails closed on
         // a policy column the header does not carry, and a hand-copied literal here was the drift
@@ -6847,10 +6870,19 @@ final class BLEManager: NSObject, ObservableObject {
             pin: capturedLoc[d.id], pinRSSI: bestRssi[d.id],
             legacyPair: legacyObserverPair.isEmpty ? nil : legacyObserverPair[d.id])
         let h = histBasis[d.id]
-        return StoredRow(detection: d, firstSeen: firstSeenAt[d.id], lastSeen: lastSeen[d.id],
+        // A replayed row with no basis entry has a first-seen read off the phone clock: heard live,
+        // then replaced by a newer replay. Write that down as .exact, because the reload reads a
+        // missing basis on an offline row as a pre-basis checkpoint and calls it reconstructed,
+        // which put "derived from board uptime" on six phone-clock times in the 2026-12-05 export.
+        // A pseudo stamp keeps the old empty basis, which already reloads as unknown. TWIN: the
+        // "k":"e" tag in Android persistDetections.
+        let first = firstSeenAt[d.id]
+        let liveFirst = h == nil && d.offline && first != nil && !isApproxTime(first) ? first : nil
+        return StoredRow(detection: d, firstSeen: first, lastSeen: lastSeen[d.id],
                          lat: pair.lat, lon: pair.lon, bestRssi: pair.peak,
                          keptLat: pair.keptLat, keptLon: pair.keptLon,
-                         timeBasis: h?.basis, basisStamp: h?.stamp,
+                         timeBasis: h?.basis ?? (liveFirst != nil ? .exact : nil),
+                         basisStamp: h?.stamp ?? liveFirst,
                          basisBoot: h?.boot, basisSeq: h?.seq)
     }
 
@@ -7250,7 +7282,11 @@ final class BLEManager: NSObject, ObservableObject {
             if let f = rowFirstSeen { firstSeenAt[d.id] = f }
             if let l = Self.sanitizedStoredDate(r.lastSeen) { lastSeen[d.id] = l }
             if let b = r.timeBasis, let s = Self.sanitizedStoredDate(r.basisStamp) {
-                histBasis[d.id] = HistoryStamp(stamp: s, boot: r.basisBoot, seq: r.basisSeq ?? 0, basis: b)
+                // .exact is only ever written to keep the branch below off a live first-seen
+                // (checkpointRow); a live stamp has no entry, so it gets none here either.
+                if b != .exact {
+                    histBasis[d.id] = HistoryStamp(stamp: s, boot: r.basisBoot, seq: r.basisSeq ?? 0, basis: b)
+                }
             } else if d.offline, let f = rowFirstSeen, !isApproxTime(f) {
                 // A row checkpointed before TimeBasis existed carries no basis, and leaving
                 // histBasis empty makes timeBasis(for:) fall through isApproxTime to .exact,
@@ -7328,6 +7364,21 @@ final class BLEManager: NSObject, ObservableObject {
                                            lat: lat, lon: lon, bestRssi: peak,
                                            keptLat: keptLat, keptLon: keptLon, timeBasis: nil,
                                            basisStamp: nil, basisBoot: nil, basisSeq: nil))
+    }
+
+    /// Files one replayed record exactly as ingestDetection hands it on, minus the drain
+    /// envelope: with no begin seen, no checkpoint is written.
+    func testIngestHistory(_ d: Detection) {
+        ingestHistory(d, firstTime: store[d.id] == nil)
+    }
+
+    /// What a relaunch does to the store, without the disk: every row through checkpointRow and
+    /// JSON, then applyLoadedRows into emptied tables.
+    func testRelaunchRoundTrip() throws {
+        let data = try JSONEncoder().encode(store.values.map { checkpointRow(for: $0) })
+        let rows = try JSONDecoder().decode([LenientStoredRow].self, from: data).compactMap(\.row)
+        store.removeAll(); firstSeenAt.removeAll(); lastSeen.removeAll(); histBasis.removeAll()
+        applyLoadedRows(rows)
     }
 
     func testConsiderObserverPin(for id: String, coordinate: CLLocationCoordinate2D, rssi: Int) {
@@ -7684,7 +7735,7 @@ final class BLEManager: NSObject, ObservableObject {
                 noteHistoryBasis(d, stamp: stamp, basis: basis)
             }
         } else {
-            store[d.id] = d
+            store[d.id] = replayKeepingLiveDetail(d, over: store[d.id])
             lastSeen[d.id] = stamp
             // The basis describes how firstSeenAt was DERIVED, and timeBasis(for:) looks it up by
             // that exact stamp, so it may only be rebound when firstSeenAt itself moves. Rebinding
