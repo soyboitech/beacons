@@ -1,16 +1,16 @@
 // Host regression for the beacon-board's real alert implementation.
 //
 // Alert mode and Desert mode both persist buzzer=false. That silences detection/session patterns,
-// but since 2.2.3 NOT the three power cues (boot jingle, hold-to-start ack, power-down motif): the
-// owner must hear the board turn on and off, so those follow their own power-sounds setting
-// ("psnd"). The boot jingle additionally plays on a PHYSICAL start only, so a warm reboot (panic,
+// but since 2.2.3 NOT the power cues (boot jingle, hold-to-start ack, power-down motif, and the
+// low-battery warning and battery-empty power-down): the owner must hear the board turn on and off
+// and run low, so those follow their own power-sounds setting ("psnd"). The boot jingle additionally plays on a PHYSICAL start only, so a warm reboot (panic,
 // watchdog, brownout, OTA) is silent whatever the settings, and the idle LED heartbeat stays dark
 // until the soft-power gate commits. Include the real implementation so the test observes actual PWM
 // and GPIO decisions rather than a copied policy function.
 //
 // TWO HALVES, observed two ways. The mute/volume/LED policy above plays straight through the tone
-// helpers, so those cases assert on the PWM and GPIO spies. The four PRODUCT entry points
-// (alertsSignal / alertsConnected / alertsBeepTest / alertsPowerOnAck) only ENQUEUE - alertTask is
+// helpers, so those cases assert on the PWM and GPIO spies. The five PRODUCT entry points
+// (alertsSignal / alertsConnected / alertsBeepTest / alertsPowerOnAck / alertsLowBattery) only ENQUEUE - alertTask is
 // an infinite loop that no host test can step - so the queued block at the end of main() asserts
 // on the alert queue itself. Both are the real implementation's real output; neither is a copy of
 // its policy. Before the queue stub became a real FIFO (stubs/freertos/queue.h) that second half
@@ -127,6 +127,73 @@ int main() {
     check("power-down cue plays and finishes before deep sleep",
           acabHostTaskDelayTicks >= 300 && acabHostTaskDelayTicks < 1000);
 
+    // ---- battery cues (boards with a cell; battery_cue.h decides when) ----------------------
+    resetAudio(false, 80);
+    playLowBattery();
+    check("muted board still voices the low-battery warning, two flashes",
+          acabHostNonzeroPwmWrites > 0 && acabHostLastPwmDuty == 0 && acabHostLedLowWrites == 2);
+
+    resetAudio(true, 80, true, false);
+    playLowBattery();
+    check("power sounds off leaves the low-battery warning as its LED flashes alone",
+          acabHostNonzeroPwmWrites == 0 && acabHostLedLowWrites == 2);
+
+    // Plays on the alert task mid-session, like the ack: a flag it left set would voice every
+    // later detection on a muted board.
+    resetAudio(false, 80);
+    playLowBattery();
+    acabHostResetOutputs();
+    playPattern(ACAB_AXON_BODYCAM);
+    check("the low-battery warning does not leave the alert mute open behind it",
+          acabHostNonzeroPwmWrites == 0);
+
+    resetAudio(false, 80);
+    alertsPowerDown(true);
+    check("muted board still voices the battery-empty power-down",
+          acabHostNonzeroPwmWrites > 0 && acabHostLastPwmDuty == 0);
+
+    resetAudio(true, 80, true, false);
+    alertsPowerDown(true);
+    check("power sounds off silences the battery-empty power-down",
+          acabHostNonzeroPwmWrites == 0);
+
+    // Slower than the plain power-down, so the two read apart, and still a bounded block ahead of
+    // the park handshake.
+    resetAudio(true, 80);
+    alertsPowerDown();
+    const TickType_t plainTicks = acabHostTaskDelayTicks;
+    resetAudio(true, 80);
+    alertsPowerDown(true);
+    check("battery-empty power-down runs longer than the plain one, under 3 s",
+          acabHostTaskDelayTicks > plainTicks && acabHostTaskDelayTicks < 3000);
+
+    // The chime's fade steps the duty down without retuning. It must go through the same gates:
+    // muted by power sounds off, it must stay silent for the whole fade, not just its first step.
+    resetAudio(true, 80, true, false);
+    gPowerCue = true;
+    chime(1500, 100, 60);
+    gPowerCue = false;
+    check("a chime's fade never sounds with power sounds off", acabHostNonzeroPwmWrites == 0);
+    resetAudio(true, 80);
+    gPowerCue = true;
+    chime(1500, 100, 60);
+    gPowerCue = false;
+    check("a chime swells in, fades to about a quarter, is tuned once, then stops",
+          acabHostNonzeroPwmWrites > 1 && acabHostPwmRetunes == 1 &&
+          acabHostFirstNonzeroPwmDuty < acabHostMaxPwmDuty &&
+          acabHostLastNonzeroPwmDuty * 3 < acabHostMaxPwmDuty &&
+          acabHostLastPwmDuty == 0);
+    resetAudio(true, 80);
+    gPowerCue = true;
+    chime(880, 100, 45, 784);
+    gPowerCue = false;
+    check("a sagging chime retunes as it falls", acabHostPwmRetunes > 1);
+
+    resetAudio(true, 0);
+    playLowBattery();
+    alertsPowerDown(true);
+    check("volume zero silences both battery cues", acabHostNonzeroPwmWrites == 0);
+
     resetAudio(false, 80);
     playPattern(ACAB_AXON_BODYCAM);
     check("muted detection pattern remains silent", acabHostNonzeroPwmWrites == 0);
@@ -233,6 +300,9 @@ int main() {
     alertsPowerOnAck();
     check("the hold-to-start ack rides the queue as its own sentinel",
           nextQueued(&queued) && queued == ACAB_ALERT_POWER_ON);
+    alertsLowBattery();
+    check("the low-battery warning rides the queue as its own sentinel",
+          nextQueued(&queued) && queued == ACAB_ALERT_LOW_BATTERY);
     check("nothing else was queued along the way", acabHostQueueDepth(gAlertQ) == 0);
 
     // ---- the [diag] line renders the sink-drop counters ------------------------------------
