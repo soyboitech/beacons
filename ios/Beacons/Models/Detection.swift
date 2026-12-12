@@ -465,10 +465,12 @@ struct Detection: Identifiable, Equatable {
     }
 
     /// displayName, except that a Desert row's label outranks the name it broadcast (never the
-    /// name the user gave it). Titles and the map's spoken pin names; displayName itself stays the
-    /// export value. TWIN: android OuiVendors.kt `Detection.leadName`.
+    /// name the user gave it). A mute or a watch files the row under its own displayName
+    /// (muteRuleSeed, watchSeed), so a list label equal to that is not a name the user gave.
+    /// Titles and the map's spoken pin names; displayName itself stays the export value.
+    /// TWIN: android OuiVendors.kt `Detection.leadName`.
     var leadName: String {
-        if let l = desertLabel, customName == nil { return l }
+        if let l = desertLabel, customName == nil || [name, maker, type.label].contains(customName) { return l }
         return displayName
     }
 

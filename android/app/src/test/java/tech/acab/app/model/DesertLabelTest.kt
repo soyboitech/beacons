@@ -90,6 +90,15 @@ class DesertLabelTest {
         assertEquals("Likely car · ${car.methodLabel}", detectionRowSubtitle(car))
     }
 
+    /** A mute or a watch files the row under its own displayName. That is not the user's name. */
+    @Test
+    fun mutingOrWatchingKeepsTheLabel() {
+        for ((d, label) in listOf(row("k" to 1) to "Likely Tesla", row("name" to "myGMC") to "Likely car")) {
+            DeviceNames.rebuild(listOf(d.mac to d.displayName), emptyList())
+            assertEquals(label, d.titleName)
+        }
+    }
+
     /** The code survives the on-disk checkpoint, and setting it later (live ingest carries a known
      *  one over a frame without it) moves the label with it. */
     @Test

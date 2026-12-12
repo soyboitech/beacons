@@ -214,10 +214,11 @@ val Detection.displayName: String
 val Detection.hasName: Boolean get() = displayName != type.label
 
 /** [displayName], except that a Desert row's label outranks the name it broadcast (never the name
- *  the user gave it). Titles; displayName itself stays the export value. Mirrors iOS
- *  Detection.leadName. */
+ *  the user gave it). A mute or a watch files the row under its own displayName (muteRuleSeed,
+ *  watchSeed), so a list label equal to that is not a name the user gave. Titles; displayName
+ *  itself stays the export value. Mirrors iOS Detection.leadName. */
 val Detection.leadName: String
-    get() = desertLabel?.takeIf { customName == null } ?: displayName
+    get() = desertLabel?.takeIf { customName in listOf(null, name, maker, type.label) } ?: displayName
 
 /** The row TITLE: [leadName], except that a row falling all the way through to the bare
  *  category reads the category's display name ([DeviceType.titleFallback]: "body cam", "network
