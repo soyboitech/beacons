@@ -892,6 +892,12 @@ class ServerCb : public NimBLEServerCallbacks {
         // owner cannot read the preceding session's transient keymis:true before its first write.
         acabBleUpdateStatus();
         Serial.println("[ACAB] BLE peer secure and ready");
+        // An iPhone opens the link with a 720 ms supervision timeout. The radio is shared with the
+        // Wi-Fi sniffer, and a slim beside its phone lost the link to that timeout (reason 0x08,
+        // 2026-12-12), chirping on every reconnect. Ask for 4 s at the same 30 ms interval; Android's
+        // default is already 5 s. Units 1.25 ms and 10 ms, inside Apple's limits (2 to 6 s, interval
+        // minimum a multiple of 15 ms, maximum at least 15 ms above it). A refusal changes nothing.
+        if (gServer) gServer->updateConnParams(desc->conn_handle, 24, 36, 0, 400);
     }
     // Track the negotiated MTU so every notify path can size to what the peer accepts (see
     // notifyCap). Fires after connect once the client exchanges MTU.
