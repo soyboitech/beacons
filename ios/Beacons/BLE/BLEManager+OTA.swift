@@ -62,6 +62,12 @@ struct OTARebootWait {
     let targetVersion: String
     let fwLabel: String
     let startedAt: Date
+    /// True when the board's "done" notify arrived (otaBeginRebootWait): it validated the image
+    /// and was restarting into it. False when the wait was entered from a link drop after "end"
+    /// with no "done" (otaHandleDisconnect's ended-session branch). Read only to word a board
+    /// that came back on an older version (otaCameBackOnOldFirmwareReason).
+    /// TWIN: Android AcabBleManager.otaBoardAccepted.
+    let boardAccepted: Bool
 }
 
 // MARK: - Errors surfaced to the user (no hype, plain language)
@@ -490,7 +496,8 @@ extension BLEManager {
         otaStopStall()
         otaState = .rebooting
         let wait = OTARebootWait(targetVersion: session.targetVersion,
-                                 fwLabel: session.fwLabel, startedAt: Date())
+                                 fwLabel: session.fwLabel, startedAt: Date(),
+                                 boardAccepted: true)
         otaAwaitingReboot = wait
         otaSession = nil
         otaPostRebootAttempt &+= 1
@@ -530,7 +537,8 @@ extension BLEManager {
                     // post-reboot version check decide, rather than falsely reporting failure on
                     // an update that actually took.
                     otaAwaitingReboot = OTARebootWait(targetVersion: s.targetVersion,
-                                                      fwLabel: s.fwLabel, startedAt: Date())
+                                                      fwLabel: s.fwLabel, startedAt: Date(),
+                                                      boardAccepted: false)
                     otaSession = nil
                     otaState = .confirming
                     otaPostRebootAttempt &+= 1
@@ -620,6 +628,18 @@ extension BLEManager {
         FirmwareVersionPolicy.isAtLeast(have, want)
     }
 
+    /// The failure copy for a board that came back on a version below the target. Two events end
+    /// there and the copy names which one this run saw: the board's "done" arrived, so it had
+    /// validated the image and was restarting into it (boardAccepted), or the link dropped after
+    /// "end" with no "done", where the app cannot tell whether the image was ever switched in.
+    /// Internal, not private: pinned by OtaVersionGateTests.
+    /// TWIN: Android otaCameBackOnOldFirmwareMessage(boardAccepted:), the same two sentences.
+    static func otaCameBackOnOldFirmwareReason(boardAccepted: Bool) -> String {
+        boardAccepted
+            ? "The board accepted the update and restarted, then came back on its previous firmware, so it stayed safe. The update didn't take; try again."
+            : "The connection dropped before the board confirmed the update, and it came back on its previous firmware, so it stayed safe. The update didn't take; try again."
+    }
+
     private func decideRebootOutcome(_ wait: OTARebootWait, generation: UInt64,
                                      attempt: UInt64) {
         guard otaGeneration == generation,
@@ -658,9 +678,12 @@ extension BLEManager {
             if parseable && !labelMatches {
                 otaState = .failed(reason: "The board came back identifying as \(runningLabel ?? "an unknown build") instead of \(wait.fwLabel), so rollback was left armed for safety. Reconnect and install the correct firmware for this board.")
             } else if parseable {
-                // Came back on the OLD (or a lower) version: the flashed image never reached a
-                // healthy boot, so it reverted. Safe on its prior firmware.
-                otaState = .failed(reason: "The board came back on its previous firmware, so it stayed safe. The update didn't take; try again.")
+                // Came back on the OLD (or a lower) version, safe on its prior firmware. After a
+                // "done" the board had set the new image to boot and restarted, so that image
+                // did not hold; without one the image may never have been switched in. The copy
+                // says which this run saw.
+                otaState = .failed(reason: Self.otaCameBackOnOldFirmwareReason(
+                    boardAccepted: wait.boardAccepted))
             } else {
                 // Came back but didn't report a version we can trust; leave rollback armed.
                 otaState = .failed(reason: "The board came back but didn't report the new version, so rollback was left armed for safety. Reconnect to check its firmware.")
