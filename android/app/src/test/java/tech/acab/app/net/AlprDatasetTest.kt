@@ -1,5 +1,7 @@
 package tech.acab.app.net
 
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -681,14 +683,64 @@ class AlprDatasetTest {
         assertEquals(0, parsed(alp("ALP3", nodes = justPast), "one unit past the limit is corrupt").coords.size / 2)
     }
 
+    // ---- deltas (iOS twin: ALPRDatasetTests.swift, same vectors; the writer's suite pins the first too) ----
+
+    private val deltaBase = ByteArray(300) { (it % 251).toByte() }
+    private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
+    @Test
+    fun testDeltaRebuildsTheSharedVector() {
+        // copy 200 (two-byte varint), skip 3, insert "beacon"; then copy the last 97
+        val delta = bytes(0xC8, 0x01, 0x03, 0x06) + "beacon".toByteArray() + bytes(0x61, 0x00, 0x00)
+        val expected = deltaBase.copyOfRange(0, 200) + "beacon".toByteArray() + deltaBase.copyOfRange(203, 300)
+        assertArrayEquals(expected, applyAlprDelta(delta, deltaBase, 303))
+        assertNull("larger than the manifest says", applyAlprDelta(delta, deltaBase, 302))
+        assertNull("smaller than the manifest says", applyAlprDelta(delta, deltaBase, 304))
+    }
+
+    @Test
+    fun testMalformedDeltasAreRejected() {
+        val size = 10
+        assertNotNull("the valid twin of these", applyAlprDelta(bytes(10, 0, 0), deltaBase, size))
+        for ((body, why) in listOf(
+            bytes(10, 0) to "step cut short",
+            bytes(0, 0, 10, 1, 2) to "insert past the delta's end",
+            bytes(0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0, 0) to "number too long",
+            bytes(0xAD, 0x02, 0, 0) to "copy past the old file's end",
+            bytes(10, 0xAD, 0x02, 0) to "skip past the old file's end",
+            bytes(11, 0, 0) to "result past its declared size",
+        )) assertNull(why, applyAlprDelta(body, deltaBase, size))
+    }
+
+    @Test
+    fun testDeltaIsChosenByTheHeldFileAndNeverBlocksTheFullDownload() {
+        val held = "a".repeat(64)
+        val other = "b".repeat(64)
+        fun pick(deltas: String, from: String? = held) =
+            alprDeltaFrom(from, JSONObject("""{"schema":1,"deltas":$deltas}"""), 1000)?.url
+        fun entry(from: String, url: String = "https://soyboi.tech/data/d.bin", size: String = "10") =
+            """{"from":"$from","url":"$url","size":$size}"""
+        assertEquals("https://soyboi.tech/data/d.bin",
+            pick("[${entry(other, "https://soyboi.tech/data/o.bin")},${entry(held)}]"))
+        assertNull("no delta from the held file", pick("[${entry(other)}]"))
+        assertNull("nothing loaded", pick("[${entry("")}]", from = ""))
+        assertNull("nothing ever loaded", pick("[${entry(held)}]", from = null))
+        assertNull("another host", pick("[${entry(held, "https://example.com/d.bin")}]"))
+        assertNull("no smaller than the full file", pick("[${entry(held, size = "1000")}]"))
+        assertNull("empty", pick("[${entry(held, size = "0")}]"))
+        assertNull("malformed list", pick("\"none\""))
+        assertNull("older manifest", alprDeltaFrom(held, JSONObject("""{"schema":1}"""), 1000))
+    }
+
     // ---- manifest container guard (security review 2026-09-29) ----
 
     /** The published manifest's shape (soyboi.tech tools/build_alpr_dataset.py): ten fixed
      *  containers, plus three per coverage seed tile (a region_bbox entry, and a coverage_probes
-     *  object with its bbox array). doFetch reads only schema, updated, count and data; the rest is
-     *  provenance, and the guard counts it all. */
+     *  object with its bbox array), plus the deltas list and its eight entries. doFetch reads only
+     *  schema, updated, count, data and deltas; the rest is provenance, and the guard counts it all. */
     private fun publishedManifestShape(seedTiles: Int): String {
         val tile = "[-1250000000,320000000,-1140000000,420000000]"
+        val deltas = List(8) { """{"from":"a","url":"https://soyboi.tech/data/d.bin","size":1}""" }.joinToString(",")
         val bboxes = List(seedTiles) { tile }.joinToString(",")
         val probes = List(seedTiles) { """{"bbox":$tile,"expected":100,"received":100}""" }.joinToString(",")
         return """{"schema":1,"updated":"2026-09-27","count":153462,"confirmed":1,"unverified":1,""" +
@@ -699,7 +751,7 @@ class AlprDatasetTest {
             """"provenance":{"generator":"g","generator_sha256":"s","query_sha256":"q",""" +
             """"coverage_probes":[$probes],"mirrors":["https://a"],"quarantined_mirrors":[]},""" +
             """"data":{"url":"https://soyboi.tech/data/alpr-v4.bin","sha256":"${"a".repeat(64)}",""" +
-            """"size":1234567,"format":"ALP4"}}"""
+            """"size":1234567,"format":"ALP4"},"deltas":[$deltas]}"""
     }
 
     private fun containers(raw: String) = raw.count { it == '{' || it == '[' }
@@ -716,12 +768,12 @@ class AlprDatasetTest {
         assertFalse("objects count as well as arrays", alprManifestContainersOk(objects))
     }
 
-    /** The published shape opens 61 containers today (17 seed tiles), and the re-review caught a
+    /** The published shape opens 70 containers today (17 seed tiles, 8 deltas), and the re-review caught a
      *  first cap of 64 that two more tiles would have broken on every Android install, silently.
      *  So the guard must pass today's shape AND a manifest with several times the tiles. */
     @Test
     fun publishedManifestShapeAndItsGrowthPassTheGuard() {
-        assertEquals(61, containers(publishedManifestShape(17)))
+        assertEquals(70, containers(publishedManifestShape(17)))
         assertTrue(alprManifestContainersOk(publishedManifestShape(17)))
         assertTrue(alprManifestContainersOk(publishedManifestShape(150)))
     }

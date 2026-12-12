@@ -46,7 +46,8 @@ final class ALPRFetchSlot {
 /// locations from OpenStreetMap (the registry the DeFlock project maintains), shown as a
 /// quiet reference layer under the live detections.
 ///
-/// PRIVACY: the phone downloads ONE static file from soyboi.tech and renders it locally.
+/// PRIVACY: the phone downloads static files from soyboi.tech (the dataset, then small deltas to it)
+/// and renders them locally. A delta request tells the host which dataset version the phone held.
 /// It never queries Overpass and never puts its viewport into this dataset request. The layer
 /// now SHIPS ENABLED (most users never found the toggle), so the download happens on first
 /// launch; it still carries no location, no viewport, and nothing about the user beyond an
@@ -57,8 +58,9 @@ final class ALPRFetchSlot {
 /// Wire format is versioned ALP1 through ALP4. ALP4 retains the compact ALP3 coordinate, maker,
 /// and attribution blocks, then adds stable OSM identity and freshness metadata per row. Older
 /// caches remain readable.
-/// Manifest (`alpr-latest.json`): { updated, count, data:{ url, sha256, size } }. We re-download
-/// only when date + SHA-256 + wire format match; parsed points are cached for offline redraw.
+/// Manifest: { updated, count, data:{ url, sha256, size }, deltas:[{ from, url, size }] }. We fetch
+/// only when date, SHA-256 or wire format differ: the delta from the cached file when there is one
+/// (`applyDelta`), else the whole file. Parsed points are cached for offline redraw.
 @MainActor
 final class ALPRStore: ObservableObject {
     static let shared = ALPRStore()
@@ -438,8 +440,8 @@ final class ALPRStore: ObservableObject {
     }
 
     /// The camera points inside `region`, capped so a zoomed-out view never tries to draw the
-    /// whole set. Returns [] past the cap (caller shows a "zoom in" hint instead).
-    func nodes(in region: MKCoordinateRegion, cap: Int = 500) -> [(id: String, coord: CLLocationCoordinate2D, maker: String, tier: UInt8, confirmed: Bool, directionCdeg: UInt16?)] {
+    /// whole set. Returns nil past the cap (the caller shows a "zoom in" hint instead).
+    func nodes(in region: MKCoordinateRegion, cap: Int = 500) -> [(id: String, coord: CLLocationCoordinate2D, maker: String, tier: UInt8, confirmed: Bool, directionCdeg: UInt16?)]? {
         guard !nodes.isEmpty else { return [] }
         let query = Self.indexedNodeIndices(
             coordinates: nodes,
@@ -449,7 +451,7 @@ final class ALPRStore: ObservableObject {
             includeUnverified: showUnverified,
             cap: cap
         )
-        guard !query.exceededCap else { return [] }
+        guard !query.exceededCap else { return nil }
         return query.indices.map { index in
             let coordinate = nodes[index]
             let isConfirmed = index < nodeConfirmed.count ? nodeConfirmed[index] : true
@@ -582,6 +584,7 @@ final class ALPRStore: ObservableObject {
         // enable generation after each one so a stale fetch cannot publish into a disabled layer.
         // 1) manifest. V4 is preferred; a 404 alone falls back to the installed V3 channel.
         var manifest: ALPRManifest?
+        var manifestBody = Data()
         var selectedEndpoint: ManifestEndpoint?
         var allNotPublished = true
         for endpoint in manifestEndpoints {
@@ -614,6 +617,7 @@ final class ALPRStore: ObservableObject {
                       loadedFormat: nil
                   ) else { return }
             manifest = decoded
+            manifestBody = payload.data
             selectedEndpoint = endpoint
             break
         }
@@ -640,27 +644,38 @@ final class ALPRStore: ObservableObject {
         }
         // Layer switched off while the manifest was in the air: stop before the expensive part.
         guard gen == enableGen, enabled else { return }
-        // 2) binary. Past this point we are committed to a real download, so the legend may
+        // 2) the dataset: a delta from the cached file when the manifest offers one, else the whole
+        // binary. Past this point we are committed to a real download, so the legend may
         // auto-open to surface the data credit. Everything above was a freshness check.
         downloading = true
         defer {
             // A cancelled generation must not turn off the replacement generation's spinner.
             if gen == enableGen, enabled { downloading = false }
         }
-        var breq = URLRequest(url: url)
-        breq.timeoutInterval = 30
-        let payload: (data: Data, response: HTTPURLResponse)
-        do {
-            payload = try await Self.boundedData(for: breq, limit: Self.maxDatasetBytes)
-        } catch {
-            return
+        var updatedCache: Data?
+        if let delta = Self.delta(from: loadedSHA256, in: manifestBody, fullSize: d.size) {
+            updatedCache = await updateCache(with: delta, size: d.size, sha256: d.sha256.lowercased())
         }
-        guard !Task.isCancelled, gen == enableGen, enabled,
-              (200..<300).contains(payload.response.statusCode) else { return }
-        let bin = payload.data
-        // 3) integrity: size + sha256 must match the manifest, or we discard it
-        guard bin.count == d.size,
-              Self.sha256(bin) == d.sha256.lowercased() else { return }
+        guard !Task.isCancelled, gen == enableGen, enabled else { return }
+        let bin: Data
+        if let updatedCache {
+            bin = updatedCache
+        } else {
+            var breq = URLRequest(url: url)
+            breq.timeoutInterval = 30
+            let payload: (data: Data, response: HTTPURLResponse)
+            do {
+                payload = try await Self.boundedData(for: breq, limit: Self.maxDatasetBytes)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, gen == enableGen, enabled,
+                  (200..<300).contains(payload.response.statusCode) else { return }
+            bin = payload.data
+            // 3) integrity: size + sha256 must match the manifest, or we discard it
+            guard bin.count == d.size,
+                  Self.sha256(bin) == d.sha256.lowercased() else { return }
+        }
         // 4) parse away from the UI actor, then durably cache and verify before committing the
         // version or publishing. A failed cache write leaves the old version authoritative.
         guard let parsed = await Task.detached(priority: .utility, operation: {
@@ -708,6 +723,69 @@ final class ALPRStore: ObservableObject {
         outcome = .updated(count: parsed.coords.count)
         UserDefaults.standard.set(manifest.updated, forKey: versionKey)
         UserDefaults.standard.set(expectedHash, forKey: shaKey)
+    }
+
+    /// Download a delta, apply it to the cached file and return the new file, or nil on any fault:
+    /// the caller then downloads the whole file. Same integrity gate as the full download, so a
+    /// wrong or damaged delta can cost one small request and nothing else.
+    private func updateCache(with delta: ALPRDelta, size: Int, sha256: String) async -> Data? {
+        guard let url = URL(string: delta.url) else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        guard let payload = try? await Self.boundedData(for: request, limit: delta.size),
+              (200..<300).contains(payload.response.statusCode) else { return nil }
+        let cacheURL = cacheURL
+        return await Task.detached(priority: .utility) { () -> Data? in
+            guard let old = try? Data(contentsOf: cacheURL, options: .mappedIfSafe),
+                  let new = Self.applyDelta(payload.data, to: old, size: size),
+                  Self.sha256(new) == sha256 else { return nil }
+            return new
+        }.value
+    }
+
+    /// The manifest's delta that starts from the file this app holds, if it is worth using. Decoded
+    /// apart from `ALPRManifest` so a malformed `deltas` list costs the shortcut, not the update.
+    /// TWIN: android `alprDeltaFrom`.
+    nonisolated static func delta(from loadedSHA: String, in manifest: Data, fullSize: Int) -> ALPRDelta? {
+        guard isSHA256(loadedSHA),
+              let list = try? JSONDecoder().decode(ALPRDeltaList.self, from: manifest) else { return nil }
+        return list.deltas.first {
+            $0.from.lowercased() == loadedSHA.lowercased() && $0.size > 0 && $0.size < fullSize
+                && isAllowedDatasetURL(URL(string: $0.url))
+        }
+    }
+
+    /// Rebuild a dataset file from the previous one. The delta is a run of steps, each three LEB128
+    /// numbers and then bytes: copy that many bytes of `old`, skip that many, append the next
+    /// `insert` bytes of the step. Bounds-checked, and never larger than `size` (the manifest's size
+    /// of the result); nil on any malformation. The caller still checks the SHA-256.
+    /// The writer is make_delta in soyboi.tech/tools/build_alpr_dataset.py.
+    /// TWIN: android `applyAlprDelta`; both suites and the writer's pin the same vector.
+    nonisolated static func applyDelta(_ delta: Data, to old: Data, size: Int) -> Data? {
+        var out = Data(capacity: min(size, maxDatasetBytes))
+        var at = delta.startIndex
+        var pos = old.startIndex
+        func number() -> Int? {
+            var value = 0
+            for shift in stride(from: 0, to: 28, by: 7) {      // four bytes: past any dataset size
+                guard at < delta.endIndex else { return nil }
+                let byte = Int(delta[at])
+                at += 1
+                value |= (byte & 0x7F) << shift
+                if byte < 0x80 { return value }
+            }
+            return nil
+        }
+        while at < delta.endIndex {
+            guard let copy = number(), let skip = number(), let insert = number(),
+                  copy + skip <= old.endIndex - pos, insert <= delta.endIndex - at,
+                  copy + insert <= size - out.count else { return nil }
+            out.append(old[pos..<(pos + copy)])
+            pos += copy + skip
+            out.append(delta[at..<(at + insert)])
+            at += insert
+        }
+        return out.count == size ? out : nil
     }
 
     private func loadFromDisk() async {
@@ -1099,4 +1177,16 @@ private struct ALPRManifest: Codable {
         var size: Int
         var format: String?
     }
+}
+
+/// One entry of the V4 manifest's `deltas`: a small file that turns the dataset file whose SHA-256 is
+/// `from` into the one `data` names.
+struct ALPRDelta: Decodable {
+    var from: String
+    var url: String
+    var size: Int
+}
+
+private struct ALPRDeltaList: Decodable {
+    var deltas: [ALPRDelta]
 }

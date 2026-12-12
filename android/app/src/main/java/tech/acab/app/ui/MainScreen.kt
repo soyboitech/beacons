@@ -890,12 +890,17 @@ private fun TabBody(
 
 /** Optional permission request lives at the feature boundary instead of the pairing prompt. The
  * map remains usable for already-geotagged detections while this non-blocking banner is present.
- * Internal so MapScreen can compose it below its chip rows (C11). */
+ * Internal so MapScreen can compose it below its chip rows (C11), and alone, with its own [text],
+ * on the Known ALPR map. */
 @Composable
-internal fun LocationContextBanner(onAllow: () -> Unit, modifier: Modifier = Modifier) {
+internal fun LocationContextBanner(
+    onAllow: () -> Unit,
+    modifier: Modifier = Modifier,
+    text: String = "optional: adds your position and future hit pins. detection works without it. location stays on your devices and is never uploaded automatically.",
+) {
     Box(modifier.fillMaxWidth().padding(Acab.pad), contentAlignment = Alignment.TopCenter) {
         AcabBanner(
-            "optional: adds your position and future hit pins. detection works without it. location stays on your devices and is never uploaded automatically.",
+            text,
             Modifier.widthIn(max = 520.dp).fillMaxWidth(),
             icon = Icons.Filled.LocationOn,
         ) {

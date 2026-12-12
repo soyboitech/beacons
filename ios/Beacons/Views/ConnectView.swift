@@ -126,9 +126,11 @@ func boardPickerRowAccessibilityLabel(_ entry: BoardPickerEntry) -> String {
 struct ConnectView: View {
     @EnvironmentObject var ble: BLEManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// The one sheet this screen opens: the saved log (read-only path into the persisted log, no
+    /// The saved log's sheet (read-only path into the persisted log, no
     /// beacon needed). The hears panel expands in place under its row instead (hearsExpanded).
     @State private var showSavedLog = false
+    /// The other sheet: the mapped cameras alone (KnownALPRMapSheet), no beacon needed.
+    @State private var showALPRMap = false
     /// Is the hears row open? Closed at first so the screen reads as the setup line and two
     /// buttons; open, the six category tiles and the opt-in line sit inside the connect list.
     @State private var hearsExpanded = false
@@ -154,9 +156,9 @@ struct ConnectView: View {
     /// The scroll view's height, for where the column starts in a Mac window (body).
     @State private var macViewportHeight: CGFloat = 0
     /// About the column's height with nothing found yet: 470 measured with the saved-log row
-    /// (macOS 27.2, 2026-12-10), plus a remembered board's row, so a returning user's screen
-    /// still fits the smallest window.
-    private static let macIdleHeight: CGFloat = 520
+    /// (macOS 27.2, 2026-12-10), the Known ALPR Map button's 36 and its 12 gap, and a remembered
+    /// board's row, so a returning user's screen still fits the smallest window (600).
+    private static let macIdleHeight: CGFloat = 568
     #endif
 
     // The six things the beacon listens for, as shown in the hears panel. Network cameras
@@ -224,7 +226,7 @@ struct ConnectView: View {
                 // "Starting Bluetooth...", a connect in flight) the state's own panel leads and
                 // the sample path follows it, as on Android's connect list: the thing that
                 // blocks setup is the first instruction, not the secondary button.
-                if !showsScanPanel { demoCard }
+                if !showsScanPanel { explore }
                 connectRows(kind)
                 scopeFootnote(kind)
             }
@@ -287,6 +289,14 @@ struct ConnectView: View {
                 .environmentObject(ble)
                 .preferredColorScheme(.dark)
         }
+        .sheet(isPresented: $showALPRMap) {
+            KnownALPRMapSheet()
+                .environmentObject(ble)
+                // On the Mac this sheet's map does not inherit it and trapped (macOS 27.2,
+                // 2026-12-11); SavedLogTabs' map, inside its tabs, does.
+                .environmentObject(ALPRStore.shared)
+                .preferredColorScheme(.dark)
+        }
     }
 
     /// The wordmark and the tagline under it, in the kicker's type. The tagline names the product
@@ -319,16 +329,16 @@ struct ConnectView: View {
         }
     }
 
-    /// The fork: the one setup line, the scan button, the sample-data button, then (only before the
-    /// system has asked) the one-line Bluetooth rationale. Drawn only while
+    /// The fork: the one setup line, the scan button, the sample-data and camera-map buttons
+    /// (`explore`), then (only before the system has asked) the one-line Bluetooth rationale. Drawn only while
     /// `showsScanPanel` is true (nothing at all otherwise, so the stack adds no gap for it); in
-    /// every other state body draws the sample-data button on its own right after `content`,
+    /// every other state body draws `explore` on its own right after `content`,
     /// below that state's panel, in the same place as Android's connect list.
     ///
     /// PLATFORM DIFFERENCE while a connect is in flight (`.connecting`, a fresh connect or an
-    /// auto-reconnect): iOS keeps "See How It Works" (below the connecting panel) and "View saved
-    /// log (N)" and "Get a beacon" (in connectRows). Android AcabApp's connect list hides all
-    /// three while CONNECTING or BONDING (its `linking` gate). iOS keeps them because an auto-reconnect can run
+    /// auto-reconnect): iOS keeps "See How It Works" and "Known ALPR Map" (below the connecting
+    /// panel) and "View saved log (N)" and "Get a beacon" (in connectRows). Android AcabApp's
+    /// connect list hides all four while CONNECTING or BONDING (its `linking` gate). iOS keeps them because an auto-reconnect can run
     /// indefinitely, and the saved log is the evidence path this screen exists to keep reachable
     /// with no board. Every other state draws the same sections on both phones (see the order
     /// comment above AcabApp's connect LazyColumn).
@@ -344,7 +354,7 @@ struct ConnectView: View {
                 // The sample path is the secondary button of the fork: it is the best answer to
                 // 'what does this thing do', so it sits beside the scan action instead of below
                 // the scan panel.
-                demoCard
+                explore
                 // Before the system has asked, one line says what the alert that "Continue"
                 // opens is for. Once Bluetooth is allowed it has nothing left to explain. The
                 // "already paired to another phone?" line no longer rests here: it is in Setup +
@@ -958,9 +968,19 @@ struct ConnectView: View {
 
     /// Explore the full app with sample data, no beacon needed (also handy for App Review). The
     /// secondary button of the fork: tint words on a bg2 fill, the primary button's geometry.
-    private var demoCard: some View {
-        Button { ble.seedDemoData() } label: {
-            Text("See How It Works")
+    private var demoCard: some View { exploreButton("See How It Works") { ble.seedDemoData() } }
+
+    /// What the app can do with no beacon: the sample tour, then the real map of known cameras.
+    private var explore: some View {
+        VStack(spacing: 12) {
+            demoCard
+            exploreButton("Known ALPR Map") { showALPRMap = true }
+        }
+    }
+
+    private func exploreButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
                 .font(ACABTheme.font(.body, weight: .semibold))
                 .foregroundStyle(ACABTheme.tint)
                 .multilineTextAlignment(.center)
@@ -1021,6 +1041,37 @@ struct ConnectView: View {
                 .accessibilitySpeechAnnouncementPriority: spokenPriority,
             ])
         AccessibilityNotification.Announcement(spoken).post()
+    }
+}
+
+/// The known ALPR cameras on a map of their own, no board needed: MapTabView with camerasOnly,
+/// whose bar carries the title and Done. On the Mac, which draws no title in a tab's bar, both are
+/// this sheet's. TWIN: android AcabApp.kt KnownAlprMapScreen.
+private struct KnownALPRMapSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    #if targetEnvironment(macCatalyst)
+    /// The map's options popover has Esc before this sheet does (MacEscapeClaims).
+    @State private var escapeClaims = MacEscapeClaims()
+    #endif
+
+    var body: some View {
+        // Not a landing place for a dossier's Open in Map: it draws no detections.
+        let map = MapTabView(camerasOnly: true).environment(\.receivesMapFocus, false)
+        #if targetEnvironment(macCatalyst)
+        VStack(spacing: 0) {
+            Text(MapTabView.camerasOnlyTitle)
+                .font(ACABTheme.font(.headline, weight: .semibold)).foregroundStyle(ACABTheme.text)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.vertical, 12)
+            map.environment(\.macEscapeClaims, $escapeClaims)
+            MacSheetButtons(holdsEscape: !escapeClaims.mapPane, cancel: { dismiss() },
+                            defaultTitle: "Done", defaultAction: { dismiss() }).footer
+        }
+        .background(ACABTheme.bg)
+        .macWindowSheet()
+        #else
+        map.presentationSizing(.page)
+        #endif
     }
 }
 

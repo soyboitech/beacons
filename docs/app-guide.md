@@ -1,12 +1,14 @@
 # app guide
 
-the iPhone and Android apps connect to the beacon, OUI-Spy, Mesh-Detect, or a DIY ESP32-C5 board and show what the board hears. live detection requires a board; sample data and your saved Log remain available without one. see the [project overview](../README.md) for supported hardware and detection limits.
+the iPhone and Android apps connect to the beacon, OUI-Spy, Mesh-Detect, or a DIY ESP32-C5 board and show what the board hears. live detection requires a board; the known ALPR map, sample data, and your saved Log remain available without one. see the [project overview](../README.md) for supported hardware and detection limits.
 
 install from the [App Store](https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861) for iOS 18 or newer, or [Google Play](https://play.google.com/store/apps/details?id=tech.soyboi.beacons) for Android 8 or newer. both apps currently use English. developer instructions are in [ios/README.md](../ios/README.md) and [android/README.md](../android/README.md).
 
 ## try it or connect a board
 
 tap **See How It Works** to explore six fictional detections. sample settings do not configure hardware, and sample rows never enter your real Log. tap **Exit Sample Data** to restore your saved data and settings. the sample tour does not replace the setup checklist shown after your first real connection.
+
+tap **Known ALPR Map** to see the community-mapped cameras with no board connected. these are mapped locations, not detections. the map offers Location so it can open where you are; you can decline and move the map yourself. in a dense city it asks you to zoom in before it draws the cameras.
 
 to connect:
 
