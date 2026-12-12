@@ -28,8 +28,8 @@ internal const val ALPR_TIER_LEGACY_FORMAT = 3
 internal const val ALPR_DIRECTION_UNKNOWN = 0xFFFF
 internal const val ALPR_MAX_DATASET_BYTES = 8L * 1024 * 1024
 
-/** The privacy disclosure promises one static soyboi.tech download. Validate a parsed URL rather
- * than a string prefix, which accepts lookalikes such as soyboi.tech.evil.example. */
+/** The privacy disclosure promises static downloads from soyboi.tech only. Validate a parsed URL
+ * rather than a string prefix, which accepts lookalikes such as soyboi.tech.evil.example. */
 internal fun isTrustedAlprUrl(raw: String): Boolean = runCatching {
     val url = URL(raw)
     url.protocol.equals("https", ignoreCase = true) &&
@@ -178,7 +178,8 @@ internal fun parseAlprManifestCount(raw: Any): Int? {
  *  the parser can survive, NOT by today's manifest shape: the published manifest (2026-09-27)
  *  opens 61, ten fixed plus three per coverage seed tile (a region_bbox entry and a
  *  coverage_probes object with its bbox), and it grew from 43 when two seeds were split into
- *  quadrants. 512 leaves room for about 160 seed tiles and matches the nesting depth at which
+ *  quadrants. The `deltas` list (2026-12) adds nine: itself and its eight entries. 512 leaves
+ *  room for about 160 seed tiles and matches the nesting depth at which
  *  iOS's JSONDecoder refuses a body. The reviews ran AOSP org.json on a desktop JVM with a 1 MiB
  *  stack: it overflowed at roughly 2,500 levels with compiled frames and 3,600 to 4,000
  *  interpreted. ART on a phone was not measured, so 512 is kept well under the lowest of those,
@@ -217,12 +218,68 @@ internal fun isValidAlprManifestData(url: String, lowercaseSha256: String, size:
     isTrustedAlprUrl(url) && lowercaseSha256.length == 64 &&
         lowercaseSha256.all { it in "0123456789abcdef" } && size in 1..ALPR_MAX_DATASET_BYTES
 
+/** One entry of the V4 manifest's `deltas`: a small file that turns the dataset file this phone holds
+ *  into the one `data` names. */
+internal class AlprDelta(val url: String, val size: Long)
+
+/** The manifest's delta that starts from the file this phone holds, if it is worth using. Reads the
+ *  list leniently: a malformed one costs the shortcut, not the update. iOS twin: ALPRStore.delta. */
+internal fun alprDeltaFrom(heldSha: String?, manifest: JSONObject, fullSize: Long): AlprDelta? {
+    val list = manifest.optJSONArray("deltas") ?: return null
+    for (i in 0 until list.length()) {
+        val entry = list.optJSONObject(i) ?: continue
+        val url = entry.optString("url", "")
+        val size = entry.optLong("size", 0L)
+        val from = entry.optString("from", "").lowercase()
+        if (from == heldSha?.lowercase() && isValidAlprManifestData(url, from, size) && size < fullSize)
+            return AlprDelta(url, size)
+    }
+    return null
+}
+
+/** Rebuild a dataset file from the previous one. The delta is a run of steps, each three LEB128
+ *  numbers and then bytes: copy that many bytes of [old], skip that many, append the next `insert`
+ *  bytes of the step. Bounds-checked, and never larger than [size] (the manifest's size of the
+ *  result); null on any malformation. The caller still checks the SHA-256.
+ *  The writer is make_delta in soyboi.tech/tools/build_alpr_dataset.py.
+ *  iOS twin: ALPRStore.applyDelta; both suites and the writer's pin the same vector. */
+internal fun applyAlprDelta(delta: ByteArray, old: ByteArray, size: Int): ByteArray? {
+    val out = ByteArray(size)
+    var at = 0
+    var pos = 0
+    var n = 0
+    fun number(): Int {
+        var value = 0
+        for (shift in 0 until 28 step 7) {                     // four bytes: past any dataset size
+            if (at >= delta.size) return -1
+            val byte = delta[at++].toInt()
+            value = value or ((byte and 0x7F) shl shift)
+            if (byte >= 0) return value
+        }
+        return -1
+    }
+    while (at < delta.size) {
+        val copy = number()
+        val skip = number()
+        val insert = number()
+        if (copy < 0 || skip < 0 || insert < 0 || copy + skip > old.size - pos ||
+            insert > delta.size - at || copy + insert > size - n) return null
+        System.arraycopy(old, pos, out, n, copy)
+        System.arraycopy(delta, at, out, n + copy, insert)
+        pos += copy + skip
+        at += insert
+        n += copy + insert
+    }
+    return out.takeIf { n == size }
+}
+
 /**
  * The "known ALPR cameras" map overlay , community-mapped license-plate-reader locations from
  * OpenStreetMap (the registry the DeFlock project maintains), shown as a quiet reference layer.
  *
- * PRIVACY: the phone downloads ONE static file from soyboi.tech and renders it locally. It never
- * queries Overpass, and the request contains no viewport or phone coordinate. The layer is ON by
+ * PRIVACY: the phone downloads static files from soyboi.tech (the dataset, then small deltas to it)
+ * and renders them locally. A delta request tells the host which dataset version the phone held. It
+ * never queries Overpass, and the request contains no viewport or phone coordinate. The layer is ON by
  * default (most users would never find the toggle), and turning it off stops the fetch; a user's
  * explicit choice, either way, is stored and always wins over the default. This is scoped to the
  * optional dataset; map-tile requests go to their named provider separately.
@@ -530,7 +587,7 @@ class AlprStore private constructor(context: Context) {
             // surface the data credit. Everything above was a freshness check.
             _downloading.value = true
             try {
-                val bytes = httpGetBytes(url, size, gen) ?: return
+                val bytes = updateCache(m, size, sha, gen) ?: httpGetBytes(url, size, gen) ?: return
                 if (bytes.size.toLong() != size) return
                 if (sha256Hex(bytes) != sha) return
                 val parsed = parse(bytes) ?: return
@@ -584,15 +641,28 @@ class AlprStore private constructor(context: Context) {
         _lastChecked.value = now
     }
 
-    private fun loadFromDisk(gen: Int) {
-        val bytes = runCatching {
-            atomicCache.openRead().use { input ->
-                if (input.channel.size() !in 1..ALPR_MAX_DATASET_BYTES) {
-                    throw java.io.IOException("ALPR cache is outside the byte limit")
-                }
-                readBounded(input, ALPR_MAX_DATASET_BYTES, "ALPR cache")
+    /** Download the manifest's delta from the cached file, apply it and return the new file, or null
+     *  when there is none or on any fault: the caller then downloads the whole file. Same integrity
+     *  gate as the full download, so a wrong or damaged delta can cost one small request and nothing
+     *  else. iOS twin: ALPRStore.updateCache. */
+    private fun updateCache(manifest: JSONObject, size: Long, sha: String, gen: Int): ByteArray? {
+        val delta = alprDeltaFrom(prefs.getString(KEY_SHA, null), manifest, size) ?: return null
+        val old = readCache() ?: return null
+        val body = httpGetBytes(delta.url, delta.size, gen) ?: return null
+        return applyAlprDelta(body, old, size.toInt())?.takeIf { sha256Hex(it) == sha }
+    }
+
+    private fun readCache(): ByteArray? = runCatching {
+        atomicCache.openRead().use { input ->
+            if (input.channel.size() !in 1..ALPR_MAX_DATASET_BYTES) {
+                throw java.io.IOException("ALPR cache is outside the byte limit")
             }
-        }.getOrNull() ?: return
+            readBounded(input, ALPR_MAX_DATASET_BYTES, "ALPR cache")
+        }
+    }.getOrNull()
+
+    private fun loadFromDisk(gen: Int) {
+        val bytes = readCache() ?: return
         val parsed = parse(bytes) ?: return
         // Re-check after the read: the load is async now, and a quick toggle-on/off must not
         // leave ~1 MB of nodes resident while the layer is off (turning off drops the points).

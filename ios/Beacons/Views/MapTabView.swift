@@ -813,6 +813,12 @@ struct MapTabView: View {
     /// `MAP_LEGEND_LOADING_STATE`.
     static let legendLoadingValue = "loading camera data"
 
+    /// The connect screen's Known ALPR Map (KnownALPRMapSheet): the reference layer alone, for a
+    /// phone with no board. The snapshot stays empty, so no detection draws and none of the
+    /// detection chrome (scope, chips, located pane, display options) shows.
+    /// TWIN: android MapScreen.kt `camerasOnly`.
+    var camerasOnly = false
+
     @EnvironmentObject var ble: BLEManager
     @EnvironmentObject var alpr: ALPRStore        // known-ALPR reference layer (on by default, OSM/DeFlock)
     @State private var filter: String?           // category key: ALPR / DRONE / BODY CAM / TRACKER
@@ -966,7 +972,8 @@ struct MapTabView: View {
     /// ring on dossierInPane (fold.x, or always on the Mac). Both stay right because a selection
     /// always brings the pane back.
     private var paneX: CGFloat? {
-        mapShowsLocatedPane(fold: fold.x != nil, fullScreen: mapFullScreen,
+        if camerasOnly { return nil }
+        return mapShowsLocatedPane(fold: fold.x != nil, fullScreen: mapFullScreen,
                             dossierOpen: selected != nil) ? fold.x : nil
     }
 
@@ -1002,6 +1009,9 @@ struct MapTabView: View {
     /// At least one drawn ring has a direction wedge. Same lifecycle as `alprPeeking`; gates the
     /// legend's pointer row.
     @State private var alprAimed = false
+    /// More cameras in view than the layer draws, so it draws none. Written only on a flip, by
+    /// `refreshALPRVisible`; read by `alprHint`.
+    @State private var alprOverCap = false
 
     /// The ONE writer of `alprVisible`: installs a changed set, keeps `alprPeeking` and
     /// `alprAimed` in step (the contains-scans run only on a change), and bumps the render
@@ -1026,6 +1036,7 @@ struct MapTabView: View {
         let limit = alprVisible.isEmpty ? 0.30 : 0.40
         guard alpr.enabled, activeRegion.span.latitudeDelta < limit else {
             if !alprVisible.isEmpty { installALPRVisible([]) }
+            if alprOverCap { alprOverCap = false }
             return
         }
         // Interval always, counts only in DEBUG: `visible` is a viewport-derived number and the
@@ -1038,7 +1049,8 @@ struct MapTabView: View {
         #else
         os_signpost(.begin, log: mapPerformanceLog, name: "MapALPRQuery", signpostID: signpostID)
         #endif
-        let visibleNodes = alpr.nodes(in: activeRegion, cap: 500)
+        let cappedNodes = alpr.nodes(in: activeRegion, cap: 500)
+        let visibleNodes = cappedNodes ?? []
         #if DEBUG
         os_signpost(.end, log: mapPerformanceLog, name: "MapALPRQuery",
                     signpostID: signpostID, "visible=%{public}d", visibleNodes.count)
@@ -1049,6 +1061,7 @@ struct MapTabView: View {
             ALPRPoint(id: $0.id, coord: $0.coord, maker: $0.maker, tier: $0.tier,
                       directionCdeg: $0.directionCdeg)
         }
+        if (cappedNodes == nil) != alprOverCap { alprOverCap = cappedNodes == nil }
         applyPeek(&next)   // stamp "a live pin is standing on this camera" HERE, in the cull pass
         // ALPRPoint is Equatable: an unchanged viewport costs zero @State writes / zero invalidations.
         installALPRVisible(next)
@@ -1121,17 +1134,23 @@ struct MapTabView: View {
     /// band where nothing drew yet ([0.30, 0.35)).
     private var alprHint: String? {
         guard alpr.enabled, !alpr.loading else { return nil }
-        if alpr.nodes.isEmpty {
+        return Self.alprHintText(noData: alpr.nodes.isEmpty,
+                                 notPublished: alpr.lastOutcome == .notPublished,
+                                 zoomedOut: alprVisible.isEmpty && span.latitudeDelta >= 0.30,
+                                 overCap: alprOverCap)
+    }
+    /// `overCap`: a dense city holds more cameras than one view draws well inside the zoom floor,
+    /// and without a word the map read as having none. TWIN: android MapScreen.kt alprHintText.
+    nonisolated static func alprHintText(noData: Bool, notPublished: Bool, zoomedOut: Bool,
+                                         overCap: Bool) -> String? {
+        if noData {
             // A 404 is not a connectivity problem and must not be reported as one: this build
             // polls its own manifest, so there is a legitimate window before the dataset is
             // published where the file simply is not there yet.
-            if alpr.lastOutcome == .notPublished {
-                return "camera data not published yet \u{00B7} try again later"
-            }
-            return "couldn't load camera data \u{00B7} check your connection"
+            return notPublished ? "camera data not published yet \u{00B7} try again later"
+                                : "couldn't load camera data \u{00B7} check your connection"
         }
-        if alprVisible.isEmpty && span.latitudeDelta >= 0.30 { return "zoom in to see mapped cameras" }
-        return nil
+        return zoomedOut || overCap ? "zoom in to see mapped cameras" : nil
     }
 
     /// Where the pin goes: a drone's own broadcast coordinate if it has one, else the phone's
@@ -1838,7 +1857,7 @@ struct MapTabView: View {
     private func installFreshSnapshot(region requestedRegion: MKCoordinateRegion? = nil) {
         snapshotRefreshState.pending?.cancel()
         snapshotRefreshState.pending = nil
-        let next = makeSnapshot(region: requestedRegion)
+        let next = camerasOnly ? .empty : makeSnapshot(region: requestedRegion)
         let mapChanged = !next.rendersSameMap(as: snapshot)
         snapshot = next
         if activeTickCount != nil { activeTickCount = nil }
@@ -1946,8 +1965,8 @@ struct MapTabView: View {
         .tabHeader("Map", accessibilityTitleMode: .inline,
                    showsTrailing: hasVerticalBar || selected != nil || macCluster != nil) { mapBarButtons }
         #else
-        .tabHeader("Map", accessibilityTitleMode: .inline,
-                   showsTrailing: hasVerticalBar || (dossierInPane && selected != nil)) { mapBarButtons }
+        .modifier(MapHeader(camerasOnly: camerasOnly,
+                            showsTrailing: hasVerticalBar || (dossierInPane && selected != nil)) { mapBarButtons })
         #endif
     }
 
@@ -1982,7 +2001,7 @@ struct MapTabView: View {
                     // pane hidden on iPhone Duo it keeps to the leading half, the pane's width,
                     // so no pill lies across the fold.
                     DeferredView {
-                        if paneX == nil {
+                        if paneX == nil && !camerasOnly {
                             scopeHeader(snap).frame(maxWidth: fold.x ?? .infinity, alignment: .leading)
                         }
                     }
@@ -1994,7 +2013,7 @@ struct MapTabView: View {
                                           of: { (proxy: GeometryProxy) in proxy.size.height },
                                           action: { (height: CGFloat) in scopeHeaderHeight = height })
                 }
-            if snap.totalLocated == 0 && !emptyDismissed {
+            if (camerasOnly ? camerasOnlyNotice != nil : snap.totalLocated == 0) && !emptyDismissed {
                 // Deferred for the Debug main-thread stack (see DeferredView in Components.swift).
                 // Padded by the header's height and the lower-right stack's reserve, so it centres
                 // in the visible map, above the buttons.
@@ -2013,7 +2032,7 @@ struct MapTabView: View {
         .overlay(alignment: .bottom) { DeferredView { mapBottomNotices } }
         .overlay(alignment: .bottomLeading) { DeferredView { mapLegendOverlay(snap) } }
         .overlay(alignment: .bottomTrailing) { DeferredView { if !hasVerticalBar { mapFloatingStack } } }
-        .overlay(alignment: .leading) { DeferredView { if fold.x != nil { paneHandle } } }
+        .overlay(alignment: .leading) { DeferredView { if fold.x != nil && !camerasOnly { paneHandle } } }
         // Measured on the view that carries the overlays: the whole region between the navigation
         // bar and the tab bar (the floating header included), whose size does not depend on the
         // card, so the card cap that reads it cannot feed back into its own input. Fires only on
@@ -2207,7 +2226,17 @@ struct MapTabView: View {
                 isMapVisible = true
                 // Location is optional for pairing. Ask only when the user opens the one
                 // surface that needs observer coordinates; existing grants simply resume fixes.
-                if !ble.demoMode { ble.requestLocationAccessIfNeeded() }
+                // camerasOnly asks from its own button instead (camerasOnlyCard).
+                if !ble.demoMode && !camerasOnly { ble.requestLocationAccessIfNeeded() }
+                #if !targetEnvironment(macCatalyst)
+                // A Map made on .userLocation before MapKit has a fix stays on the fallback when
+                // the fix lands (iPhone 17 Pro simulator, iOS 27.0, 2026-12-11), and setting the
+                // same value again is no change. So place it, then follow, as the Mac does below.
+                if camerasOnly && ble.locationAuthorized {
+                    camera = .region(Self.fallbackRegion)
+                    DispatchQueue.main.async { recenter() }
+                }
+                #endif
                 if receivesMapFocus, MapFocus.pending != nil {
                     consumePendingFocus()
                 } else {
@@ -2320,8 +2349,15 @@ struct MapTabView: View {
     /// Stage 5, the layer hooks: captions and the known-ALPR reference layer.
     private var mapLayerHooks: some View {
         mapLensHooks
+            // Allowed from this map's own card: go there, whether or not the user moved the map.
+            .onChange(of: ble.locationAuthorized) { (_: Bool, allowed: Bool) in
+                if camerasOnly && allowed { recenter() }
+            }
             .onChange(of: showLabels) { (_: Bool, _: Bool) in bumpMapRenderRevision() }
-            .onChange(of: alpr.enabled) { (_: Bool, _: Bool) in refreshALPRVisible() }
+            .onChange(of: alpr.enabled) { (_: Bool, on: Bool) in
+                if !on { showALPRInfo = false }   // its ring is gone
+                refreshALPRVisible()
+            }
             .onChange(of: alpr.showUnverified) { (_: Bool, _: Bool) in refreshALPRVisible() }
     }
 
@@ -2400,7 +2436,8 @@ struct MapTabView: View {
     /// the MOST RECENT located detection at street scale instead - the newest sighting is what
     /// the user opened the tab to see.
     private func fitToDetections() {
-        guard !didFitToDetections, MapFocus.pending == nil else { return }
+        // camerasOnly starts at the user: a saved log's pins are not on that map.
+        guard !camerasOnly, !didFitToDetections, MapFocus.pending == nil else { return }
         let now = Date()
         let coords = ble.detections.compactMap { d -> CLLocationCoordinate2D? in
             let seen = ble.lastSeenDate(for: d.id)
@@ -2722,6 +2759,11 @@ struct MapTabView: View {
     /// two neighbours are in the render key for that reason; reading them from the same place
     /// keeps the sentence and the key from ever drifting apart.
     private func mapAccessibilityLabel(_ snap: MapSnapshot) -> String {
+        // installALPRVisible bumps the render revision on every change, so the gate never holds
+        // a stale count.
+        if camerasOnly {
+            return "Map showing \(alprVisible.count) known ALPR camera\(alprVisible.count == 1 ? "" : "s")."
+        }
         if snap.totalLocated == 0 {
             if snap.spokenLocationDenied {
                 #if targetEnvironment(macCatalyst)
@@ -3086,6 +3128,12 @@ struct MapTabView: View {
     }
 
     private func recenter() {
+        if camerasOnly && !ble.locationAuthorized {
+            // Nothing to centre on. Ask, or bring back the card that says how to allow it.
+            ble.requestLocationForCameraMap()
+            emptyDismissed = false
+            return
+        }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
             camera = .userLocation(fallback: .region(MapTabView.fallbackRegion))
         }
@@ -3187,7 +3235,8 @@ struct MapTabView: View {
     private var mapOptionsSheet: some View {
         NavigationStack {
             List {
-                mapOptionsSection("DISPLAY") {
+                // Every row here styles detections, which camerasOnly never draws.
+                if !camerasOnly { mapOptionsSection("DISPLAY") {
                     // The policy sentence alone. The projection qualifier ("N displayed · N
                     // retained · ...") is the legend card's line (`legendQualifier`) and is not
                     // repeated here: R17's rule against repeating a count the screen already
@@ -3216,7 +3265,7 @@ struct MapTabView: View {
                     }
                     Toggle("icon labels", isOn: $showLabels)
                         .font(ACABTheme.font(.body))
-                }
+                } }
 
                 // BYTE-IDENTICAL to Android MapScreen.kt's `SectionLabel("REFERENCE OVERLAYS ·
                 // NOT FILTERS")`, header and the ALPR note below alike: the toggles here
@@ -3230,7 +3279,7 @@ struct MapTabView: View {
                                isOn: Binding(get: { alpr.enabled },
                                              set: { alpr.setEnabled($0) }))
                             .font(ACABTheme.font(.body))
-                        Text("draws community-mapped camera locations, on by default. the dataset is one offline download; no location, viewport, or detection data is attached, and the site host sees an ordinary web request. pins are mapped locations, not live detections.")
+                        Text("draws community-mapped camera locations, on by default. the dataset is one offline download, kept current with small updates; no location, viewport, or detection data is attached, and the site host sees an ordinary web request. pins are mapped locations, not live detections.")
                             .font(ACABTheme.font(.footnote)).foregroundStyle(ACABTheme.dim)
                             .fixedSize(horizontal: false, vertical: true)
                         if alpr.enabled {
@@ -3796,7 +3845,7 @@ struct MapTabView: View {
     private func legendHeadline(_ snap: MapSnapshot) -> some View {
         // Drawn with a no-break space before the dot, so a wrap never starts the second line
         // with an orphan "· "; the helper's literal stays as the test pins it.
-        Text(keepingMiddleDotsAttached(
+        Text(camerasOnly ? MapTabView.camerasOnlyTitle : keepingMiddleDotsAttached(
             mapHonestyHeadline(onMap: snap.filteredLocated, withoutLocation: snap.withoutLocation)))
             // Always pass the weight: the helper's default is .regular, which would
             // un-bold .headline.
@@ -3812,7 +3861,7 @@ struct MapTabView: View {
     /// BYTE-IDENTICAL on both apps (owner decision 2026-09-26, R19: iOS's fuller words, drawn
     /// mono and lowercase on both). TWIN: android MapScreen.kt's legend counts line.
     private func legendQualifier(_ snap: MapSnapshot) -> some View {
-        Text(keepingFragmentsWhole(projectionSummary(snap)))
+        Text(camerasOnly ? alprStatusLine : keepingFragmentsWhole(projectionSummary(snap)))
             .font(ACABTheme.telemetry(.footnote, weight: .regular))
             .foregroundStyle(ACABTheme.dim)
             .fixedSize(horizontal: false, vertical: true)
@@ -3832,7 +3881,11 @@ struct MapTabView: View {
     /// orders agree with no priorities.
     private func legendKeys(_ snap: MapSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if dynamicTypeSize.isAccessibilitySize {
+            if camerasOnly {
+                // The category keys name detection pins, and none draw here.
+                if alpr.enabled { knownALPRKey }
+                if alpr.enabled && alpr.showUnverified { lowerConfidenceKey }
+            } else if dynamicTypeSize.isAccessibilitySize {
                 legendRow(ACABTheme.flockTone, "ALPR")
                 legendRow(ACABTheme.droneTone, "Drone")
                 legendRow(ACABTheme.axonTone, "Body cam")
@@ -4034,6 +4087,14 @@ struct MapTabView: View {
     /// True when the "empty" story is a permission problem, not a data one. Demo mode exempts
     /// itself: its seeds carry coordinates regardless of the phone's location permission.
     private var emptyBecausePermission: Bool { ble.locationDenied && !ble.demoMode }
+    /// What keeps camerasOnly from doing its job, if anything: the layer switched off (nothing
+    /// draws), or no location (the map starts on `fallbackRegion`, not at the user).
+    private enum CamerasOnlyNotice { case layerOff, locationOff, locationNotAsked }
+    private var camerasOnlyNotice: CamerasOnlyNotice? {
+        if !alpr.enabled { return .layerOff }
+        if ble.locationAuthorized { return nil }
+        return ble.locationDenied ? .locationOff : .locationNotAsked
+    }
     private var emptyBecauseHistoryScope: Bool {
         !emptyBecausePermission && historyScope != .all && snapshot.retainedLocated > 0
     }
@@ -4067,10 +4128,14 @@ struct MapTabView: View {
     /// which keeps hit-testing on so the informational variant can be scrolled to read.
     private func emptyBannerCard(scrolling: Bool) -> some View {
         VStack(spacing: 9) {
-            Image(systemName: emptyBecausePermission ? "location.slash"
+            Image(systemName: camerasOnly && !alpr.enabled ? "square.2.layers.3d"
+                  : camerasOnlyNotice == .locationNotAsked && camerasOnly ? "location"
+                  : emptyBecausePermission ? "location.slash"
                   : emptyBecauseHistoryScope ? "clock.arrow.circlepath" : "mappin.slash")
                 .font(ACABTheme.font(.title)).foregroundStyle(ACABTheme.faint)
-            if emptyBecausePermission {
+            if camerasOnly {
+                DeferredView { camerasOnlyCard }
+            } else if emptyBecausePermission {
                 #if targetEnvironment(macCatalyst)
                 Text("Location is off, so the app can't record where this Mac heard detections. Drones that broadcast Remote ID coordinates can still appear on the map.")
                     .font(ACABTheme.font(.subheadline, weight: .medium)).foregroundStyle(ACABTheme.dim)
@@ -4128,7 +4193,7 @@ struct MapTabView: View {
                     in: RoundedRectangle(cornerRadius: ACABTheme.radius, style: .continuous))
         // Hit-testing stays ON when a button is present (it has to be tappable); the
         // informational variant lets touches fall through so the map still pans behind it.
-        .allowsHitTesting(scrolling || emptyBecausePermission || emptyBecauseHistoryScope)
+        .allowsHitTesting(scrolling || camerasOnly || emptyBecausePermission || emptyBecauseHistoryScope)
         .overlay(alignment: .topTrailing) {
             // Dismiss (x) on EVERY variant. It lives in this overlay, layered OVER the card AFTER
             // the .allowsHitTesting above, so it stays tappable even on the informational
@@ -4151,6 +4216,36 @@ struct MapTabView: View {
         }
     }
 
+    /// The empty card's text and button in camerasOnly. Location is asked for on this tap and
+    /// never on opening the map. TWIN: android MapScreen.kt, the same sentences; there the
+    /// location offer is the banner at the top, as on its Map tab, and covers both location cases.
+    @ViewBuilder private var camerasOnlyCard: some View {
+        switch camerasOnlyNotice {
+        case .layerOff:
+            camerasOnlyCard(Self.camerasLayerOff, "Show Cameras") { alpr.setEnabled(true) }
+        case .locationOff:
+            camerasOnlyCard(Self.camerasLocationOff, "Open Settings", action: openAppSettings)
+        case .locationNotAsked:
+            camerasOnlyCard(Self.camerasLocationOffer, "Allow Location") { ble.requestLocationForCameraMap() }
+        case nil:
+            EmptyView()
+        }
+    }
+    private func camerasOnlyCard(_ text: String, _ button: String, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 9) {
+            Text(text)
+                .font(ACABTheme.font(.subheadline, weight: .medium)).foregroundStyle(ACABTheme.dim)
+                .multilineTextAlignment(.center).frame(maxWidth: 260)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: action) { emptyBannerAction(button) }
+                .buttonStyle(.plain)
+        }
+    }
+    static let camerasOnlyTitle = "Known ALPR map"
+    static let camerasLocationOffer = "optional: opens this map where you are. location stays on your devices and is never uploaded automatically."
+    static let camerasLayerOff = "the known ALPR layer is turned off in Map options, so no cameras show here."
+    static let camerasLocationOff = "location is off, so the map can't start where you are. you can still move it to any area."
+
     /// The scope story's title and sentence, per window. TWIN: the scope branch of Android's
     /// empty card in MapScreen.kt (the Active pair is contract 5.4's, the same words on both).
     /// The Active number comes from activeNearbyInterval, never a literal.
@@ -4171,6 +4266,41 @@ struct MapTabView: View {
             .background(ACABTheme.tint.opacity(ACABPalette.pillFillAlpha), in: Capsule())
             .frame(minHeight: ACABTheme.hit)
             .contentShape(Rectangle())
+    }
+}
+
+/// The Map's bar: the tab root's header row, or, in the camera map's sheet (camerasOnly), a plain
+/// inline title and Done. TabHeader is for tab roots: at regular width it leaves the bar's centre
+/// to the floating tab bar, and in a sheet, which has none, the title drew twice (iPad Pro
+/// 11-inch simulator, iOS 27.2, 2026-12-11). The Mac keeps the tab's bar, which draws no title:
+/// its sheet draws the title and Done (KnownALPRMapSheet).
+private struct MapHeader<Trailing: View>: ViewModifier {
+    let camerasOnly: Bool
+    let showsTrailing: Bool
+    @ViewBuilder let trailing: () -> Trailing
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        #if targetEnvironment(macCatalyst)
+        tabRoot(content)
+        #else
+        if camerasOnly {
+            content
+                .navigationTitle(MapTabView.camerasOnlyTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if showsTrailing { ToolbarItemGroup(placement: .topBarTrailing) { trailing() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+        } else {
+            tabRoot(content)
+        }
+        #endif
+    }
+
+    private func tabRoot(_ content: Content) -> some View {
+        content.tabHeader("Map", accessibilityTitleMode: .inline,
+                          showsTrailing: showsTrailing, trailing: trailing)
     }
 }
 

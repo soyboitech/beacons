@@ -838,6 +838,72 @@ final class ALPRDatasetTests: XCTestCase {
         XCTAssertEqual(parsed?.metadata.map(\.osmID), [10, 30])
     }
 
+    // MARK: deltas (TWIN: AlprDatasetTest.kt, same vectors; the writer's suite pins the first one too)
+
+    private let deltaBase = Data((0..<300).map { UInt8($0 % 251) })
+
+    func testDeltaRebuildsTheSharedVector() {
+        // copy 200 (two-byte varint), skip 3, insert "beacon"; then copy the last 97
+        let delta = Data([0xC8, 0x01, 0x03, 0x06]) + Data("beacon".utf8) + Data([0x61, 0x00, 0x00])
+        let expected = deltaBase.prefix(200) + Data("beacon".utf8) + deltaBase.dropFirst(203)
+        XCTAssertEqual(ALPRStore.applyDelta(delta, to: deltaBase, size: 303), expected)
+        // slices keep their own indices; a reader that assumes zero-based Data crashes here
+        let padded = (Data([0xFF]) + delta).dropFirst()
+        XCTAssertEqual(ALPRStore.applyDelta(padded, to: (Data([0xFF]) + deltaBase).dropFirst(), size: 303), expected)
+        XCTAssertNil(ALPRStore.applyDelta(delta, to: deltaBase, size: 302), "larger than the manifest says")
+        XCTAssertNil(ALPRStore.applyDelta(delta, to: deltaBase, size: 304), "smaller than the manifest says")
+    }
+
+    func testMalformedDeltasAreRejected() {
+        let size = 10
+        XCTAssertNotNil(ALPRStore.applyDelta(Data([10, 0, 0]), to: deltaBase, size: size), "the valid twin of these")
+        for (bytes, why) in [
+            ([10, 0], "step cut short"),
+            ([0, 0, 10, 1, 2], "insert past the delta's end"),
+            ([0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0, 0], "number too long"),
+            ([0xAD, 0x02, 0, 0], "copy past the old file's end"),
+            ([10, 0xAD, 0x02, 0], "skip past the old file's end"),
+            ([11, 0, 0], "result past its declared size"),
+        ] as [([UInt8], String)] {
+            XCTAssertNil(ALPRStore.applyDelta(Data(bytes), to: deltaBase, size: size), why)
+        }
+    }
+
+    func testDeltaIsChosenByTheHeldFileAndNeverBlocksTheFullDownload() {
+        let held = String(repeating: "a", count: 64), other = String(repeating: "b", count: 64)
+        func pick(_ deltas: String, from sha: String? = nil) -> String? {
+            ALPRStore.delta(from: sha ?? held, in: Data("{\"schema\":1,\"deltas\":\(deltas)}".utf8), fullSize: 1000)?.url
+        }
+        func entry(_ from: String, _ url: String = "https://soyboi.tech/data/d.bin", _ size: String = "10") -> String {
+            "{\"from\":\"\(from)\",\"url\":\"\(url)\",\"size\":\(size)}"
+        }
+        XCTAssertEqual(pick("[\(entry(other, "https://soyboi.tech/data/o.bin")),\(entry(held))]"), "https://soyboi.tech/data/d.bin")
+        XCTAssertNil(pick("[\(entry(other))]"), "no delta from the held file")
+        XCTAssertNil(pick("[\(entry(""))]", from: ""), "nothing loaded")
+        XCTAssertNil(pick("[\(entry(held, "https://example.com/d.bin"))]"), "another host")
+        XCTAssertNil(pick("[\(entry(held, "https://soyboi.tech/data/d.bin", "1000"))]"), "no smaller than the full file")
+        XCTAssertNil(pick("[\(entry(held, "https://soyboi.tech/data/d.bin", "0"))]"), "empty")
+        XCTAssertNil(pick("\"none\""), "malformed list")
+        XCTAssertNil(ALPRStore.delta(from: held, in: Data("{\"schema\":1}".utf8), fullSize: 1000), "older manifest")
+    }
+
+    /// The case that shipped wrong: a dense city holds more than the 500 cameras one view draws at a
+    /// span well inside the zoom floor, so the map drew none and said nothing.
+    /// TWIN: android AlprHintTextTest.
+    func testAlprHintText() {
+        func hint(noData: Bool = false, notPublished: Bool = false, zoomedOut: Bool = false,
+                  overCap: Bool = false) -> String? {
+            MapTabView.alprHintText(noData: noData, notPublished: notPublished,
+                                    zoomedOut: zoomedOut, overCap: overCap)
+        }
+        XCTAssertNil(hint())
+        XCTAssertEqual(hint(zoomedOut: true), "zoom in to see mapped cameras")
+        XCTAssertEqual(hint(overCap: true), "zoom in to see mapped cameras")
+        // Zooming in cannot help while there is no data.
+        XCTAssertEqual(hint(noData: true, zoomedOut: true), "couldn't load camera data · check your connection")
+        XCTAssertEqual(hint(noData: true, notPublished: true), "camera data not published yet · try again later")
+    }
+
     func testDatasetURLAllowlistRejectsRedirectAndCredentialEscapes() {
         XCTAssertTrue(ALPRStore.isAllowedDatasetURL(URL(string: "https://soyboi.tech/data/alpr.bin")))
         XCTAssertTrue(ALPRStore.isAllowedDatasetURL(URL(string: "https://soyboi.tech:443/data/alpr.bin")))

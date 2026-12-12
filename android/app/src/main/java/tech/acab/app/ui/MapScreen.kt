@@ -858,7 +858,12 @@ private val MapCameraSaver = androidx.compose.runtime.saveable.listSaver<MapCame
  *  thumbnail: center close-in on that coordinate, then call [onFocusConsumed] so it never
  *  re-applies. [locationGranted] and [onRequestLocation] drive the location offer drawn below the
  *  chip rows (hidden in the sample data); both are defaulted so the MainScreen call compiles
- *  before it passes them. */
+ *  before it passes them.
+ *
+ *  [camerasOnly] is the connect screen's Known ALPR Map ([KnownAlprMapScreen] in AcabApp.kt): the
+ *  reference layer alone, for a phone with no board. The evidence stays empty, so no detection
+ *  draws and none of the detection chrome (scope, chips, display options) shows.
+ *  TWIN: iOS MapTabView.camerasOnly. */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun MapScreen(
@@ -868,6 +873,7 @@ fun MapScreen(
     onFocusConsumed: () -> Unit = {},
     locationGranted: Boolean = false,
     onRequestLocation: () -> Unit = {},
+    camerasOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     // The native callout's colours, rebuilt only on a contrast switch. Its only readers are
@@ -920,6 +926,10 @@ fun MapScreen(
                     }
                     if (granted) myLocation.value?.enableMyLocation()
                     else myLocation.value?.disableMyLocation()
+                    // Allowed from this map's own offer: go there, even if the user panned.
+                    if (camerasOnly && granted && !hasLocationPermission) {
+                        myLocation.value?.enableFollowLocation()
+                    }
                     hasLocationPermission = granted
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
@@ -1097,6 +1107,8 @@ fun MapScreen(
     // Whether any drawn ring has a direction wedge, so the legend names the pointer only while one
     // is on screen. Pushed from the layer's cull pass (AlprOverlayHolder.onAimed), only on a flip.
     var alprAimed by remember { mutableStateOf(false) }
+    // More cameras in view than the layer draws, so it draws none (AlprOverlayHolder.onOverCap).
+    var alprOverCap by remember { mutableStateOf(false) }
     // Whether any pin the last rebuild drew is in the STALE tier, so the legend names the dimmed
     // look only while one is on screen. Written from the rebuild pass through mapStalePinFlag,
     // only when it flips (the alprPeekCount pattern).
@@ -1128,7 +1140,7 @@ fun MapScreen(
     // by the one predicate: the located rows feed the map, the unlocated rows feed only the
     // "without a location" count.
     val (locatedEvidence, unlocatedEvidence) = remember(mapEvidenceRev) {
-        splitMapEvidence(ble.mapEvidenceSnapshot())
+        splitMapEvidence(if (camerasOnly) emptyList() else ble.mapEvidenceSnapshot())
     }
     val located = remember(locatedEvidence) { locatedEvidence.map { it.detection } }
     // The geometry snapshot intentionally ignores ordinary RSSI/count publishes, but Active and
@@ -1255,10 +1267,11 @@ fun MapScreen(
     // TWIN: iOS MapTabView `emptyBecausePermission` / `spokenLocationDenied`,
     // `ble.locationDenied && !ble.demoMode`.
     val locationOff = !hasLocationPermission && !demo
-    val mapDescription = remember(locationOff, shown.size, located.size, filter,
+    val mapDescription = remember(camerasOnly, alprEnabled, locationOff, shown.size, located.size, filter,
                                   historyScope, renderStats.symbols.size, renderStats.simplifiedRows,
                                   renderStats.omittedRows) {
         when {
+            camerasOnly -> if (alprEnabled) "Map of known ALPR cameras." else "Map. No cameras are shown."
             locationOff -> buildString {
                 append("Map. Phone location is off. ")
                 if (shown.isNotEmpty()) {
@@ -1287,10 +1300,12 @@ fun MapScreen(
     }
     // The legend card's honesty headline (contracts 5.4) and, under it, the qualifier line in
     // iOS projectionSummary's words (mapProjectionSummary).
-    val headline = remember(shownEvidence.size, scopeCounts.withoutLocation) {
+    val headline = if (camerasOnly) KNOWN_ALPR_MAP_TITLE
+    else remember(shownEvidence.size, scopeCounts.withoutLocation) {
         mapHonestyHeadline(shownEvidence.size, scopeCounts.withoutLocation)
     }
-    val countsLine = remember(shown.size, located.size, renderStats.symbols.size,
+    val countsLine = if (camerasOnly) alprDatasetCaption(alpr, alprNodes, alprShowUnverified, alprUnverifiedCount)
+    else remember(shown.size, located.size, renderStats.symbols.size,
                               renderStats.simplifiedRows, renderStats.omittedRows) {
         mapProjectionSummary(displayed = shown.size, retained = located.size,
             markers = renderStats.symbols.size, simplifiedRows = renderStats.simplifiedRows,
@@ -1328,7 +1343,10 @@ fun MapScreen(
         }
     }
     // One grid, the six category keys then the ALPR keys, as the iOS legend lays them out.
-    val keyLegend = remember(categoryLegend, tierLegend) { categoryLegend + tierLegend }
+    // camerasOnly draws no detection pin, so it keeps the ALPR keys alone.
+    val keyLegend = remember(camerasOnly, categoryLegend, tierLegend) {
+        if (camerasOnly) tierLegend else categoryLegend + tierLegend
+    }
 
     // THE LEGEND CARD (owner decision 2026-09-26; it replaces the persistent legend sheet). The
     // map fills its slot and nothing docks over it. A round info button at the lower left opens a
@@ -1395,18 +1413,19 @@ fun MapScreen(
 
     // ALPR hint: the layer is on but nothing is drawing, say why (failed load vs zoomed out),
     // so "off" is never confused with "broken".
-    val alprHint = when {
-        !alprEnabled || alprLoading -> null
-        // A 404 is a rollout state, not a connectivity problem , see RefreshOutcome.
-        alprNodes.isEmpty() && alprOutcome == AlprStore.RefreshOutcome.NOT_PUBLISHED ->
-            "camera data not published yet · try again later"
-        alprNodes.isEmpty() -> "couldn't load camera data · check your connection"
-        zoomedOutTooFar -> "zoom in to see mapped cameras"
-        else -> null
+    val alprHint = if (!alprEnabled || alprLoading) null else alprHintText(
+        noData = alprNodes.isEmpty(),
+        notPublished = alprOutcome == AlprStore.RefreshOutcome.NOT_PUBLISHED,
+        zoomedOut = zoomedOutTooFar,
+        overCap = alprOverCap,
+    )
+    val showEmptyCard = !emptyDismissed &&
+        if (camerasOnly) !alprEnabled else locationOff || scopedEvidence.isEmpty()
+    // Recenter on the phone (the lower-right locate button). With no permission camerasOnly asks.
+    val askToLocate = camerasOnly && !hasLocationPermission
+    val onLocate = remember<() -> Unit>(myLocation, askToLocate, onRequestLocation) {
+        { if (askToLocate) onRequestLocation() else myLocation.value?.enableFollowLocation() }
     }
-    val showEmptyCard = (locationOff || scopedEvidence.isEmpty()) && !emptyDismissed
-    // Recenter on the phone (the lower-right locate button).
-    val onLocate = remember<() -> Unit>(myLocation) { { myLocation.value?.enableFollowLocation() } }
     val onScope: (MapHistoryScope) -> Unit = { s ->
         historyScope = s
         mapPrefs.edit().putString("history_scope", s.name).apply()
@@ -1463,6 +1482,10 @@ fun MapScreen(
                     if (camera.has) {
                         controller.setCenter(GeoPoint(camera.lat, camera.lon))
                         centeredOnce[0] = true
+                    } else if (camerasOnly) {
+                        // No detection to fit, and osmdroid opens on 0,0 in the Atlantic. The
+                        // first fix moves it to the phone. TWIN: iOS MapTabView.fallbackRegion.
+                        controller.setCenter(GeoPoint(32.7157, -117.1611))
                     }
                     // "you are here" dot; centers and follows once a fix lands.
                     // osmdroid does nothing without permission, so this is safe
@@ -1517,6 +1540,7 @@ fun MapScreen(
                     // marker rebuild and the ALPR update, so this cannot feed itself.
                     alprHolder.onPeekCount = { alprPeekCount = it }
                     alprHolder.onAimed = { alprAimed = it }   // same rule: fires only on a flip
+                    alprHolder.onOverCap = { alprOverCap = it }
                     // The one 140 ms debounce behind viewportRevision: a pan or zoom schedules
                     // it, and so does a change in the MapView's HEIGHT (a window resize, a
                     // rotation), which is not a scroll or zoom event for the listener below.
@@ -1940,7 +1964,15 @@ fun MapScreen(
             // slot gets less height than its wrapped labels need). That NATURAL height offsets
             // the first fit (V-A5). It is DRAWN no taller than chromeMaxHeight and scrolls inside
             // it (AND-V210-3).
-            MapTopChrome(
+            if (camerasOnly) {
+                if (!locationGranted) {
+                    LocationContextBanner(
+                        onAllow = onRequestLocation,
+                        modifier = Modifier.heightIn(max = chromeMaxHeight).verticalScroll(rememberScrollState()),
+                        text = MAP_CAMERAS_LOCATION_OFFER,
+                    )
+                }
+            } else MapTopChrome(
                 scope = historyScope,
                 counts = scopeCounts,
                 onScope = onScope,
@@ -1960,6 +1992,8 @@ fun MapScreen(
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { roomPx = it.height }) {
                 if (showEmptyCard) {
                     MapEmptyCard(
+                        camerasOff = camerasOnly,
+                        onShowCameras = { alpr.setEnabled(true) },
                         locationOff = locationOff,
                         hasLocated = located.isNotEmpty(),
                         scope = historyScope,
@@ -2146,24 +2180,27 @@ fun MapScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         .semantics { heading() },
                 )
-                SectionLabel("DISPLAY", Modifier.fillMaxWidth())
-                GroupedSwitchRow(
-                    "phone breadcrumb trails",
-                    showBreadcrumbs,
-                    onCheckedChange = {
-                        showBreadcrumbs = it
-                        mapPrefs.edit().putBoolean("show_breadcrumbs", it).apply()
-                    },
-                    supporting = MAP_BREADCRUMB_TOGGLE_SUBLINE,
-                )
-                GroupedSwitchRow(
-                    "icon labels",
-                    showLabels,
-                    onCheckedChange = {
-                        showLabels = it
-                        mapPrefs.edit().putBoolean("show_labels", it).apply()
-                    },
-                )
+                // Every row here styles detections, which camerasOnly never draws.
+                if (!camerasOnly) {
+                    SectionLabel("DISPLAY", Modifier.fillMaxWidth())
+                    GroupedSwitchRow(
+                        "phone breadcrumb trails",
+                        showBreadcrumbs,
+                        onCheckedChange = {
+                            showBreadcrumbs = it
+                            mapPrefs.edit().putBoolean("show_breadcrumbs", it).apply()
+                        },
+                        supporting = MAP_BREADCRUMB_TOGGLE_SUBLINE,
+                    )
+                    GroupedSwitchRow(
+                        "icon labels",
+                        showLabels,
+                        onCheckedChange = {
+                            showLabels = it
+                            mapPrefs.edit().putBoolean("show_labels", it).apply()
+                        },
+                    )
+                }
                 // BYTE-IDENTICAL to iOS MapTabView's `mapOptionsSection("REFERENCE OVERLAYS · NOT
                 // FILTERS")`, header and the ALPR note below alike: the toggles here draw
                 // reference data over the map and never hide a detection, and the two sheets
@@ -2180,7 +2217,7 @@ fun MapScreen(
                         role = Role.Switch,
                         onValueChange = alpr::setEnabled,
                     ),
-                    supporting = { Kicker("draws community-mapped camera locations, on by default. the dataset is one offline download; no location, viewport, or detection data is attached, and the site host sees an ordinary web request. pins are mapped locations, not live detections.") },
+                    supporting = { Kicker("draws community-mapped camera locations, on by default. the dataset is one offline download, kept current with small updates; no location, viewport, or detection data is attached, and the site host sees an ordinary web request. pins are mapped locations, not live detections.") },
                     trailing = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -3106,6 +3143,8 @@ private fun LegendRow(
  *  changes the order, not the height, so the overflow test cannot flip back and forth. */
 @Composable
 private fun MapEmptyCard(
+    camerasOff: Boolean,
+    onShowCameras: () -> Unit,
     locationOff: Boolean,
     hasLocated: Boolean,
     scope: MapHistoryScope,
@@ -3139,6 +3178,12 @@ private fun MapEmptyCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
+                camerasOff -> {
+                    // No title, as on iOS (camerasOnlyCard); the end padding clears the dismiss
+                    // button, as the titles' does.
+                    Box(Modifier.padding(horizontal = 28.dp)) { body(MAP_CAMERAS_LAYER_OFF) }
+                    TextButton(onClick = onShowCameras) { Text("Show Cameras") }
+                }
                 locationOff -> {
                     title("Location permission is off")
                     val action: @Composable () -> Unit = {
@@ -3351,21 +3396,34 @@ private fun datasetDateLabel(updated: String?): String? {
 private fun checkedAgo(epochMs: Long): String =
     if (System.currentTimeMillis() - epochMs < 60_000) "just now" else relativeAgo(epochMs)
 
-/** Dataset status + manual refresh for the known-ALPR layer, shown in the options sheet only
- *  while the layer is on. The caption reads count / dataset date / the last check that left the
- *  cache current (AlprStore.markChecked; a failed check does not move it) straight off the store; the row re-runs the store's existing refresh path (manifest check -> conditional
- *  download -> sha256 verify) and flashes the outcome inline. Double-taps are guarded twice:
- *  the row is not clickable while a fetch is in flight, and the store's own fetch gate drops
- *  extras. */
+/** Why the known-ALPR layer is on, loaded or not, and drawing nothing; null while it draws. A 404
+ *  ([notPublished]) is a rollout state, not a connectivity problem (RefreshOutcome). [overCap]: a
+ *  dense city holds more cameras than one view draws well inside the zoom floor, and without a
+ *  word the map read as having none. TWIN: iOS MapTabView.alprHintText. */
+internal fun alprHintText(noData: Boolean, notPublished: Boolean, zoomedOut: Boolean, overCap: Boolean): String? =
+    when {
+        noData && notPublished -> "camera data not published yet · try again later"
+        noData -> "couldn't load camera data · check your connection"
+        zoomedOut || overCap -> "zoom in to see mapped cameras"
+        else -> null
+    }
+
+/** The Known ALPR map's title and its two sentences. TWIN: iOS MapTabView.camerasOnlyTitle,
+ *  camerasLocationOffer and camerasLayerOff, byte-identical (drift rows "camera map ..."). */
+internal const val KNOWN_ALPR_MAP_TITLE = "Known ALPR map"
+internal const val MAP_CAMERAS_LOCATION_OFFER =
+    "optional: opens this map where you are. location stays on your devices and is never uploaded automatically."
+internal const val MAP_CAMERAS_LAYER_OFF =
+    "the known ALPR layer is turned off in Map options, so no cameras show here."
+
+/** The known-ALPR dataset in one line: count / dataset date / the last check that left the cache
+ *  current (AlprStore.markChecked; a failed check does not move it), straight off the store. */
 @Composable
-private fun AlprDatasetRows(alpr: AlprStore, nodes: IntArray, loading: Boolean,
-                            showUnverified: Boolean, unverifiedCount: Int) {
+private fun alprDatasetCaption(alpr: AlprStore, nodes: IntArray, showUnverified: Boolean,
+                               unverifiedCount: Int): String {
     val updated by alpr.updated.collectAsState()
     val lastChecked by alpr.lastChecked.collectAsState()
-    var awaiting by remember { mutableStateOf(false) }            // a tap-initiated check is out
-    var outcome by remember { mutableStateOf<Pair<String, Boolean>?>(null) }   // msg to isSuccess
-
-    val caption = buildString {
+    return buildString {
         // Count what the map DRAWS. Captioning the full dataset while hiding a chunk of it makes
         // the toggle below look broken (the number never moves) and overstates the coverage.
         val n = (nodes.size / 2).let { if (showUnverified) it else it - unverifiedCount }
@@ -3378,6 +3436,18 @@ private fun AlprDatasetRows(alpr: AlprStore, nodes: IntArray, loading: Boolean,
         append(" · ")
         append(lastChecked?.let { "checked ${checkedAgo(it)}" } ?: "never checked")
     }
+}
+
+/** Dataset status ([alprDatasetCaption]) + manual refresh for the known-ALPR layer, shown in the
+ *  options sheet only while the layer is on. The row re-runs the store's existing refresh path (manifest check -> conditional
+ *  download -> sha256 verify) and flashes the outcome inline. Double-taps are guarded twice:
+ *  the row is not clickable while a fetch is in flight, and the store's own fetch gate drops
+ *  extras. */
+@Composable
+private fun AlprDatasetRows(alpr: AlprStore, nodes: IntArray, loading: Boolean,
+                            showUnverified: Boolean, unverifiedCount: Int) {
+    var awaiting by remember { mutableStateOf(false) }            // a tap-initiated check is out
+    var outcome by remember { mutableStateOf<Pair<String, Boolean>?>(null) }   // msg to isSuccess
 
     // Resolve a tap-initiated check once the store goes idle: read the outcome the fetch just
     // published, flash it for a beat, then fall back to the plain row label. `awaiting` stays
@@ -3397,7 +3467,7 @@ private fun AlprDatasetRows(alpr: AlprStore, nodes: IntArray, loading: Boolean,
     }
 
     Text(
-        caption,
+        alprDatasetCaption(alpr, nodes, showUnverified, unverifiedCount),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp),
