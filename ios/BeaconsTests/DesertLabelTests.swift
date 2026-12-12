@@ -79,6 +79,16 @@ final class DesertLabelTests: XCTestCase {
         XCTAssertEqual(DetectionRow.subtitle(for: car), "Likely car \u{00B7} \(car.method.label)")
     }
 
+    /// A mute or a watch files the row under its own displayName. That is not the user's name.
+    func testMutingOrWatchingKeepsTheLabel() throws {
+        defer { DeviceNames.shared.rebuild(watched: [], ignored: []) }
+        for (fields, label) in [(["k": 1], "Likely Tesla"), (["name": "myGMC"], "Likely car")] as [([String: Any], String)] {
+            let d = try row(fields)
+            DeviceNames.shared.rebuild(watched: [WatchedDevice(mac: d.mac, label: d.displayName)], ignored: [])
+            XCTAssertEqual(d.titleName, label)
+        }
+    }
+
     /// The code survives the on-disk checkpoint, and setting it later (live ingest carries a known
     /// one over a frame without it) moves the label with it.
     func testTheCodeRoundTripsAndDrivesTheLabel() throws {

@@ -4250,7 +4250,8 @@ SHARED_SHAPES = (
                r"^\s*let n = leadName\s*\n\s*return n == type\.label \? type\.titleFallback : n\s*$"),)),
             ("iOS lead", IOS_DETECTION, r"\n    var leadName: String \{(.*?)\n    \}",
              (("a Desert label outranks the broadcast name, never the user's own",
-               r"^\s*if let l = desertLabel, customName == nil \{ return l \}\s*\n\s*return displayName\s*$"),)),
+               r"^\s*if let l = desertLabel, customName == nil \|\| \[name, maker, type\.label\]"
+               r"\.contains\(customName\) \{ return l \}\s*\n\s*return displayName\s*$"),)),
             ("iOS Log row", IOS_DETECTION_ROW, None, (("draws it", r"\bText\(d\.titleName\)"),)),
             ("iOS Status", IOS_DASHBOARD_VIEW, None, (("draws it", r"\bText\(d\.titleName\)"),)),
             ("iOS dossier", IOS_DETECTION_DETAIL, None,
@@ -4260,7 +4261,8 @@ SHARED_SHAPES = (
                r"^\s*val n = leadName\s*\n\s*return if \(n == type\.label\) type\.titleFallback else n\s*$"),)),
             ("Android lead", AND_OUI_VENDORS, r"\nval Detection\.leadName: String\s*\n\s*get\(\) =(.*?)\n\n",
              (("a Desert label outranks the broadcast name, never the user's own",
-               r"^\s*desertLabel\?\.takeIf \{ customName == null \} \?: displayName\s*$"),)),
+               r"^\s*desertLabel\?\.takeIf \{ customName in listOf\(null, name, maker, type\.label\) \}"
+               r" \?: displayName\s*$"),)),
             ("Android Log rows", AND_LOG_SCREEN, None,
              (("both row layouts draw it", r"\bText\(d\.titleName,", 2),)),
             ("Android Status", AND_STATUS_SCREEN, None, (("draws it", r"\bText\(d\.titleName,"),)),

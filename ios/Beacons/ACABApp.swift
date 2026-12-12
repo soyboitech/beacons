@@ -11,6 +11,10 @@ struct ACABApp: App {
     @Environment(\.scenePhase) private var scenePhase
     #if targetEnvironment(macCatalyst) && BLE_TRACE
     @Environment(\.openWindow) private var openWindow
+
+    /// Beacons Dev on the Mac never reopens last time's windows: an open USB Console came back as a
+    /// second copy of the main window (macOS 27.2, 2026-12-12).
+    init() { UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true]) }
     #endif
 
     var body: some Scene {
