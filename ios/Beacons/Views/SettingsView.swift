@@ -2987,7 +2987,7 @@ struct DeviceView: View {
 
             // Firmware 2.2.3+ only (the status carries "psnd"). Android twin: BuzzerCard.
             if ble.status?.powerSounds != nil {
-                radioToggle("Power sounds", "startup and shutdown sounds \u{00B7} play even when alerts are muted",
+                radioToggle("Power sounds", "startup, shutdown and low-battery sounds \u{00B7} play even when alerts are muted",
                             isOn: Binding(get: { powerSounds }, set: {
                                 powerSounds = $0; pending.insert(.powerSounds)
                                 awaitConfirmation(.powerSounds); ble.setPowerSounds($0)

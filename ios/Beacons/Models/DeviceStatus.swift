@@ -278,8 +278,10 @@ extension DeviceStatus {
 // MARK: - Battery advice
 
 // A staged suggestion to charge the beacon, worked out in the app from the status frame's "bat"
-// and "chg": the firmware does nothing of its own at a low battery. Three stages, each starting
-// at or under its level. TWIN: android Models.kt BATTERY_ADVICE_LOW_PERCENT,
+// and "chg". From firmware 2.3.0 the board acts on the same number on its own
+// (firmware/lib/acab_core/battery_cue.h): it beeps at the charge-soon and charge-now levels,
+// re-arms each at the same margin, and powers off at 0%, so those two levels and the margin are
+// that file's too. Three stages, each starting at or under its level. TWIN: android Models.kt BATTERY_ADVICE_LOW_PERCENT,
 // BATTERY_ADVICE_SOON_PERCENT, BATTERY_ADVICE_NOW_PERCENT, BATTERY_ADVICE_REARM_MARGIN and the
 // three BATTERY_ADVICE_*_MESSAGE strings, the same numbers and the same bytes
 // (check-signature-drift.py pins each pair). The FAQ answer q-battlow (both faq-content.json

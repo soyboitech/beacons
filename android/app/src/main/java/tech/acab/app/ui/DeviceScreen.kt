@@ -3683,7 +3683,7 @@ private fun BuzzerCard(
 
         // Firmware 2.2.3+ only. iOS twin: the Power sounds toggle in SettingsView.swift's buzzerCard.
         if (powerSoundsOn != null) {
-            ToggleRow("Power sounds", "startup and shutdown sounds · play even when alerts are muted",
+            ToggleRow("Power sounds", "startup, shutdown and low-battery sounds · play even when alerts are muted",
                 checked = powerSoundsOn, pending = powerSoundsPending, onChange = onPowerSounds)
         }
     }
