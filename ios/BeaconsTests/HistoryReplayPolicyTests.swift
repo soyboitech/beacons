@@ -116,10 +116,10 @@ final class HistoryReplayPolicyTests: XCTestCase {
 
         // A Desert row keeps its kind, its full name and the label read from both.
         let liveDesert = try decode(
-            #"{"t":11,"s":0,"meth":3,"c":10,"mac":"5a:00:00:00:00:07","rssi":-70,"# +
+            #"{"t":7,"s":0,"meth":0,"c":0,"mac":"5a:00:00:00:00:07","rssi":-70,"# +
             #""name":"Galaxy Watch7","k":6,"n":2}"#)
         let replayDesert = try decode(
-            #"{"t":11,"s":0,"meth":3,"c":10,"mac":"5a:00:00:00:00:07","rssi":-75,"name":"Galaxy","# +
+            #"{"t":7,"s":0,"meth":0,"c":0,"mac":"5a:00:00:00:00:07","rssi":-75,"name":"Galaxy","# +
             #""n":4,"hist":true,"seq":11,"at":1790000600,"boot":3,"ms":605000}"#)
         XCTAssertEqual(liveDesert.type, .nearbyDevice)
         XCTAssertNil(replayDesert.desertLabel)
