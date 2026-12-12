@@ -26,6 +26,7 @@ final class DetectionLogSearchIndex {
         let detail: String?
         let type: DeviceType
         let method: DetectionMethod
+        let desertLabel: String?
         let namesRevision: Int
         let searchable: String
         /// Built on first demand only: an ordinary word query never consults it.
@@ -75,7 +76,8 @@ final class DetectionLogSearchIndex {
         if var cached = entries[id], cached.namesRevision == revision,
            cached.mac == detection.mac, cached.name == detection.name,
            cached.uasID == detection.uasID, cached.detail == detection.detail,
-           cached.type == detection.type, cached.method == detection.method {
+           cached.type == detection.type, cached.method == detection.method,
+           cached.desertLabel == detection.desertLabel {
             if cached.lastPass != pass {
                 cached.lastPass = pass
                 entries[id] = cached
@@ -85,7 +87,8 @@ final class DetectionLogSearchIndex {
         folds += 1
         let built = Entry(mac: detection.mac, name: detection.name, uasID: detection.uasID,
                           detail: detection.detail, type: detection.type,
-                          method: detection.method, namesRevision: revision,
+                          method: detection.method, desertLabel: detection.desertLabel,
+                          namesRevision: revision,
                           searchable: DetectionLogQuery.foldedHaystack(for: detection),
                           compactMac: nil, lastPass: pass)
         entries[id] = built
@@ -158,7 +161,10 @@ struct DetectionLogQuery {
         let fields = [detection.customName, detection.name, detection.maker,
                       detection.ouiVendor, detection.vendor, detection.mac,
                       detection.uasID, detection.type.label,
-                      detection.type.category].compactMap { $0 }
+                      detection.type.category,
+                      // The title a Desert row draws. titleFallback adds nothing for the other
+                      // types: their words are in the label and category above.
+                      detection.desertLabel ?? detection.type.titleFallback].compactMap { $0 }
         return fold(fields.joined(separator: " "))
     }
 

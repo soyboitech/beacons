@@ -190,6 +190,7 @@ sub-threshold hint instead (`meth:3`, `c:45`, `det:"mfg 0x09C8"`).
 | `det` | detail (raven fw, ssid, drone op-id…) | optional. On `t:3` it names the source, which is how the app tells the six body-cam signals apart: `"BWC DEVICE"` (Axon service-data payload, conf 90, MAC-independent), `"Axon Bluetooth ID"` (2.2.2+: Axon's SIG service UUID `0xFE6B` as service data or company ID `0x034D` with a serial-shaped payload, conf 75, MAC-independent, BLE only; an app that predates the string shows the generic body-cam fallback), `"Axon OUI"` (conf 75 BLE / 65 from the Wi-Fi management-frame path, `s:1`), `"Utility BodyWorn"` (name 85 / OUI 70 on BLE, 65 on Wi-Fi), `"Motorola Solutions OUI"` (broad proxy, conf 45), `"WatchGuard Video OUI"` (2.1.0+, the same proxy and toggle on WatchGuard Video's block `00:1D:96`, conf 45; an app that predates the string shows the generic body-cam fallback). **Live-notify only**, same limit as `cid`: the offline buffer's fixed 64-byte record stores no detail, so a replay frame never carries `det` - an absent `det` on a `hist:true` row means "not stored", never "no detail existed" |
 | `cid` | BLE manufacturer company ID (Bluetooth SIG assigned #, integer) | optional; BLE only, present when the advert carried manufacturer-specific data. The field the glasses/tracker detectors key on; the app surfaces it in the detail screen + CSV so a miss is diagnosable. **Live-notify only, and first field elided** on a tight-MTU link (it is diagnostics, not alert content, see `detect_elide.h`). Replay frames NEVER carry it: the offline buffer's fixed 64-byte record does not store the company ID, so an elided `cid` is lost, not deferred - do not wait for a drain to recover it |
 | `ch` | WiFi channel the frame arrived on (integer) | optional; present, from firmware 2.2.0, on every live WiFi-received row on every build (a Remote ID drone heard over Wi-Fi, `s:2`, included), absent on BLE-received rows. `1`-`14` = 2.4 GHz, `36`-`165` = 5 GHz; only the beacon-c5 build hears 5 GHz, so the S3 builds send `1`-`13`. It is the channel the board was listening on (IDF `rx_ctrl.channel`), not one read from the frame: on 2.4 GHz a transmitter a few channels away is also heard, so the band is exact but the number can be off by a few. **Live-notify only, and the second field elided** on a tight-MTU link, after `cid` (BLE-only `cid` and WiFi-only `ch` never share a record, so on a WiFi row `ch` is in effect the first to go). Replay frames NEVER carry it: the offline buffer's fixed 64-byte record has no byte for the channel, so a replayed record's channel is `0` and `ch` is never emitted on a `hist:true` row |
+| `k` | what a Desert row likely is (integer, `AcabDesertKind` in `detection.h`) | optional; firmware 2.3.0+, `t:7` rows only, and absent when the board recognised nothing. Read from bytes only the board sees: `1` Tesla (its iBeacon UUID), `2` AirPods or Beats, `3` another Apple device, `4` Find My and nothing else, `5` an iBeacon that is not a Tesla, `6` Android (Google service `0xFEF3`), `7` Windows PC, `8` watch (its own GAP appearance), `9` Wi-Fi network, `10` Wi-Fi client looking for a network. On `10` the `name` is the network it WANTS, not what it is. iPhone, iPad, Mac and Apple Watch all read `3`: nothing in the advert separates them. Numbers are never reused; treat an unknown one as absent. **Live-notify only, and the third field elided** on a tight-MTU link, after `cid` and `ch`, so a later row from the same address can lack it: keep the last one heard. Labels that need only the name or `cid` live in the apps (`DesertLabel.swift` / `DesertLabel.kt`) |
 | `lat`,`lon` | subject location | **OVERLOADED, read carefully:** drones = the aircraft's own
 broadcast position; everything else = the DETECTOR's GPS. Consumers must branch on the type.
 Exporting it as a device position on a non-drone row, or as an observer position on a drone
@@ -214,7 +215,7 @@ bytes) a full drone record does not fit, so the board sheds optional fields
 least-meaningful-first rather than dropping the sighting. The order is the contract and lives in
 `detect_elide.h`:
 
-`cid` → `ch` → `palt` → `hgt` → `vspd` → `spd` → `hdg` → `sta` → `plat`/`plon`
+`cid` → `ch` → `k` → `palt` → `hgt` → `vspd` → `spd` → `hdg` → `sta` → `plat`/`plon`
 
 Each level suppresses that field and every field before it, so `plat`/`plon` go LAST: a missing
 operator position on a drone row can mean the board squeezed it out, and reading it as "the
@@ -258,6 +259,7 @@ struct Detection: Decodable {
     let name: String?, id: String?, det: String?
     let cid: Int?, gage: Int?
     let ch: Int?     // WiFi channel, live WiFi rows only (1-14 = 2.4 GHz, 36-165 = 5 GHz)
+    let k: Int?      // Desert rows only: what the device likely is
     let lat: Double?, lon: Double?, plat: Double?, plon: Double?, alt: Int?
     let spd: Int?, vspd: Int?, hdg: Int?, hgt: Int?, palt: Int?, sta: Int?
     let n: Int
@@ -551,7 +553,10 @@ bit. On BLE it is the controller's reported address type, which only the native
 single-radio scan can see; on the dual-radio board a BLE address with the bit clear
 is tagged "OUI unknown" rather than claimed as hardware. Rows carry the
 BLE advert name or Wi-Fi SSID when
-present. Built for low-RF / remote areas (the desert) where anything new on the air is
+present, and from firmware 2.3.0 `k`, what the device likely is. The apps title a row with that
+or with their own reading of the name and `cid` ("Likely car", "Apple device"), and with
+"Unidentified device" when neither says anything. A label is a guess, never a match: confidence
+stays 0 and nothing alerts differently. Built for low-RF / remote areas (the desert) where anything new on the air is
 worth knowing about. It reuses the dedup and alert pipeline, so it shows, logs, and alerts on new
 devices like any other detection. **The offline buffer is the one part it does NOT reuse:**
 `shouldBuffer` in `handleDetection` refuses `t=7` outright, because the ring is append-only with no
@@ -1205,7 +1210,7 @@ minus `end.n` shortfall is the only signal an app has - it says how many, never 
 
 | outcome | firmware count | visible on | evidence impact |
 |---|---|---|---|
-| live record fit only after shedding optional RID fields (`detect_elide.h`); also a non-drone row that shed only `cid` (BLE) or `ch` (Wi-Fi) | `gNotifyElided` | rate-limited USB serial warning | the alert went out, SHORT. Absent drone fields are "not sent", not "not broadcast"; a live row can lose `cid` or `ch` the same way |
+| live record fit only after shedding optional RID fields (`detect_elide.h`); also a non-drone row that shed only `cid` (BLE), `ch` (Wi-Fi) or `k` (Desert) | `gNotifyElided` | rate-limited USB serial warning | the alert went out, SHORT. Absent drone fields are "not sent", not "not broadcast"; a live row can lose `cid`, `ch` or `k` the same way |
 | live record over the notify cap even fully elided | `gNotifyOverCap` | rate-limited USB serial warning | live observation lost |
 | replay record over the cap even at the fixed 159-byte core | `gDrainOverCap` | rate-limited USB serial warning | drain attempt blocked; the row was **not committed** and remains retryable. Indicates a sub-159-byte peer cap or schema/budget regression, not permanent loss |
 | replay record fit only after the *Replay trim ladder* shed keys | none | nowhere | the record went out, SHORT. Read an absent key as withheld, not as absent from the buffer |

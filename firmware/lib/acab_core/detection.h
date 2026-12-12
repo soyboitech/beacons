@@ -62,6 +62,25 @@ enum AcabMethod : uint8_t {
                          // the durability policy leaves it alone (only M_OUI on a random MAC is down-capped).
 };
 
+// What a Desert-mode row most likely IS, decided from bytes only the board sees (the advert payload,
+// the 802.11 frame type). Set by desert_detect.cpp, wire key "k", 0 = nothing recognised = not sent.
+// WIRE CONTRACT: both apps map these numbers to words (DesertLabel.swift / DesertLabel.kt), so never
+// renumber; add at the end. Names and company IDs already reach the app, so labels that need only
+// those live there and have no code here.
+enum AcabDesertKind : uint8_t {
+    DK_NONE        = 0,
+    DK_TESLA       = 1,    // the car's own iBeacon UUID
+    DK_AIRPODS     = 2,    // Apple proximity pairing: AirPods / Beats
+    DK_APPLE       = 3,    // any other Apple Continuity frame. NOT iPhone vs Watch: see bleKind
+    DK_FINDMY      = 4,    // Find My frame and nothing else (an item near its owner)
+    DK_IBEACON     = 5,    // an iBeacon that is not a Tesla; carries Apple's company ID, any maker
+    DK_ANDROID     = 6,    // Google's 0xFEF3 service
+    DK_WINDOWS     = 7,    // Microsoft Connected Devices, desktop or laptop
+    DK_WATCH       = 8,    // GAP appearance says watch
+    DK_WIFI_AP     = 9,    // beacon / probe response: the name is its own
+    DK_WIFI_CLIENT = 10,   // probe request: the name is the network it WANTS
+};
+
 // ---------------------------------------------------------------------------
 // The detection event. 224 bytes on every target this builds for (the double members force
 // 8-byte alignment plus trailing padding, which an eyeball estimate misses - this comment
@@ -154,6 +173,8 @@ struct AcabDetection {
     // Closing that needs "rnd" on the wire (11 bytes against the iPhone notify budget) plus the
     // Android decode, deliberately not part of the 2.0.7 change.
     bool           randomAddr;
+
+    AcabDesertKind kind;           // Desert rows only (see AcabDesertKind); sits in tail padding
 };
 
 // Self-checking version of the size stated above, so it can never go stale the way "~160 bytes"

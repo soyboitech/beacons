@@ -158,6 +158,7 @@ internal fun replayKeepingLiveDetail(replay: Detection, row: Detection?): Detect
         companyId = replay.companyId ?: row.companyId,
         wifiChannel = replay.wifiChannel ?: row.wifiChannel,
         name = if (row.name != null && row.name.startsWith(replay.name ?: "")) row.name else replay.name,
+        desertKind = replay.desertKind ?: row.desertKind,
     )
 }
 
@@ -2627,6 +2628,7 @@ internal fun detectionToJson(d: Detection): JSONObject = JSONObject().apply {
     d.detail?.let { put("det", it) }
     d.companyId?.let { put("cid", it) }
     d.wifiChannel?.let { put("ch", it) }
+    d.desertKind?.let { put("k", it) }
     d.lat?.let { put("lat", it) }
     d.lon?.let { put("lon", it) }
     d.pilotLat?.let { put("plat", it) }
@@ -6667,7 +6669,10 @@ class AcabBleManager(private val context: Context) {
         hist.add(d.rssi)
         if (hist.size > 48) hist.subList(0, hist.size - 48).clear()
         store.remove(d.id)            // re-add so it sorts as the most recent
-        store[d.id] = d
+        // A frame without the Desert kind (the board dropped it from a full message) keeps the last
+        // one heard from this address, or the row's label would flicker.
+        val kind = d.desertKind ?: previous?.desertKind
+        store[d.id] = if (kind == d.desertKind) d else d.copy(desertKind = kind)
         // Detection values contain hot fields (RSSI/count) and spatial fields together. Bump only
         // when the latter can change a marker or Remote ID operator representation. New unlocated
         // noise is deliberately ignored; it never enters the map projection.

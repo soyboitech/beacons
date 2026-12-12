@@ -57,8 +57,8 @@ enum class DeviceType(val raw: Int) {
 
     /** The row TITLE a detection falls back to when it has no name, serial or maker
      *  ([tech.acab.app.model.titleName]). One arm per case, in `label`'s order; only BODY_CAM
-     *  ("body cam") and NETWORK_CAMERA ("network camera") differ from `label`, the display names
-     *  the app uses for those two categories everywhere else. DISPLAY ONLY: `label` stays the CSV
+     *  ("body cam"), NETWORK_CAMERA ("network camera") and NEARBY_DEVICE ("Unidentified device")
+     *  differ from `label`, the display names the app uses for them everywhere else. DISPLAY ONLY: `label` stays the CSV
      *  / GPX type value, the managed-list label and the notification text, and `hasName` still
      *  compares against `label`. BYTE-IDENTICAL to iOS DeviceType.titleFallback, case for case. */
     val titleFallback: String
@@ -68,7 +68,7 @@ enum class DeviceType(val raw: Int) {
             BODY_CAM     -> "body cam"
             DRONE        -> "Drone"
             TRACKER      -> "Tracker"
-            NEARBY_DEVICE-> "Nearby Device"
+            NEARBY_DEVICE-> "Unidentified device"
             WATCHED      -> "Watched device"
             GLASSES      -> "Recording glasses"
             NETWORK_CAMERA -> "network camera"
@@ -93,7 +93,7 @@ enum class DeviceType(val raw: Int) {
             BODY_CAM     -> "body cam"
             DRONE        -> "drone"
             TRACKER      -> "tracker"
-            NEARBY_DEVICE-> "nearby device"
+            NEARBY_DEVICE-> "ambient device"
             WATCHED      -> "watched device"
             GLASSES      -> "recording glasses"
             NETWORK_CAMERA -> "network camera"
@@ -117,7 +117,7 @@ enum class DeviceType(val raw: Int) {
             BODY_CAM     -> "body cam"
             DRONE        -> "drone"
             TRACKER      -> "tracker"
-            NEARBY_DEVICE-> "nearby"
+            NEARBY_DEVICE-> "ambient"
             WATCHED      -> "watched"
             GLASSES      -> "glasses"
             NETWORK_CAMERA -> "network camera"
@@ -298,7 +298,16 @@ data class Detection(
     // replaces a live row keeps the row's ([replayKeepingLiveDetail]). Band: [wifiBandGhz].
     // TWIN: iOS Detection.wifiChannel.
     val wifiChannel: Int? = null,
+    // The board's reading of a Desert row (json "k", DesertLabel.byKind); null on every other row,
+    // from firmware before 2.3.0, and when a full message dropped it. TWIN: iOS Detection.desertKind.
+    val desertKind: Int? = null,
 ) {
+    /** What a Desert row most likely is ("Likely car"), or null. Nothing but Desert rows has one:
+     *  every other type was matched by a signature and already says what it is. A plain val for the
+     *  same reason as [id]: it runs a dozen patterns. TWIN: iOS Detection.desertLabel. */
+    val desertLabel: String? =
+        if (type == DeviceType.NEARBY_DEVICE) DesertLabel.label(desertKind, name, companyId) else null
+
     /** Stable identity. Drones key on UAS-ID, which survives MAC rotation (same as the
      *  firmware's dedup key). A body cam keys on [rid] too when the board sends one: the cam's
      *  serial, sent only off Axon's blocks, where several cams share one fixed address
@@ -446,11 +455,8 @@ data class Detection(
             rid = o.stringOrNull("id"),
             detail = o.stringOrNull("det"),
             companyId = if (o.has("cid")) o.optInt("cid") else null,
-            // Integral numbers only, like iOS decodeIfPresent(Int.self, forKey: .ch): optInt would
-            // read null or "x" as 0 and 6.7 as 6, where iOS reads nil.
-            wifiChannel = (o.opt("ch") as? Number)?.let { n ->
-                n as? Int ?: runCatching { java.math.BigDecimal(n.toString()).intValueExact() }.getOrNull()
-            },
+            wifiChannel = o.integralOrNull("ch"),
+            desertKind = o.integralOrNull("k"),
             lat = o.doubleOrNull("lat"),
             lon = o.doubleOrNull("lon"),
             pilotLat = o.doubleOrNull("plat"),
@@ -898,6 +904,12 @@ fun batteryAdvice(percent: Int?, charging: Boolean, previous: BatteryAdvice?): B
 // org.json hands back "" instead of null for a missing string, so normalize it.
 private fun JSONObject.stringOrNull(key: String): String? =
     if (has(key) && !isNull(key)) optString(key).takeIf { it.isNotEmpty() } else null
+
+/** Integral numbers only, like iOS decodeIfPresent(Int.self, ...): optInt would read null or "x"
+ *  as 0 and 6.7 as 6, where iOS reads nil. */
+private fun JSONObject.integralOrNull(key: String): Int? = (opt(key) as? Number)?.let { n ->
+    n as? Int ?: runCatching { java.math.BigDecimal(n.toString()).intValueExact() }.getOrNull()
+}
 
 private fun JSONObject.doubleOrNull(key: String): Double? =
     if (has(key) && !isNull(key)) optDouble(key).takeIf { it.isFinite() } else null

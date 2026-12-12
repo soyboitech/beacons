@@ -130,6 +130,7 @@ import tech.acab.app.ble.muteEntryCaveats
 import tech.acab.app.ble.muteRuleFor
 import tech.acab.app.ble.watchListHasRoom
 import tech.acab.app.ble.watchSeed
+import tech.acab.app.model.DesertLabel
 import tech.acab.app.model.Detection
 import tech.acab.app.model.FaqContent
 import tech.acab.app.model.DeviceType
@@ -588,7 +589,10 @@ fun DetailScreen(
                             else -> relativeAgo(lastSeen, nowMs)
                         }
                     })
-                    d.name?.takeIf { it.isNotEmpty() }?.let { add("Name" to it) }
+                    // A probe request names the network it wants, not itself.
+                    d.name?.takeIf { it.isNotEmpty() }?.let {
+                        add((if (d.desertKind == DesertLabel.WANTS_NETWORK) "Looking for" else "Name") to it)
+                    }
                     d.rid?.takeIf { it.isNotEmpty() }?.let {
                         add((if (d.type == DeviceType.DRONE) "UAS ID" else "Serial") to it)
                     }
@@ -988,7 +992,7 @@ private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString
     // the per-method lines below would claim a match. TWIN: iOS DetectionDetailView.matchExplainer,
     // the same branch in the same place.
     if (d.type == DeviceType.NEARBY_DEVICE) {
-        append(dossierNearbyDeviceLine(d.detail))
+        append(dossierNearbyDeviceLine(d.detail, d.desertLabel))
         return@buildAnnotatedString
     }
     when (d.method) {
@@ -1041,10 +1045,12 @@ internal fun dossierBodyCamFallbackLine(replay: Boolean): String =
  *  emits one for every device it hears, at confidence 0, with method SSID (WiFi) or none (BLE), so
  *  the per-method lines would claim a signature matched. [detail] is that file's address label
  *  (bleAddrLabel, desertClassifyWiFi), which the footer draws verbatim under this line; an unknown
- *  label or none (a buffered record keeps no detail) gets the first sentence alone. TWIN: iOS
- *  dossierNearbyDeviceLine(detail:) in DetectionDetailView.swift, same sentences. */
-internal fun dossierNearbyDeviceLine(detail: String?): String {
-    val base = "Desert mode lists every nearby device it hears, and no signature matched this one."
+ *  label or none (a buffered record keeps no detail) gets the first sentence alone. [label] is the
+ *  row's DesertLabel title: a signature match it is not, so the line says so. TWIN: iOS
+ *  dossierNearbyDeviceLine(detail:label:) in DetectionDetailView.swift, same sentences. */
+internal fun dossierNearbyDeviceLine(detail: String?, label: String? = null): String {
+    val guess = label?.let { " \"$it\" is a best guess from what it broadcasts." } ?: ""
+    val base = "Desert mode lists every nearby device it hears, and no signature matched this one.$guess"
     return when (detail) {
         "randomized MAC" ->
             "$base \"randomized MAC\" means the address isn't from a maker's registered block. Phones, watches, and earbuds use addresses like this and change them often, so the same device can come back under a new one."

@@ -313,12 +313,22 @@ struct Detection: Identifiable, Equatable {
     let rssi: Int
 
     // name, detail, companyId and wifiChannel are `var` for one writer: replayKeepingLiveDetail
-    // (BLEManager.swift) puts back the ones a replay cannot carry.
+    // (BLEManager.swift) puts back the ones a replay cannot carry. It sets desertKind after them,
+    // because only that recomputes desertLabel.
     var name: String?            // advertised name
     let uasID: String?           // RID serial / operator id  (json "id")
     var detail: String?          // raven fw, ssid, op-id, etc. (json "det")
     var companyId: Int?          // BLE mfg company ID, SIG assigned # (json "cid"); nil for WiFi / no mfg data
-    var wifiChannel: Int?        // WiFi channel the frame arrived on (json "ch"); nil for BLE and replayed (hist) records
+    var wifiChannel: Int?        // WiFi channel the frame arrived on (json "ch"); nil for BLE and replayed (hist) rows
+    /// The board's reading of a Desert row (json "k", DesertLabel.byKind); nil on every other row,
+    /// from firmware before 2.3.0, and when a full message dropped it. `var` so live ingest can
+    /// carry a known one over a later frame without it.
+    var desertKind: Int? { didSet { desertLabel = Self.desertLabel(type, desertKind, name, companyId) } }
+    /// What a Desert row most likely is ("Likely car"), or nil. Nothing but Desert rows has one:
+    /// every other type was matched by a signature and already says what it is. STORED for the same
+    /// reason as `id`: the map reads it for every row on each publish, and it runs a dozen patterns.
+    /// Derived, so it is neither a wire key nor encoded. TWIN: android Detection.desertLabel.
+    private(set) var desertLabel: String?
 
     let lat: Double?
     let lon: Double?
@@ -450,14 +460,26 @@ struct Detection: Identifiable, Equatable {
     /// this defined in terms of displayName.
     var hasName: Bool { displayName != type.label }
 
-    /// The name a row, card or dossier DRAWS as its title: displayName, except that a row nothing
-    /// names reads the category's title fallback ("body cam", "network camera") instead of the
+    private static func desertLabel(_ type: DeviceType, _ kind: Int?, _ name: String?, _ cid: Int?) -> String? {
+        type == .nearbyDevice ? DesertLabel.label(kind: kind, name: name, companyId: cid) : nil
+    }
+
+    /// displayName, except that a Desert row's label outranks the name it broadcast (never the
+    /// name the user gave it). Titles and the map's spoken pin names; displayName itself stays the
+    /// export value. TWIN: android OuiVendors.kt `Detection.leadName`.
+    var leadName: String {
+        if let l = desertLabel, customName == nil { return l }
+        return displayName
+    }
+
+    /// The name a row, card or dossier DRAWS as its title: leadName, except that a row nothing names reads the category's
+    /// title fallback ("body cam", "network camera") instead of the
     /// export label ("Body Camera"). Titles only: displayName stays the value for hasName, the
     /// managed-list labels, notification text, CSV / GPX, search and the map pin compares.
     /// displayName is evaluated once (this runs per Log row on the ~3 Hz publish).
     /// TWIN: android OuiVendors.kt `Detection.titleName`.
     var titleName: String {
-        let n = displayName
+        let n = leadName
         return n == type.label ? type.titleFallback : n
     }
 
@@ -615,7 +637,7 @@ extension Detection {
 extension Detection: Codable {
     // The firmware's short keys; they map to the longer property names above.
     enum CodingKeys: String, CodingKey {
-        case t, s, meth, c, mac, rssi, name, id, det, cid, ch, lat, lon, plat, plon, alt
+        case t, s, meth, c, mac, rssi, name, id, det, cid, ch, k, lat, lon, plat, plon, alt
         case spd, vspd, hdg, hgt, palt, sta, n, new, gage
         case rnd                     // randomized / locally-administered transmitter address
         case hist, seq, at, approx   // offline-buffer replay
@@ -663,6 +685,8 @@ extension Detection: Codable {
         detail     = try? k.decodeIfPresent(String.self, forKey: .det)
         companyId  = try? k.decodeIfPresent(Int.self, forKey: .cid)
         wifiChannel = try? k.decodeIfPresent(Int.self, forKey: .ch)
+        desertKind = try? k.decodeIfPresent(Int.self, forKey: .k)
+        desertLabel = Self.desertLabel(type, desertKind, name, companyId)   // didSet doesn't run in init
         lat        = try? k.decodeIfPresent(Double.self, forKey: .lat)
         lon        = try? k.decodeIfPresent(Double.self, forKey: .lon)
         pilotLat   = try? k.decodeIfPresent(Double.self, forKey: .plat)
@@ -729,6 +753,7 @@ extension Detection: Codable {
         try k.encodeIfPresent(detail, forKey: .det)
         try k.encodeIfPresent(companyId, forKey: .cid)
         try k.encodeIfPresent(wifiChannel, forKey: .ch)
+        try k.encodeIfPresent(desertKind, forKey: .k)
         try k.encodeIfPresent(lat, forKey: .lat)
         try k.encodeIfPresent(lon, forKey: .lon)
         try k.encodeIfPresent(pilotLat, forKey: .plat)
