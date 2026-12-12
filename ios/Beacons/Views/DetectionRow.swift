@@ -163,9 +163,12 @@ struct DetectionRow: View {
     /// inlineLabel"). Pure and static so DetectionRowSubtitleTests can pin it.
     private var subtitle: String { Self.subtitle(for: d) }
 
+    /// A Desert row titled by its label ("Likely car") puts the name it broadcast here instead, and
+    /// one titled by the user's own name puts the label here.
     static func subtitle(for d: Detection) -> String {
-        d.hasName
-            ? "\(d.type.inlineLabel) \u{00B7} \(d.method.label)"
+        let lead = d.leadName == d.displayName ? d.desertLabel ?? d.type.inlineLabel : d.displayName
+        return d.hasName
+            ? "\(lead) \u{00B7} \(d.method.label)"
             : "\(d.source.label) \u{00B7} \(d.method.label)"
     }
 

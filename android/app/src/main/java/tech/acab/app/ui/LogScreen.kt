@@ -132,6 +132,8 @@ import tech.acab.app.model.DeviceType
 import tech.acab.app.model.TimeBasis
 import tech.acab.app.model.bufferHealthNotices
 import tech.acab.app.model.customName
+import tech.acab.app.model.displayName
+import tech.acab.app.model.leadName
 import tech.acab.app.model.titleName
 import tech.acab.app.model.hasName
 import tech.acab.app.model.maker
@@ -254,6 +256,7 @@ internal class LogSearchIndex {
         val detail: String?,
         val type: DeviceType,
         val method: Int,
+        val desertLabel: String?,
         val namesRevision: Int,
         val searchable: String,
         var lastPass: Int,
@@ -302,14 +305,14 @@ internal class LogSearchIndex {
         val cached = entries[d.id]
         if (cached != null && cached.namesRevision == revision && cached.mac == d.mac &&
             cached.name == d.name && cached.rid == d.rid && cached.detail == d.detail &&
-            cached.type == d.type && cached.method == d.method
+            cached.type == d.type && cached.method == d.method && cached.desertLabel == d.desertLabel
         ) {
             cached.lastPass = pass
             return cached
         }
         folds++
         val built = Entry(
-            d.mac, d.name, d.rid, d.detail, d.type, d.method, revision, foldRow(d), pass,
+            d.mac, d.name, d.rid, d.detail, d.type, d.method, d.desertLabel, revision, foldRow(d), pass,
         )
         entries[d.id] = built
         return built
@@ -337,6 +340,9 @@ internal class LogSearchIndex {
             val fields = listOfNotNull(
                 d.customName, d.name, d.maker, d.ouiVendor, d.vendor, d.mac, d.rid,
                 d.type.label, d.type.category,
+                // The title a Desert row draws. titleFallback adds nothing for the other types:
+                // their words are in the label and category above.
+                d.desertLabel ?: d.type.titleFallback,
             )
             return normalizedLogSearch(fields.joinToString(" "))
         }
@@ -1803,9 +1809,13 @@ private fun ConfidenceText(pct: Int) {
  *  Title Case ("ALPR Camera", "Body Camera") sat beside "Network camera" in one list; rows are
  *  lowercase-first by rule. `label` stays for CSV / GPX, search and the managed list. TWIN: iOS
  *  DetectionRow.subtitle(for:)'s hasName branch, the same inlineLabel (drift row "Log row
- *  subtitle leads with inlineLabel"). Pinned in LogRowSubtitleTest. */
-internal fun detectionRowSubtitle(d: Detection): String =
-    if (d.hasName) "${d.type.inlineLabel} · ${d.methodLabel}" else "${d.sourceLabel} · ${d.methodLabel}"
+ *  subtitle leads with inlineLabel"). Pinned in LogRowSubtitleTest.
+ *  A Desert row titled by its label ("Likely car") puts the name it broadcast here instead, and one
+ *  titled by the user's own name puts the label here. */
+internal fun detectionRowSubtitle(d: Detection): String {
+    val lead = if (d.leadName == d.displayName) d.desertLabel ?: d.type.inlineLabel else d.displayName
+    return if (d.hasName) "$lead · ${d.methodLabel}" else "${d.sourceLabel} · ${d.methodLabel}"
+}
 
 /** The RSSI number, trailing (ASCII hyphen, mono digits, all one width), over its unit, stacked as
  *  the Status nearest card does so the unit takes no width from the name. TWIN: the iOS

@@ -271,6 +271,44 @@ int main() {
       chk("BLE: 1-byte truncated advert", runBle(macOui, a, &d, ACAB_BLE_ADDR_PUBLIC), true,
           d.detail, "hardware OUI", d.name, ""); }
 
+    // ------------------------------------------------- BLE kind (what the device likely is)
+    // Adverts shaped like the ones in the 2026 drive logs, with made-up payload bytes. The numbers
+    // are the wire contract both apps map to words, so they are written out, not named.
+    {
+        struct { const char* what; std::vector<uint8_t> adv; int want; } k[] = {
+            {"Tesla: its iBeacon UUID",
+             {0x1a,0xff,0x4c,0x00,0x02,0x15,0x74,0x27,0x8b,0xda,0xb6,0x44,0x45,0x20,0x8f,0x0c,0x72,0x0e,
+              0xaf,0x05,0x99,0x35,0x12,0x34,0x56,0x78,0xc5}, 1},
+            {"iBeacon: one UUID byte off is NOT a Tesla, nor an Apple device",
+             {0x1a,0xff,0x4c,0x00,0x02,0x15,0x74,0x27,0x8b,0xda,0xb6,0x44,0x45,0x20,0x8f,0x0c,0x72,0x0e,
+              0xaf,0x05,0x99,0x36,0x12,0x34,0x56,0x78,0xc5}, 5},
+            {"AirPods: 25-byte pairing form, model xx20",
+             {0x1e,0xff,0x4c,0x00,0x07,0x19,0x01,0x14,0x20,0x2b,0x99,0x8f,0x01,0x00,0x05,0,0,0,0,0,0,0,0,
+              0,0,0,0,0,0,0,0}, 2},
+            {"Apple: the encrypted 17-byte pairing form names no model",
+             {0x16,0xff,0x4c,0x00,0x07,0x11,0x06,0x14,0x20,0,0,0,0,0,0,0,0,0,0,0,0,0,0}, 3},
+            {"Apple: Nearby Info (phone, tablet, Mac or Watch alike)",
+             {0x02,0x01,0x1a,0x0a,0xff,0x4c,0x00,0x10,0x05,0x0a,0x18,0x11,0x22,0x33}, 3},
+            {"Apple: Find My beside another message is an Apple device",
+             {0x0c,0xff,0x4c,0x00,0x12,0x02,0x00,0x01,0x10,0x03,0x0a,0x18,0x11}, 3},
+            {"Find My: that message alone", {0x07,0xff,0x4c,0x00,0x12,0x02,0x00,0x01}, 4},
+            {"Android: 0xFEF3 service data", {0x05,0x16,0xf3,0xfe,0x4a,0x17}, 6},
+            {"Windows: Connected Devices, laptop", {0x06,0xff,0x06,0x00,0x01,0x0f,0x20}, 7},
+            {"Windows: a Swift Pair accessory is not a PC", {0x06,0xff,0x06,0x00,0x03,0x00,0x80}, 0},
+            {"watch: GAP appearance 0x00C1", {0x03,0x19,0xc1,0x00}, 8},
+            {"nothing recognised", {0x02,0x01,0x06,0x05,0xff,0x87,0x00,0x01,0x02}, 0},
+            {"0xFEF3 inside another maker's data is not Android", {0x05,0xff,0x87,0x00,0xf3,0xfe}, 0},
+            {"Apple data cut off after its company ID", {0x03,0xff,0x4c,0x00}, 0},
+            {"Apple length field overruns the advert", {0x1e,0xff,0x4c,0x00,0x07,0x19,0x01}, 0},
+            {"an inner Apple length past the end stops cleanly", {0x06,0xff,0x4c,0x00,0x07,0x19,0x01}, 3},
+        };
+        for (auto& c : k) {
+            runBle(macOui, c.adv, &d);
+            char label[96]; snprintf(label, sizeof label, "kind %d: %s", c.want, c.what);
+            chkTrue(label, (int)d.kind == c.want);
+        }
+    }
+
     // ------------------------------------------------------ WiFi, enabled
     { std::vector<uint8_t> f = wifiHdr(0x80, macOui); addSsid(f, "CoffeeShop");
       chk("WiFi: beacon 0x80, SSID at offset 36", runWifi(f, &d), true,
@@ -278,6 +316,7 @@ int main() {
     { chkTrue("WiFi: type=NEARBY src=WIFI method=M_SSID conf=0",
               d.type == ACAB_NEARBY_DEVICE && d.src == SRC_WIFI && d.method == M_SSID &&
               d.confidence == 0); }
+    chkTrue("WiFi: a beacon is a network (kind 9)", (int)d.kind == 9);
     { // The reported MAC is addr2 (transmitter), NOT addr1. Every frame here has a randomized
       // addr1, so reading the wrong field would show up as both a wrong MAC and a wrong detail.
       chkTrue("WiFi: reports addr2 (transmitter), not addr1",
@@ -290,7 +329,9 @@ int main() {
       // decoding the SSID of every passing phone.
       std::vector<uint8_t> f = wifiHdr(0x40, macOui); addSsid(f, "HomeNet");
       chk("WiFi: probe-request 0x40, SSID at offset 24", runWifi(f, &d), true,
-          d.detail, "hardware OUI", d.name, "HomeNet"); }
+          d.detail, "hardware OUI", d.name, "HomeNet");
+      // HomeNet is the network it wants, not what it is: kind 10 is what tells the apps so.
+      chkTrue("WiFi: a probe request is a client (kind 10)", (int)d.kind == 10); }
     { std::vector<uint8_t> f = wifiHdr(0x80, macRand); addSsid(f, "CoffeeShop");
       chk("WiFi: randomized transmitter address", runWifi(f, &d), true, d.detail, "randomized MAC"); }
     { chkTrue("WiFi: randomAddr=true agrees with the detail string", d.randomAddr == true); }

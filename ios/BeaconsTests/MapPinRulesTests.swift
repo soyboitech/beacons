@@ -657,7 +657,7 @@ final class MapPinRulesTests: XCTestCase {
         XCTAssertNil(bucket.uniformType)
         XCTAssertTrue(bucket.accessibilityLabel.hasPrefix("3 detections in this area:"),
                       bucket.accessibilityLabel)
-        XCTAssertTrue(bucket.accessibilityLabel.contains("one nearby device"),
+        XCTAssertTrue(bucket.accessibilityLabel.contains("one ambient device"),
                       bucket.accessibilityLabel)
         XCTAssertTrue(bucket.accessibilityLabel.contains("2 detections of type item tracker"),
                       bucket.accessibilityLabel)

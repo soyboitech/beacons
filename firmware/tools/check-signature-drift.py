@@ -68,6 +68,9 @@ AND_COMPONENTS = "android/app/src/main/java/tech/acab/app/ui/Components.kt"
 AND_THEME = "android/app/src/main/java/tech/acab/app/ui/theme/Theme.kt"
 IOS_OUI_VENDORS = "ios/Beacons/Models/OUIVendors.swift"
 AND_OUI_VENDORS = "android/app/src/main/java/tech/acab/app/model/OuiVendors.kt"
+IOS_DESERT_LABEL = "ios/Beacons/Models/DesertLabel.swift"
+AND_DESERT_LABEL = "android/app/src/main/java/tech/acab/app/model/DesertLabel.kt"
+FW_DETECTION = "firmware/lib/acab_core/detection.h"
 IOS_BEACON_PRESENTATION = "ios/Beacons/Models/BeaconPresentation.swift"
 IOS_DASHBOARD_VIEW = "ios/Beacons/Views/DashboardView.swift"
 IOS_DETECTION_DETAIL = "ios/Beacons/Views/DetectionDetailView.swift"
@@ -1563,9 +1566,9 @@ SHARED_CONSTANTS = (
         "why": "what MATCH QUALITY says about a Desert-mode row: no signature matched, then a gloss"
                " on the firmware's address label, keyed on the same three labels on both phones",
         "ios": (IOS_DETECTION_DETAIL,
-                r"(func dossierNearbyDeviceLine\(detail: String\?\) -> String \{.*?\n\})"),
+                r"(func dossierNearbyDeviceLine\(detail: String\?, label: String\? = nil\) -> String \{.*?\n\})"),
         "android": (AND_DETAIL_SCREEN,
-                    r"(internal fun dossierNearbyDeviceLine\(detail: String\?\): String \{.*?\n\})"),
+                    r"(internal fun dossierNearbyDeviceLine\(detail: String\?, label: String\? = null\): String \{.*?\n\})"),
     },
     {
         "what": "tracker offline note",
@@ -2144,6 +2147,40 @@ INLINE_LABEL_TABLES = (
 )
 
 
+def check_desert_labels():
+    """What a Desert row is called: three tables, the same on both phones, keyed to firmware codes.
+
+    DesertLabel.swift and DesertLabel.kt each hold the board's kind codes, the name patterns (first
+    match wins, so ORDER is part of the rule) and the company IDs. The kind numbers are the wire
+    contract of AcabDesertKind in detection.h: a code the firmware sends that the apps do not list
+    draws no label, and a renumbered one draws the wrong label on every row.
+    """
+    print("\n== desert row labels (both apps, and the codes the firmware sends) ==")
+    ios, and_ = read_local(IOS_DESERT_LABEL), read_local(AND_DESERT_LABEL)
+    tables = (
+        ("kind", r'^\s*(\d+): "([^"]+)",', r'^\s*(\d+) to "([^"]+)",'),
+        ("name pattern", r'^\s*\("([^"]+)", #"(.*)"#\),', r'^\s*"([^"]+)" to """(.*)""",'),
+        ("company ID", r'^\s*(0x[0-9A-F]{4}): "([^"]+)",', r'^\s*(0x[0-9A-F]{4}) to "([^"]+)",'),
+    )
+    drift = 0
+    for what, ios_re, and_re in tables:
+        a, b = re.findall(ios_re, ios, re.M), re.findall(and_re, and_, re.M)
+        if not a or a != b:
+            print(f"   !! {what} table differs or could not be read ({len(a)} iOS, {len(b)} Android)")
+            for row in [r for r in a if r not in b] + [r for r in b if r not in a]:
+                print(f"      only on one phone: {row}")
+            drift += 1
+        else:
+            print(f"   ok: {what:13} {len(a)} entries, same order")
+        if what == "kind":
+            enum = re.search(r"enum AcabDesertKind : uint8_t \{(.*?)\};", read_local(FW_DETECTION), re.S)
+            codes = re.findall(r"^\s*DK_\w+\s*=\s*(\d+),", enum.group(1), re.M) if enum else []
+            if [c for c in codes if c != "0"] != [k for k, _ in a]:
+                print(f"   !! AcabDesertKind sends {codes}, the apps name {[k for k, _ in a]}")
+                drift += 1
+    return drift
+
+
 def check_inline_labels():
     """Per-arm display tables must read identically on both phones, arm for arm.
 
@@ -2358,7 +2395,7 @@ _KT_ARM_GAP = r"\s*(?://[^\n]*\s*)*"
 # so a side that deletes either surface has to delete its half of this promise too.
 _FAQ_DESERT_PROMISES = (
     ("the desert-mode answer still promises an offer, not an automatic restore",
-     re.escape("deduplication, and rate limits still apply. desert mode sets the board to silent"
+     re.escape("there is a limit on how fast the beacon reports. desert mode sets the board to silent"
                " while it runs. turning desert mode off yourself restores your previous alert"
                " mode, unless you picked a mode by hand (including silent) while desert mode was"
                " running. when the board ends desert mode on its own (after a USB reflash that"
@@ -4193,14 +4230,20 @@ SHARED_SHAPES = (
         "sides": (
             ("iOS rule", IOS_DETECTION, r"\n    var titleName: String \{(.*?)\n    \}",
              (("the fallback only when the display name IS the label",
-               r"^\s*let n = displayName\s*\n\s*return n == type\.label \? type\.titleFallback : n\s*$"),)),
+               r"^\s*let n = leadName\s*\n\s*return n == type\.label \? type\.titleFallback : n\s*$"),)),
+            ("iOS lead", IOS_DETECTION, r"\n    var leadName: String \{(.*?)\n    \}",
+             (("a Desert label outranks the broadcast name, never the user's own",
+               r"^\s*if let l = desertLabel, customName == nil \{ return l \}\s*\n\s*return displayName\s*$"),)),
             ("iOS Log row", IOS_DETECTION_ROW, None, (("draws it", r"\bText\(d\.titleName\)"),)),
             ("iOS Status", IOS_DASHBOARD_VIEW, None, (("draws it", r"\bText\(d\.titleName\)"),)),
             ("iOS dossier", IOS_DETECTION_DETAIL, None,
              (("the headline is it", r"\blet headline = d\.titleName\b"),)),
             ("Android rule", AND_OUI_VENDORS, r"\nval Detection\.titleName: String\s*\n\s*get\(\) \{(.*?)\n    \}",
              (("the fallback only when the display name IS the label",
-               r"^\s*val n = displayName\s*\n\s*return if \(n == type\.label\) type\.titleFallback else n\s*$"),)),
+               r"^\s*val n = leadName\s*\n\s*return if \(n == type\.label\) type\.titleFallback else n\s*$"),)),
+            ("Android lead", AND_OUI_VENDORS, r"\nval Detection\.leadName: String\s*\n\s*get\(\) =(.*?)\n\n",
+             (("a Desert label outranks the broadcast name, never the user's own",
+               r"^\s*desertLabel\?\.takeIf \{ customName == null \} \?: displayName\s*$"),)),
             ("Android Log rows", AND_LOG_SCREEN, None,
              (("both row layouts draw it", r"\bText\(d\.titleName,", 2),)),
             ("Android Status", AND_STATUS_SCREEN, None, (("draws it", r"\bText\(d\.titleName,"),)),
@@ -4243,7 +4286,7 @@ SHARED_SHAPES = (
               ("the body-cam fallback, told whether the row is a replay",
                r"return Text\(dossierBodyCamFallbackLine\(isReplay: d\.isHistory\)\)"),
               ("the nearby-device explainer, handed the detail, ahead of the per-method lines",
-               r"if d\.type == \.nearbyDevice \{ return Text\(dossierNearbyDeviceLine\(detail: d\.detail\)\) \}"
+               r"if d\.type == \.nearbyDevice \{ return Text\(dossierNearbyDeviceLine\(detail: d\.detail, label: d\.desertLabel\)\) \}"
                r"\s*\n\s*switch d\.method \{"))),
             ("iOS match quality", IOS_DETECTION_DETAIL,
              r"private var matchQualityPanel: some View \{(.*?)\n    \}",
@@ -4274,7 +4317,7 @@ SHARED_SHAPES = (
               ("the body-cam fallback, told whether the row is a replay",
                r"\bappend\(dossierBodyCamFallbackLine\(replay = d\.hist \|\| d\.offline\)\)"),
               ("the nearby-device explainer, handed the detail, ahead of the per-method lines",
-               r"if \(d\.type == DeviceType\.NEARBY_DEVICE\) \{\s*\n\s*append\(dossierNearbyDeviceLine\(d\.detail\)\)"
+               r"if \(d\.type == DeviceType\.NEARBY_DEVICE\) \{\s*\n\s*append\(dossierNearbyDeviceLine\(d\.detail, d\.desertLabel\)\)"
                r"\s*\n\s*return@buildAnnotatedString\s*\n\s*\}\s*\n\s*when \(d\.method\) \{"))),
             ("Android match quality", AND_DETAIL_SCREEN,
              r"private fun MatchQualityPanel\(d: Detection\) \{(.*?)\n\}",
@@ -4450,8 +4493,9 @@ SHARED_SHAPES = (
         "sides": (
             ("iOS Log row", IOS_DETECTION_ROW,
              r"\n    static func subtitle\(for d: Detection\) -> String \{(.*?)\n    \}",
-             (("the named branch leads with inlineLabel",
-               r'd\.hasName\s*\n\s*\? "\\\(d\.type\.inlineLabel\) \\u\{00B7\} \\\(d\.method\.label\)"'),
+             (("the named branch leads with inlineLabel, or a Desert row's label or broadcast name",
+               r"let lead = d\.leadName == d\.displayName \? d\.desertLabel \?\? d\.type\.inlineLabel : d\.displayName\s*\n"
+               r'\s*return d\.hasName\s*\n\s*\? "\\\(lead\) \\u\{00B7\} \\\(d\.method\.label\)"'),
               ("and never with label", r"d\.type\.label", 0))),
             ("iOS Notifications rows", IOS_SETTINGS, None,
              (("the row title is inlineLabel in sentence case",
@@ -4459,9 +4503,10 @@ SHARED_SHAPES = (
               ("never the bare lowercase name", r"\bradioToggle\(t\.inlineLabel,", 0),
               ("never label", r"\bradioToggle\((?:Self\.sentenceCaseRowTitle\()?t\.label", 0))),
             ("Android Log row", AND_LOG_SCREEN,
-             r"\ninternal fun detectionRowSubtitle\(d: Detection\): String =(.*?)\n\n",
-             (("the named branch leads with inlineLabel",
-               r'if \(d\.hasName\) "\$\{d\.type\.inlineLabel\} · \$\{d\.methodLabel\}"'),
+             r"\ninternal fun detectionRowSubtitle\(d: Detection\): String \{(.*?)\n\}",
+             (("the named branch leads with inlineLabel, or a Desert row's label or broadcast name",
+               r"val lead = if \(d\.leadName == d\.displayName\) d\.desertLabel \?: d\.type\.inlineLabel else d\.displayName\s*\n"
+               r'\s*return if \(d\.hasName\) "\$lead · \$\{d\.methodLabel\}"'),
               ("and never with label", r"d\.type\.label", 0))),
             ("Android Notifications rows", AND_DEVICE_SCREEN, None,
              (("the row title is inlineLabel in sentence case",
@@ -4963,7 +5008,7 @@ def main():
     args = ap.parse_args()
     print("ACAB signature drift check (reports only, changes nothing)")
     drift = (check_odid(args.offline)
-             + check_faq_copies() + check_inline_labels()
+             + check_faq_copies() + check_inline_labels() + check_desert_labels()
              + check_shared_constants()
              + check_shared_shapes() + check_board_kinds() + check_map_refresh_ladder()
              + check_pin_priority()

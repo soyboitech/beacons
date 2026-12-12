@@ -2235,7 +2235,7 @@ fun MapScreen(
                             headline = d.titleName,
                             modifier = Modifier.semantics(mergeDescendants = true) {
                                 contentDescription =
-                                    "${d.titleName}, ${d.type.category}, signal ${d.rssi} dBm"
+                                    "${d.titleName}, ${d.type.inlineCategory}, signal ${d.rssi} dBm"
                             },
                             supporting = { Kicker("NODE ${d.mac.replace(":", "").takeLast(4).uppercase()}") },
                             leading = { CatGlyph(d.type, size = 40) },

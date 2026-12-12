@@ -1625,7 +1625,7 @@ static size_t serializeMinimalReplay(const AcabDetection& d, const char* macStr,
 // pass seq + atUnix (atUnix==0 -> "approx":true), plus whenMs/bootCount so the app can verify or
 // redo the time reconstruction and bracket an unanchored boot. NOTE: mirrors the field set in
 // acabBleNotifyDetection below - keep the two in sync (or consolidate later).
-// `elide` trims optional cid/ch/RID fields for a small-MTU live notify; see detect_elide.h for the
+// `elide` trims optional cid/ch/k/RID fields for a small-MTU live notify; see detect_elide.h for the
 // order and why. 0 (the default) is the full record. `trim` is the REPLAY-side equivalent and is
 // ignored unless hist is true; see the HIST_TRIM ladder just above for what each step costs.
 // The two never overlap: a replayed record carries none of the elidable RID fields (StoredDet
@@ -1657,6 +1657,9 @@ static size_t serializeDetection(const AcabDetection& d, bool isNew, char* buf, 
     // WiFi channel (1-14 = 2.4 GHz; 36-165 = 5 GHz, beacon-c5 only) from handleWifiDetection; the
     // app derives the band. Elided second, after cid. Never on a hist row: StoredDet has no byte.
     if (d.channel && acabElideKeeps(ACAB_FIELD_CH, elide)) doc["ch"] = d.channel;
+    // What a Desert row likely is (AcabDesertKind). Elided third. Never on a hist row: Desert rows
+    // are not buffered.
+    if (d.kind && acabElideKeeps(ACAB_FIELD_KIND, elide)) doc["k"] = (int)d.kind;
     // The position and its age share ONE trim step, so a coordinate can never outlive the key that
     // says how stale it is. See the HIST_TRIM ladder above.
     if ((d.lat || d.lon) && !(histTrim && trim >= HIST_TRIM_FIX))
@@ -1986,17 +1989,18 @@ void acabBleNotifyDetection(const AcabDetection& d, bool isNew) {
     // the elidable fields, so replay cannot restore them. The live notify's job is the alert,
     // not the archive, and the fields it depends on are never elidable. See detect_elide.h.
     uint8_t used = ACAB_ELIDE_NONE;
-    // Levels past CH only drop Remote ID fields, each guarded by its own truthiness test in
-    // serializeDetection, so a record with none of them stops after CH instead of rebuilding the
+    // Levels past KIND only drop Remote ID fields, each guarded by its own truthiness test in
+    // serializeDetection, so a record with none of them stops after KIND instead of rebuilding the
     // same bytes seven more times (a GPS-stamped Desert Nearby row is the common case).
     const bool rid = d.pilotLat || d.pilotLon || d.pilotAlt || d.heightAGL || d.speedH ||
                      d.speedV || d.heading || d.ridStatus;
-    while (len > notifyCap() && used < (rid ? ACAB_ELIDE_MAX : ACAB_ELIDE_CH)) {
+    while (len > notifyCap() && used < (rid ? ACAB_ELIDE_MAX : ACAB_ELIDE_KIND)) {
         used++;
-        // Skip a level that cannot shrink THIS record (cid is BLE-only, ch WiFi-only), as the
+        // Skip a level that cannot shrink THIS record (cid BLE-only, ch WiFi-only, k Desert-only), as the
         // replay ladder in acabBleDrainTick does: this runs per sighting. len is unchanged, so the
         // loop goes on to the next level.
-        if ((used == ACAB_ELIDE_CID && !d.companyId) || (used == ACAB_ELIDE_CH && !d.channel)) continue;
+        if ((used == ACAB_ELIDE_CID && !d.companyId) || (used == ACAB_ELIDE_CH && !d.channel) ||
+            (used == ACAB_ELIDE_KIND && !d.kind)) continue;
         len = serializeDetection(d, isNew, buf, sizeof(buf), /*hist=*/false, 0, 0, 0, 0, used);
         if (len == 0) return;
     }
