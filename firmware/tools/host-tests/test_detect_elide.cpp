@@ -62,6 +62,10 @@ int main() {
         !acabElideKeeps(ACAB_FIELD_KIND, ACAB_ELIDE_KIND) &&
          acabElideKeeps(ACAB_FIELD_PALT, ACAB_ELIDE_KIND) &&
          strcmp(acabElideKey(ACAB_FIELD_KIND), "k") == 0);
+    chk("a Wi-Fi client gives up the wanted network's name at the kind's level, not before",
+        !acabElideDropsWantedName(true,  ACAB_ELIDE_CH) &&
+         acabElideDropsWantedName(true,  ACAB_ELIDE_KIND) &&
+        !acabElideDropsWantedName(false, ACAB_ELIDE_KIND));
     chk("fourth squeeze gives up operator ALTITUDE, keeping the rest",
         !acabElideKeeps(ACAB_FIELD_PALT, ACAB_ELIDE_PALT) &&
          acabElideKeeps(ACAB_FIELD_HGT,  ACAB_ELIDE_PALT) &&

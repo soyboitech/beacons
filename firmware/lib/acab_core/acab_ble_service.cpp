@@ -1648,7 +1648,8 @@ static size_t serializeDetection(const AcabDetection& d, bool isNew, char* buf, 
     doc["mac"]  = macStr;
     doc["rssi"] = d.rssi;
     const bool histTrim = hist && trim > HIST_TRIM_NONE;   // replay ladder, see HIST_TRIM above
-    if (d.name[0] && !(histTrim && trim >= HIST_TRIM_NAME)) doc["name"] = d.name;
+    const bool dropWanted = acabElideDropsWantedName(d.kind == DK_WIFI_CLIENT, elide);
+    if (d.name[0] && !dropWanted && !(histTrim && trim >= HIST_TRIM_NAME)) doc["name"] = d.name;
     if (d.id[0] && !(histTrim && trim >= HIST_TRIM_ID)) doc["id"] = d.id;
     if (d.detail[0]) doc["det"]  = d.detail;
     // BLE mfg-specific company ID, for diagnosability (ble-protocol.md): the glasses and tracker
@@ -1657,9 +1658,9 @@ static size_t serializeDetection(const AcabDetection& d, bool isNew, char* buf, 
     // WiFi channel (1-14 = 2.4 GHz; 36-165 = 5 GHz, beacon-c5 only) from handleWifiDetection; the
     // app derives the band. Elided second, after cid. Never on a hist row: StoredDet has no byte.
     if (d.channel && acabElideKeeps(ACAB_FIELD_CH, elide)) doc["ch"] = d.channel;
-    // What a Desert row likely is (AcabDesertKind). Elided third. Never on a hist row: Desert rows
-    // are not buffered.
-    if (d.kind && acabElideKeeps(ACAB_FIELD_KIND, elide)) doc["k"] = (int)d.kind;
+    // What a Desert row likely is (AcabDesertKind). Elided third, except on a Wi-Fi client, which
+    // gives up the name instead. Never on a hist row: Desert rows are not buffered.
+    if (d.kind && (dropWanted || acabElideKeeps(ACAB_FIELD_KIND, elide))) doc["k"] = (int)d.kind;
     // The position and its age share ONE trim step, so a coordinate can never outlive the key that
     // says how stale it is. See the HIST_TRIM ladder above.
     if ((d.lat || d.lon) && !(histTrim && trim >= HIST_TRIM_FIX))

@@ -338,7 +338,9 @@ static void powerOffDeepSleep(bool announce = false, bool batteryEmpty = false) 
         // intent on this notify, never on the bare request - so an old board that ignores the key
         // never mis-arms it), then play the mirror-of-boot power-down cue. Both are skipped on the
         // silent boot-gate paths so a pocket bump makes no sound and tells no app anything.
-        acabBleNotifyPoweringOff();
+        // Not for an empty battery: nobody chose that, so the app keeps trying to reconnect and
+        // picks the board up again once it is charged and turned on.
+        if (!batteryEmpty) acabBleNotifyPoweringOff();
         alertsPowerDown(batteryEmpty);
     }
     // Resend 'P' until the nRF acks, capped at 3s. A blind single send races the nRF's boot:
@@ -1480,12 +1482,14 @@ void loop() {
         acabBleSetCharging(readBatteryCharging()); // ...and the charging flag (readBatteryPct set it)
         // The same percent and flag drive the board's own battery cues (battery_cue.h): a warning
         // at 10% and at 5%, and at 0% on battery a power-off with the battery-empty cue. Skipped
-        // mid-OTA like the app's power-off; the next tick asks again.
+        // while either chip is being updated; the next tick asks again. On rev-A also for the first
+        // 3 minutes: it cannot tell that it booted on a wall charger until the charge lifts the cell.
         static AcabBatteryCueState sBatCue;
         const AcabBatteryCue batCue =
             acabBatteryCueStep(sBatCue, batPct, readBatteryCharging(), gBatWarmBoot);
         if (batCue == ACAB_BAT_CUE_LOW) alertsLowBattery();
-        else if (batCue == ACAB_BAT_CUE_EMPTY && !otaInProgress()) powerOffDeepSleep(true, true);
+        else if (batCue == ACAB_BAT_CUE_EMPTY && !otaInProgress() && !acabNrfDfuActive() &&
+                 (acabBoardIsRevB() || millis() > 180000UL)) powerOffDeepSleep(true, true);
 #endif
         acabBleUpdateStatus();
     }
