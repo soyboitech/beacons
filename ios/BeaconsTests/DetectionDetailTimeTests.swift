@@ -222,6 +222,8 @@ final class DetectionDetailTimeTests: XCTestCase {
         }
         XCTAssertEqual(dossierNearbyDeviceLine(detail: nil), base)
         XCTAssertEqual(dossierNearbyDeviceLine(detail: "some future label"), base)
+        XCTAssertEqual(dossierNearbyDeviceLine(detail: nil, label: "Likely car"),
+                       "\(base) \"Likely car\" is a best guess from what it broadcasts.")
     }
 
     /// U3-f: the body-cam fallback sentence names the offline buffer only for a real replay.

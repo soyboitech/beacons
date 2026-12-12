@@ -406,7 +406,9 @@ fun rememberLabeledCategoryMarkers(base: Map<DeviceType, BitmapDrawable>): Label
         var anchorV = 0.5f
         val icons = base.mapValues { (type, drawable) ->
             val (labeled, av) = buildLabeledMarker(
-                context.resources, density.density, drawable, type.category)
+                context.resources, density.density, drawable,
+                // Desert rows read as Status and iOS name them; every other key is its own tag.
+                if (type == DeviceType.NEARBY_DEVICE) "AMBIENT" else type.category)
             anchorV = av
             labeled
         }

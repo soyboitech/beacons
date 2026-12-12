@@ -61,9 +61,9 @@ enum DeviceType: Int, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// The row title when nothing names the device (Detection.titleName): `label`, except two
-    /// arms that read as display words, "body cam" (not "Body Camera") and "network camera" (not
-    /// "Network camera"). `label` itself never changes: the CSV / GPX type column and the
+    /// The row title when nothing names the device (Detection.titleName): `label`, except three
+    /// arms that read as display words, "body cam" (not "Body Camera"), "network camera" (not
+    /// "Network camera") and "Unidentified device" (not "Nearby Device"). `label` itself never changes: the CSV / GPX type column and the
     /// managed-list labels carry it. One arm per case, in `label`'s order, so the drift check can
     /// compare the platforms arm for arm. BYTE-IDENTICAL to android Models.kt
     /// DeviceType.titleFallback.
@@ -74,7 +74,7 @@ enum DeviceType: Int, CaseIterable, Identifiable, Codable {
         case .axonBodyCam: return "body cam"
         case .drone:       return "Drone"
         case .tracker:     return "Tracker"
-        case .nearbyDevice:return "Nearby Device"
+        case .nearbyDevice:return "Unidentified device"
         case .watched:     return "Watched device"
         case .recordingGlasses: return "Recording glasses"
         case .networkCamera: return "network camera"
@@ -101,7 +101,7 @@ enum DeviceType: Int, CaseIterable, Identifiable, Codable {
         case .axonBodyCam: return "body cam"
         case .drone:       return "drone"
         case .tracker:     return "tracker"
-        case .nearbyDevice:return "nearby device"
+        case .nearbyDevice:return "ambient device"
         case .watched:     return "watched device"
         case .recordingGlasses: return "recording glasses"
         case .networkCamera: return "network camera"
@@ -130,7 +130,7 @@ enum DeviceType: Int, CaseIterable, Identifiable, Codable {
         case .axonBodyCam: return "body cam"
         case .drone:       return "drone"
         case .tracker:     return "tracker"
-        case .nearbyDevice:return "nearby"
+        case .nearbyDevice:return "ambient"
         case .watched:     return "watched"
         case .recordingGlasses: return "glasses"
         case .networkCamera: return "network camera"
@@ -145,7 +145,7 @@ enum DeviceType: Int, CaseIterable, Identifiable, Codable {
         case .axonBodyCam: return "BODY CAM"
         case .drone:       return "DRONE"
         case .tracker:     return "TRACKER"
-        case .nearbyDevice:return "NEARBY"
+        case .nearbyDevice:return "AMBIENT"
         case .watched:     return "WATCHED"
         case .recordingGlasses: return "GLASSES"
         case .networkCamera: return "NET CAM"

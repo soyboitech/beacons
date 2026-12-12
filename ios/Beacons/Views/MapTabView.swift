@@ -505,7 +505,7 @@ private func mapSpokenType(_ type: DeviceType) -> String {
     case .axonBodyCam:      return "body camera"
     case .drone:            return "drone with remote identification"
     case .tracker:          return "item tracker"
-    case .nearbyDevice:     return "nearby device"
+    case .nearbyDevice:     return "ambient device"
     case .watched:          return "watched device"
     case .recordingGlasses: return "recording glasses"
     case .networkCamera:    return "network camera"
@@ -1685,7 +1685,7 @@ struct MapTabView: View {
                 if inViewport(c, region: activeRegion) {
                     clusterSeeds.append(MapClusterSeed(
                         id: d.id, type: d.type, coordinate: c, lastSeen: seen,
-                        displayName: d.displayName, rssi: d.rssi))
+                        displayName: d.leadName, rssi: d.rssi))
                 } else {
                     viewportCulled += 1
                 }
@@ -1697,7 +1697,7 @@ struct MapTabView: View {
                 // here so a pin that draws today still draws: outside the viewport the infra rows
                 // were culled, so its group holds drone rows only and the pin is the drone's.
                 let row = SpotRow(id: d.id, type: d.type, seen: seen,
-                                  displayName: d.displayName, rssi: d.rssi)
+                                  displayName: d.leadName, rssi: d.rssi)
                 guard let key = MapPinRules.spotKey(c) else {
                     unbucketed.append((row, c)); continue
                 }

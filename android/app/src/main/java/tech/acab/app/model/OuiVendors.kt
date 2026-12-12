@@ -213,15 +213,21 @@ val Detection.displayName: String
  *  subtitle. Mirrors iOS Detection.hasName. */
 val Detection.hasName: Boolean get() = displayName != type.label
 
-/** The row TITLE: [displayName], except that a row falling all the way through to the bare
+/** [displayName], except that a Desert row's label outranks the name it broadcast (never the name
+ *  the user gave it). Titles; displayName itself stays the export value. Mirrors iOS
+ *  Detection.leadName. */
+val Detection.leadName: String
+    get() = desertLabel?.takeIf { customName == null } ?: displayName
+
+/** The row TITLE: [leadName], except that a row falling all the way through to the bare
  *  category reads the category's display name ([DeviceType.titleFallback]: "body cam", "network
- *  camera") instead of the export label. One displayName evaluation (hot path: every Log row).
+ *  camera") instead of the export label. One leadName evaluation (hot path: every Log row).
  *  Used ONLY where a title is drawn (Log row titles, the Status nearest card, the dossier hero,
  *  the Map member sheet headline); displayName stays the CSV / GPX value, the search key and the
  *  managed-list label. Mirrors iOS Detection.titleName. */
 val Detection.titleName: String
     get() {
-        val n = displayName
+        val n = leadName
         return if (n == type.label) type.titleFallback else n
     }
 

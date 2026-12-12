@@ -13,7 +13,8 @@
  * radio reported one; a BLE address with no reported type and the bit clear is
  * labelled "OUI unknown", because the bytes alone cannot tell a public
  * OUI from a resolvable private address. The advert name / WiFi SSID is
- * decoded into the detection for display. OFF by default; toggled via the app
+ * decoded into the detection for display, and `kind` carries what the device likely is when the
+ * payload or frame type shows it (AcabDesertKind, detection.h). OFF by default; toggled via the app
  * {desert} config key. Reuses the scanner's existing dedup + "new device" + alert
  * pipeline, so show/log/alert-on-new all come for free. NOT the offline buffer:
  * shouldBuffer in acab_scanner.cpp refuses ACAB_NEARBY_DEVICE.
