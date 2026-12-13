@@ -46,6 +46,10 @@ static volatile bool    gPowerSnd = true;
 // plays on the alert task itself, as the low-battery warning does (queued from loop(), long after
 // the jingle); the power-down cues suspend the alert task first.
 static volatile bool    gPowerCue = false;
+// True only while the find sound plays. The owner just pressed Find Beacon to hear where the board
+// is, so it plays at full loudness through every mute, volume 0 included.
+static volatile bool    gFindCue = false;
+static volatile bool    gFindPending = false;   // queued or playing: repeat presses do not pile up
 
 // How often the idle heartbeat pulses when no alert is queued (the alertTask wakes on this
 // timeout to flash the LED briefly, so a running board never looks dead).
@@ -59,6 +63,7 @@ static const AcabDeviceType ACAB_ALERT_CONNECT = (AcabDeviceType)0xFD;   // app 
 static const AcabDeviceType ACAB_ALERT_REVEAL  = (AcabDeviceType)0xFC;   // first catch of a session
 static const AcabDeviceType ACAB_ALERT_POWER_ON = (AcabDeviceType)0xFB;  // button-hold accepted
 static const AcabDeviceType ACAB_ALERT_LOW_BATTERY = (AcabDeviceType)0xFA;  // battery at 10%, at 5%
+static const AcabDeviceType ACAB_ALERT_FIND = (AcabDeviceType)0xF9;  // Find Beacon in the app
 
 // Armed at boot and on each app connection; the next NEW detection plays the "reveal"
 // sting in place of its class pattern, so the first catch of a session lands like the
@@ -142,11 +147,13 @@ static void buzzerOff() { buzzerDuty(0); }
 
 // Start a tone at `freq`, scaled to the current volume, then by an optional per-call scale
 // (0-100%, default full). The alert mute (gBuzzer) gates every sound except the power cues,
-// which follow the power-sounds setting instead (2.2.3). Volume 0 silences everything, and
-// LED output stays independently governed by the lights-out setting.
-static bool buzzerAudible() { return (gPowerCue ? gPowerSnd : gBuzzer) && gVolume != 0; }
+// which follow the power-sounds setting instead (2.2.3). Volume 0 silences everything except the
+// find sound, and LED output stays independently governed by the lights-out setting.
+static bool buzzerAudible() {
+    return gFindCue || ((gPowerCue ? gPowerSnd : gBuzzer) && gVolume != 0);
+}
 static uint32_t buzzerDutyFor(int scalePct) {
-    return (uint32_t)gVolume * scalePct / 100 * BUZZER_DUTY_MAX / 100;
+    return (uint32_t)(gFindCue ? 100 : gVolume) * scalePct / 100 * BUZZER_DUTY_MAX / 100;
 }
 
 static void buzzerTone(int freq, int scalePct = 100) {
@@ -281,6 +288,18 @@ static void playLowBattery() {
     gPowerCue = false;
 }
 
+// Find Beacon: five long, even notes at the piezo's 4 kHz peak, about 2 s. Body cam, the other run
+// of equal notes, is three short ones, lower.
+static void playFind() {
+    gFindCue = true;
+    for (int i = 0; i < 5; i++) {
+        beep(4000, 250);
+        vTaskDelay(pdMS_TO_TICKS(150));
+    }
+    gFindCue = false;
+    gFindPending = false;
+}
+
 // A different sound per target class.
 static void playPattern(AcabDeviceType type) {
     // Frequencies sit in the PKLCS1212 piezo's loud band (~2.4-3.9 kHz, peak 4 kHz);
@@ -348,6 +367,7 @@ static void alertTask(void*) {
             else if (type == ACAB_ALERT_REVEAL)   playReveal();
             else if (type == ACAB_ALERT_POWER_ON) playPowerOnAck();
             else if (type == ACAB_ALERT_LOW_BATTERY) playLowBattery();
+            else if (type == ACAB_ALERT_FIND)     playFind();
             else                                  playPattern(type);
         } else {
             heartbeatPulse();
@@ -359,6 +379,7 @@ void alertsArmHeartbeat() { gHeartbeatArmed = true; }
 
 void alertsQuiesce() {
     if (gAlertTask) vTaskSuspend(gAlertTask);
+    gFindCue = false;   // cut off mid-find, it would force the shutdown cue to full volume
     buzzerOff();
     ledOff();
 }
@@ -468,6 +489,14 @@ void alertsLowBattery() {
     if (!gAlertQ) return;
     AcabDeviceType t = ACAB_ALERT_LOW_BATTERY;
     xQueueSend(gAlertQ, &t, 0);
+}
+
+// To the front of the queue, so a burst of detections cannot hold it back.
+void alertsFind() {
+    if (!gAlertQ || gFindPending) return;
+    gFindPending = true;
+    AcabDeviceType t = ACAB_ALERT_FIND;
+    if (xQueueSendToFront(gAlertQ, &t, 0) != pdTRUE) gFindPending = false;
 }
 
 // Fire the "app linked" chirp and re-arm the first-catch reveal for this session.

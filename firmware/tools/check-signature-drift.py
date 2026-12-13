@@ -550,6 +550,14 @@ SHARED_CONSTANTS = (
                     r'\bconst\s+val\s+MUTE_COVERS_POWER_CUES_SINCE\s*=\s*"((?:[^"\\]|\\.)*)"'),
     },
     {
+        "what": "firmware with the find sound",
+        "kind": "string",
+        "why": "both phones must offer Play Sound for the same boards; one offering it earlier would"
+               " show a button that does nothing",
+        "ios": (IOS_DEVICE_STATUS, r'static\s+let\s+findSoundSince\s*=\s*"((?:[^"\\]|\\.)*)"'),
+        "android": (AND_BLE_MANAGER, r'\bconst\s+val\s+FIND_SOUND_SINCE\s*=\s*"((?:[^"\\]|\\.)*)"'),
+    },
+    {
         "what": "latest published firmware",
         "kind": "string",
         # The beacon-board line only ("beacon board" and "beacon board rev-B"). The Colonel Panic
@@ -2474,8 +2482,8 @@ _NOTIFY_EXPLAINER_REAL = ("Pick what's worth a notification. Every category is o
 # thisDeviceName ("iPhone" / "iPad"), Android with deviceWord ("phone" / "tablet"), the same hole
 # the hardware note's "This ...'s preferences remain available." already has.
 _BEACON_INTRO_SCAN = "radios, detectors, desert mode, and the offline buffer."
-_BEACON_INTRO_BOARD = ("alerts, the board light, firmware, and managed devices.",
-                       "the board light, firmware, and managed devices.")
+_BEACON_INTRO_BOARD = ("find it, alerts, the board light, firmware, and managed devices.",
+                       "find it, the board light, firmware, and managed devices.")
 _BEACON_INTRO_NOTIFY_TEMPLATE = "notifications, Live Mode, and display for this {}."
 _BEACON_INTRO_HELP = ("setup checks, help, support, and about this app.",
                       "help, support, and about this app.")

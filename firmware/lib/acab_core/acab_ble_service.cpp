@@ -185,6 +185,7 @@ __attribute__((weak)) bool    alertsHasBuzzer()             { return false; }
 __attribute__((weak)) void    alertsSetVolume(uint8_t)      {}
 __attribute__((weak)) uint8_t alertsVolume()                { return 0; }
 __attribute__((weak)) void    alertsBeepTest()              {}
+__attribute__((weak)) void    alertsFind()                  {}
 // LED master switch: no default, every target defines it (beacon-board/alerts.cpp, mesh-detect/main.cpp).
 void    alertsSetLedEnabled(bool);
 bool    alertsLedEnabled();
@@ -1195,6 +1196,9 @@ class CfgCb : public NimBLECharacteristicCallbacks {
         if (doc["beep"].is<bool>() && doc["beep"].as<bool>()) {
             alertsBeepTest();             // volume preview at the level just set above
         }
+        if (doc["find"].is<bool>() && doc["find"].as<bool>()) {
+            alertsFind();                 // Find Beacon: loud, whatever the volume and mute say
+        }
         // THE EMPTY-COMMIT RULE. An empty list only commits when EITHER the write says so
         // explicitly with {"clr":true}, OR this peer has already committed a NON-EMPTY list for
         // the same key on this connection.
@@ -1393,7 +1397,7 @@ class CfgCb : public NimBLECharacteristicCallbacks {
         // so this branch moves doc["ble"] / doc["wifi"] even though it never names them.
         if (doc["ota"].is<JsonObject>()) { handleOtaControl(doc["ota"].as<JsonObject>()); statusDirty = true; }
         // Deliberately NOT dirty, and each for its own reason:
-        // {"beep"} is a sound, not a setting; {"epoch"} and {"sync"} touch no reported field (and
+        // {"beep"} and {"find"} are sounds, not settings; {"epoch"} and {"sync"} touch no reported field (and
         // {"sync"} fires at the exact moment the drain starts, which is the worst moment to spend
         // an unnecessary notify); a "more":true staging chunk has not committed anything yet;
         // {"mark"} is a capture-build bench key; {"nrfdfu"}/{"poweroff"}

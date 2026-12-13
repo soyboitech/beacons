@@ -41,7 +41,10 @@
 //        charge there could have read as an empty cell and turned the board off.
 //        The board asks the phone for a 4 s link timeout: an iPhone's own 720 ms dropped the link, and
 //        replayed the connect chirp, with the phone beside the board.
-//        beacon-board: RAM 78852 bytes (+8), flash 1037057 bytes (+1576).
+//        The {"find":true} config key plays five loud notes for the apps' Find Beacon page, at full
+//        loudness through the alert mute, Desert and volume 0. No status key: the apps offer the sound
+//        from this version on a board that sends "psnd" (one with a buzzer).
+//        beacon-board: RAM 78852 bytes (+8), flash 1037365 bytes (+1884).
 // 2.2.5: mutes by id, and one category gate. An ignore-list entry can be a row's dedup key as well as
 //        a MAC, so a Remote ID drone or a body cam sent with its serial is dropped by its id
 //        whatever address carries it (acabIgnoreListDrops in dedup_key.h); a drone's frames from a
