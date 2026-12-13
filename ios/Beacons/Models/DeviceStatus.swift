@@ -383,6 +383,15 @@ extension DeviceStatus {
     /// True for a Mesh-Detect board (no buzzer; its fw label starts "mesh-detect").
     var isMeshDetect: Bool { firmware.hasPrefix("mesh-detect") }
 
+    /// The first firmware with the find sound ({"find":true}). TWIN: FIND_SOUND_SINCE and
+    /// playsFindSound in AcabBleManager.kt; check-signature-drift.py pins the literal.
+    static let findSoundSince = "2.3.0"
+
+    /// Can this board play the find sound? Only a board with a buzzer sends "psnd".
+    var playsFindSound: Bool {
+        powerSounds != nil && FirmwareVersionPolicy.isAtLeast(version, Self.findSoundSince)
+    }
+
     /// The first firmware that applies the alert mute to the power cues too (alerts.cpp
     /// buzzerTone, 2.2.1). Before it a muted board still played the shutdown motif and the rev-B
     /// hold-to-start beep, and only volume 0 silenced them, so the Alerts caption and the Desert

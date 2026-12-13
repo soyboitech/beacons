@@ -347,6 +347,18 @@ class OtaSafetyPolicyTest {
         )
     }
 
+    /** TWIN: OtaVersionGateTests.testFindSoundAndLinkSignal (iOS). */
+    @Test
+    fun `the find sound needs firmware 2_3_0 and a buzzer, and a link reading of 127 is dropped`() {
+        assertTrue(playsFindSound("2.3.0", psnd = false))
+        assertFalse(playsFindSound("2.2.5", psnd = true))
+        assertFalse(playsFindSound("2.3.0", psnd = null))   // no buzzer: Mesh-Detect
+        assertFalse(playsFindSound(null, psnd = true))
+        assertEquals(listOf(-60, -55), withLinkRssi(listOf(-60), -55))
+        assertEquals(listOf(-60), withLinkRssi(listOf(-60), 127))
+        assertEquals((-61..-2).toList(), withLinkRssi((-62..-3).toList(), -2))
+    }
+
     @Test
     fun `the Alerts copy promises muted power cues only from firmware 2_2_1`() {
         // alerts.cpp buzzerTone mutes the shutdown motif and the rev-B hold-to-start ack from

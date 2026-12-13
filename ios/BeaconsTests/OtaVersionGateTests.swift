@@ -83,6 +83,21 @@ final class OtaVersionGateTests: XCTestCase {
             "The connection dropped before the board confirmed the update, and it came back on its previous firmware, so it stayed safe. The update didn't take; try again.")
     }
 
+    /// TWIN: OtaSafetyPolicyTest "the find sound needs firmware 2_3_0 and a buzzer..." (Android).
+    func testFindSoundAndLinkSignal() throws {
+        func board(_ json: String) throws -> DeviceStatus {
+            try JSONDecoder().decode(DeviceStatus.self, from: Data(json.utf8))
+        }
+        XCTAssertTrue(try board(#"{"fw":"beacon board 2.3.0","psnd":false}"#).playsFindSound)
+        XCTAssertFalse(try board(#"{"fw":"beacon board 2.2.5","psnd":true}"#).playsFindSound)
+        XCTAssertFalse(try board(#"{"fw":"mesh-detect-ACAB 2.3.0"}"#).playsFindSound, "no buzzer")
+        let signal = LinkSignal()
+        signal.add(-60); signal.add(127); signal.add(-55)
+        XCTAssertEqual(signal.trend, [-60, -55])
+        (-62 ... -2).forEach(signal.add)
+        XCTAssertEqual(signal.trend, Array(-61 ... -2))
+    }
+
     /// alerts.cpp buzzerTone mutes the shutdown motif and the rev-B hold-to-start ack from 2.2.1;
     /// older firmware plays them muted, so the Alerts caption and Desert note must keep warning
     /// there. Both sides of the boundary are asserted, so moving the threshold either way fails.

@@ -355,7 +355,7 @@ enum BeaconFocus {
 /// (without disconnect / powerOff, which are Android overflow items).
 enum BeaconRowID: Hashable {
     case hero, uptime, detections, detectionHeader, scanRadios, detectors, desert, onBoardHeader,
-         alerts, boardLED, firmware, managedDevices, disconnect, powerOff
+         findBeacon, alerts, boardLED, firmware, managedDevices, disconnect, powerOff
     case preferencesHeader, notifications, liveMode, display,
          supportHeader, systemReadiness, improveDetection, helpSupport, about, savedLog
 }
@@ -369,7 +369,7 @@ func beaconRows(segment: BeaconSegment, meshBoard: Bool, firmwareVisible: Bool, 
     switch segment {
     case .board:
         var rows: [BeaconRowID] = [.hero, .uptime, .detections, .detectionHeader, .scanRadios,
-                                   .detectors, .desert, .onBoardHeader]
+                                   .detectors, .desert, .onBoardHeader, .findBeacon]
         if !meshBoard { rows.append(.alerts) }
         rows.append(.boardLED)
         if firmwareVisible { rows.append(.firmware) }
@@ -400,7 +400,7 @@ extension BeaconRowID {
         case .hero:                                                          return 0
         case .uptime, .detections:                                           return 1
         case .detectionHeader, .scanRadios, .detectors, .desert:             return 2
-        case .onBoardHeader, .alerts, .boardLED, .firmware, .managedDevices: return 3
+        case .onBoardHeader, .findBeacon, .alerts, .boardLED, .firmware, .managedDevices: return 3
         case .disconnect, .powerOff:                                         return 4
         case .preferencesHeader, .notifications, .liveMode, .display:        return 5
         case .supportHeader, .systemReadiness, .improveDetection, .helpSupport, .about:
@@ -1054,8 +1054,8 @@ struct DeviceView: View {
             return "radios, detectors, desert mode, and the offline buffer."
         case BeaconRowID.boardLED.sectionKey:
             return ble.status?.isMeshDetect == true
-                ? "the board light, firmware, and managed devices."
-                : "alerts, the board light, firmware, and managed devices."
+                ? "find it, the board light, firmware, and managed devices."
+                : "find it, alerts, the board light, firmware, and managed devices."
         case BeaconRowID.notifications.sectionKey:
             return "notifications, Live Mode, and display for this \(thisDeviceName)."
         case BeaconRowID.helpSupport.sectionKey:
@@ -1232,6 +1232,8 @@ struct DeviceView: View {
             return boardLink(id, "Detectors", detectorsKicker, "switch.2")
         case .desert:
             return boardLink(id, "Desert mode + buffer", desertKicker, "mountain.2")
+        case .findBeacon:
+            return boardLink(id, "Find beacon", "SOUND + SIGNAL", "location.magnifyingglass")
         case .alerts:
             #if targetEnvironment(macCatalyst)
             // A Mac can't vibrate (alertModeCaption says so). Swapped here, not in alertsKicker,
@@ -1364,6 +1366,9 @@ struct DeviceView: View {
             } message: {
                 Text(clearBufferConfirmationCopy.message)
             })
+        case .findBeacon:
+            // NOT board-gated: losing the link is part of looking for the beacon, see FindBeaconCard.
+            return AnyView(subScreen("Find beacon", boardControl: false) { FindBeaconCard(signal: ble.linkSignal) })
         case .alerts:
             return AnyView(subScreen("Alerts", boardControl: true) { buzzerCard })
         case .boardLED:

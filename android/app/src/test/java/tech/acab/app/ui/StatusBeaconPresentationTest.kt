@@ -949,7 +949,7 @@ class StatusBeaconPresentationTest {
         val board = listOf(
             BeaconRowId.HERO, BeaconRowId.UPTIME, BeaconRowId.DETECTIONS, BeaconRowId.DETECTION_HEADER,
             BeaconRowId.SCAN_RADIOS, BeaconRowId.DETECTORS, BeaconRowId.DESERT, BeaconRowId.ON_BOARD_HEADER,
-            BeaconRowId.ALERTS, BeaconRowId.BOARD_LED, BeaconRowId.FIRMWARE, BeaconRowId.MANAGED_DEVICES,
+            BeaconRowId.FIND_BEACON, BeaconRowId.ALERTS, BeaconRowId.BOARD_LED, BeaconRowId.FIRMWARE, BeaconRowId.MANAGED_DEVICES,
         )
         assertEquals(board, beaconRows(BeaconSegment.BOARD, meshBoard = false, firmwareVisible = true,
             demo = false, improveAvailable = true, hasSavedLog = true))
@@ -995,13 +995,13 @@ class StatusBeaconPresentationTest {
             BeaconRowGroup(1, null, listOf(BeaconRowId.UPTIME, BeaconRowId.DETECTIONS)),
             BeaconRowGroup(2, BeaconRowId.DETECTION_HEADER,
                 listOf(BeaconRowId.SCAN_RADIOS, BeaconRowId.DETECTORS, BeaconRowId.DESERT)),
-            BeaconRowGroup(3, BeaconRowId.ON_BOARD_HEADER, listOf(BeaconRowId.ALERTS, BeaconRowId.BOARD_LED,
+            BeaconRowGroup(3, BeaconRowId.ON_BOARD_HEADER, listOf(BeaconRowId.FIND_BEACON, BeaconRowId.ALERTS, BeaconRowId.BOARD_LED,
                 BeaconRowId.FIRMWARE, BeaconRowId.MANAGED_DEVICES)),
         ), groups)
         assertEquals(listOf(true, true, false, false), groups.map { it.isCardGroup })
         val mesh = beaconRowGroups(beaconRows(BeaconSegment.BOARD, meshBoard = true, firmwareVisible = true,
             demo = false, improveAvailable = true, hasSavedLog = true))
-        assertEquals(listOf(BeaconRowId.BOARD_LED, BeaconRowId.FIRMWARE, BeaconRowId.MANAGED_DEVICES), mesh[3].rows)
+        assertEquals(listOf(BeaconRowId.FIND_BEACON, BeaconRowId.BOARD_LED, BeaconRowId.FIRMWARE, BeaconRowId.MANAGED_DEVICES), mesh[3].rows)
 
         val phone = beaconRowGroups(beaconRows(BeaconSegment.PHONE, meshBoard = false, firmwareVisible = true,
             demo = false, improveAvailable = true, hasSavedLog = true))
@@ -1021,8 +1021,8 @@ class StatusBeaconPresentationTest {
         assertNull(intro(1))
         assertNull(intro(7))
         assertEquals("radios, detectors, desert mode, and the offline buffer.", intro(2))
-        assertEquals("alerts, the board light, firmware, and managed devices.", intro(3))
-        assertEquals("the board light, firmware, and managed devices.", intro(3, mesh = true))
+        assertEquals("find it, alerts, the board light, firmware, and managed devices.", intro(3))
+        assertEquals("find it, the board light, firmware, and managed devices.", intro(3, mesh = true))
         assertEquals("notifications, Live Mode, and display for this phone.", intro(5))
         assertEquals("notifications, Live Mode, and display for this tablet.", intro(5, word = "tablet"))
         assertEquals("setup checks, help, support, and about this app.", intro(6))

@@ -1604,6 +1604,19 @@ internal fun muteCoversPowerCues(firmwareVersion: String?, psnd: Boolean? = null
     psnd == null && firmwareVersion != null &&
         isFirmwareVersionAtLeast(firmwareVersion, MUTE_COVERS_POWER_CUES_SINCE)
 
+/** The first firmware with the find sound ({"find":true}). TWIN: DeviceStatus.findSoundSince and
+ *  playsFindSound in DeviceStatus.swift; check-signature-drift.py pins the literal. */
+internal const val FIND_SOUND_SINCE = "2.3.0"
+
+/** Can a board on [firmwareVersion] play the find sound? Only one with a buzzer sends [psnd]. */
+internal fun playsFindSound(firmwareVersion: String?, psnd: Boolean?): Boolean =
+    psnd != null && firmwareVersion != null && isFirmwareVersionAtLeast(firmwareVersion, FIND_SOUND_SINCE)
+
+/** [trend] with one more reading of the link, the last 60 kept. 127 is Bluetooth's "no reading".
+ *  TWIN: iOS LinkSignal.add. */
+internal fun withLinkRssi(trend: List<Int>, rssi: Int): List<Int> =
+    if (rssi in -126..-1) (trend + rssi).takeLast(60) else trend
+
 internal fun decideOtaPostReboot(
     runningVersion: String,
     runningLabel: String,
@@ -5018,6 +5031,12 @@ class AcabBleManager(private val context: Context) {
             onGattOpComplete()
         }
 
+        override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
+            if (rejectGattCallbackWithoutPermission()) return
+            if (g !== gatt || status != BluetoothGatt.GATT_SUCCESS) return
+            _linkRssi.update { withLinkRssi(it, rssi) }
+        }
+
         // API 33+ passes the value in; older versions read it off characteristic.value.
         override fun onCharacteristicChanged(
             g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray,
@@ -7073,6 +7092,19 @@ class AcabBleManager(private val context: Context) {
     fun setFinderFocus(mac: String?) {
         if (_demoMode.value) return
         writeConfig(JSONObject().put("focus", mac?.lowercase() ?: ""))
+    }
+    private val _linkRssi = MutableStateFlow<List<Int>>(emptyList())
+    /** How strongly this phone hears the beacon, newest last. Filled by [readLinkRssi], about once
+     *  a second while the Find beacon page is open. TWIN: iOS BLEManager.linkSignal. */
+    val linkRssi: StateFlow<List<Int>> = _linkRssi
+    fun clearLinkRssi() { _linkRssi.value = emptyList() }
+    /** Ask for one reading (onReadRemoteRssi). Not a queued GATT operation: it never holds the slot. */
+    fun readLinkRssi() { runCatching { gatt?.readRemoteRssi() } }
+    /** Play the board's loud find sound once. A command, not a setting, so sample mode never sends
+     *  it. Only a board that [playsFindSound] makes a sound. TWIN: iOS BLEManager.playFindSound. */
+    fun playFindSound() {
+        if (_demoMode.value) return
+        writeConfig(JSONObject().put("find", true))
     }
     fun setVolume(v: Int, preview: Boolean = false) {
         val cfg = JSONObject().put("volume", v.coerceIn(0, 100))

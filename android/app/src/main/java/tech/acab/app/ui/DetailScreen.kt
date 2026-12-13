@@ -2127,7 +2127,7 @@ private fun DossierCard(content: @Composable ColumnScope.() -> Unit) =
 @Composable
 private fun SignalHistoryGraph(
     values: List<Int>,
-    currentRssi: Int,
+    currentRssi: Int?,
     tone: Color,
     stale: Boolean,
     modifier: Modifier = Modifier,
@@ -2136,6 +2136,8 @@ private fun SignalHistoryGraph(
     val strongest = values.maxOrNull()
     val weakest = values.minOrNull()
     val historyDescription = when {
+        currentRssi == null ->
+            "Signal history. Strong is at the top and weak is at the bottom. No readings yet."
         strongest == null || weakest == null ->
             "Signal history. Strong is at the top and weak is at the bottom. Current signal $currentRssi dBm."
         values.size < 2 ->
@@ -2213,7 +2215,6 @@ private fun FinderScreen(d: Detection, demo: Boolean, stale: Boolean, trend: Lis
         }
         val tone = d.type.tone()
         val dim = MaterialTheme.colorScheme.onSurfaceVariant
-        val ink = if (stale) dim else MaterialTheme.colorScheme.onSurface
         Column(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState()).padding(20.dp),
@@ -2230,27 +2231,39 @@ private fun FinderScreen(d: Detection, demo: Boolean, stale: Boolean, trend: Lis
             }
             Text("${d.titleName} · ${dossierHeroSubtitle(nodeName(d.mac), d.maker ?: d.vendor, d.titleName)}",
                 style = DossierLineStyle, color = dim)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clearAndSetSemantics {
-                    contentDescription = "Signal strength ${d.rssi} decibels relative to one milliwatt"
-                }, verticalAlignment = Alignment.Bottom) {
-                    Text("${d.rssi}", style = DossierRssiStyle.copy(fontSize = 88.sp, fontWeight = FontWeight.Bold),
-                        color = ink, maxLines = 1, softWrap = false)
-                    Spacer(Modifier.width(6.dp))
-                    Text("dBm", Modifier.padding(bottom = 14.dp), style = DossierLineStyle, color = dim)
-                }
-                FinderDial(d.rssi, tint = if (stale) dim else tone, modifier = Modifier.size(96.dp))
-            }
-            Text(dossierSignalWord(demo = demo, stale = stale), style = DossierSignalWordStyle, color = ink)
-            DossierCard {
-                SignalHistoryGraph(values = trend, currentRssi = d.rssi, tone = tone,
-                    stale = stale, modifier = Modifier.fillMaxWidth().padding(14.dp).height(140.dp))
-            }
+            FinderReadout(d.rssi, trend, tint = tone, stale = stale, demo = demo)
             Kicker(STATUS_NO_DIRECTION_CAPTION)
             Text(FINDER_HINT, style = MaterialTheme.typography.bodyMedium, color = dim)
             if (d.type == DeviceType.NETWORK_CAMERA)
                 Text(FINDER_CAMERA_NOTE, style = MaterialTheme.typography.bodyMedium, color = dim)
         }
+    }
+}
+
+/** The finder's live readout: the dBm big enough to read at arm's length, the dial, LIVE or STALE,
+ *  and the signal graph. Shared by [FinderScreen] and the Find beacon page. Its parts are siblings,
+ *  so the caller's column spaces them. [rssi] null = no reading yet. TWIN: iOS FinderView.swift
+ *  `FinderReadout`. */
+@Composable
+internal fun FinderReadout(rssi: Int?, trend: List<Int>, tint: Color, stale: Boolean, demo: Boolean) {
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    val ink = if (stale) dim else MaterialTheme.colorScheme.onSurface
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clearAndSetSemantics {
+            contentDescription = rssi?.let { "Signal strength $it decibels relative to one milliwatt" }
+                ?: "No signal reading yet"
+        }, verticalAlignment = Alignment.Bottom) {
+            Text(rssi?.toString() ?: "--", style = DossierRssiStyle.copy(fontSize = 88.sp, fontWeight = FontWeight.Bold),
+                color = ink, maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(6.dp))
+            Text("dBm", Modifier.padding(bottom = 14.dp), style = DossierLineStyle, color = dim)
+        }
+        FinderDial(rssi ?: SIGNAL_GRAPH_FLOOR_DBM, tint = if (stale) dim else tint, modifier = Modifier.size(96.dp))
+    }
+    Text(dossierSignalWord(demo = demo, stale = stale), style = DossierSignalWordStyle, color = ink)
+    GroupedCard {
+        SignalHistoryGraph(values = trend, currentRssi = rssi, tone = tint,
+            stale = stale, modifier = Modifier.fillMaxWidth().padding(14.dp).height(140.dp))
     }
 }
 
