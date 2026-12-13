@@ -147,7 +147,8 @@ It aborts rather than publish something it cannot stand behind:
   success, which is the same silently-stale advertisement as the bullet above, so the stamper
   now dies at the file it could not write.
 
-That rebuilds all five DIY firmware variants (oui-spy, mesh-detect and mesh-detect-ch1 in the
+That rebuilds all five DIY firmware variants, except any held back in `HELD_BUILDS`
+(`firmware/tools/release_tools.py`), which stay as published (oui-spy, mesh-detect and mesh-detect-ch1 in the
 shared core dir; beacon-c5 and beacon-c5-devkitc in the ESP32-C5 core dir)
 and stages each as four separate part files flashed at their own offsets, kept
 apart so a web flash preserves your pairing. Build outputs are frozen and signed before the first

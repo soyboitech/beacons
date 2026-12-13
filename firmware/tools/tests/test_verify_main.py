@@ -16,6 +16,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 # First: importing test_release_tools is what puts firmware/tools on sys.path.
@@ -27,7 +28,7 @@ from test_release_tools import (
     make_image,
     write_ota_public_key_header,
 )
-from release_tools import OTA_FIRMWARE_BASE_URL, expected_project_for_artifact
+from release_tools import HELD_BUILDS, OTA_FIRMWARE_BASE_URL, expected_project_for_artifact
 
 
 VERSION = "9.9.9"
@@ -61,6 +62,10 @@ def stage_web(verifier, repo: Path, tail: bytes = b"") -> None:
 
 class VerifierMainCase(unittest.TestCase):
     def setUp(self) -> None:
+        # Nothing held back, whatever the real list says this release.
+        patcher = mock.patch.dict(HELD_BUILDS, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.verifier = load_verifier()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -163,6 +168,27 @@ class ProductionGateTests(VerifierMainCase):
     def test_a_consistent_staged_tree_passes(self) -> None:
         code, failures, out = self.run_main("--production")
         self.assertEqual((code, failures), (0, []), out)
+
+    def test_a_held_back_build_passes_only_at_its_held_version(self) -> None:
+        name, old = "acab-mesh-detect-app.bin", "9.9.1"
+        manifest = self.web / "manifest-mesh-detect.json"
+        manifest.write_text(manifest.read_text().replace(VERSION, old), encoding="utf-8")
+        for path in (self.web / "firmware" / name, self.site_fw / name):
+            path.write_bytes(make_image(old, expected_project_for_artifact(name)) + self.tail)
+            os.utime(path, (PAST - 1, PAST - 1))
+        latest = json.loads(self.latest.read_text())
+        latest["builds"]["mesh-detect-ACAB"].update(version=old, app=self.descriptor(name))
+        self.write_latest(latest)
+        self.verifier.CANARIES[old] = None
+        HELD_BUILDS["mesh-detect"] = old
+        for mode in ("--production", "--committed"):
+            code, failures, out = self.run_main(mode)
+            self.assertEqual((code, failures), (0, []), out)
+        # The same tree with the hold gone: an old image is a stale image again.
+        del HELD_BUILDS["mesh-detect"]
+        for mode in ("--production", "--committed"):
+            self.verifier.FAIL.clear()
+            self.assertEqual(self.run_main(mode)[0], 1)
 
     def test_an_image_older_than_the_source_fails(self) -> None:
         # The sibling copy of a Colonel Panic image is in no USB manifest, so the STALENESS loop

@@ -42,12 +42,14 @@ import sys
 import tempfile
 
 from release_tools import (
+    HELD_BUILDS,
     ReleaseToolError,
     declared_versions,
     dirty_tree_digest,
     expected_project_for_artifact,
     expected_version_for_artifact,
     filter_release_profile,
+    held_version,
     ota_rotation_for_versions,
     read_baked_ota_public_key_der,
     read_esp_app_desc,
@@ -508,12 +510,13 @@ def check_web_manifests(version, src_mtime):
         if not os.path.isfile(mp):
             continue
         # build-flasher.sh stamps the version from acab_version.h, and it is what the ESP Web
-        # Tools install dialog shows the person flashing.
+        # Tools install dialog shows the person flashing. A held-back build keeps its own version.
+        held = HELD_BUILDS.get(env)
         manifests[env] = check_usb_manifest(
-            os.path.relpath(mp, REPO), mp, version,
+            os.path.relpath(mp, REPO), mp, held or version,
             zip((f"firmware/acab-{env}-{name}.bin" for name in WEB_PART_NAMES),
                 web_part_offsets(env)),
-            src_mtime,
+            None if held else src_mtime,
             expected_chip="ESP32-C5" if env in C5_WEB_ENVS else "ESP32-S3")
     return manifests
 
@@ -536,7 +539,8 @@ def check_committed_web():
     source (on 2026-11-30 web/ held 2.2.3 images under a 2.2.4 acab_version.h), so the footer is the
     reference instead: build-flasher.sh stamps it, the manifests and the images in one run,
     and a commit that carries only some of them is what this catches. Every manifest names its own
-    four parts at its chip's offsets and they exist, each manifest's version is the footer's, and
+    four parts at its chip's offsets and they exist, each manifest's version is the footer's (or its
+    HELD_BUILDS version), and
     each app image's raw esp_app_desc carries its manifest's version and its artifact's project
     name.
     """
@@ -646,6 +650,9 @@ def main(argv=None, repo=None, site=None):
     print("STALENESS  (artifact must be newer than the newest source file)")
     for p in images:
         rel = os.path.relpath(p, os.path.dirname(REPO))
+        if held_version(p):
+            print(f"  --    {rel} is held back at {held_version(p)} (release_tools.HELD_BUILDS)")
+            continue
         check(os.path.getmtime(p) >= src_mtime,
               f"{rel} built after the last source edit")
 
@@ -773,7 +780,7 @@ def main(argv=None, repo=None, site=None):
                 check(True, f"{name}: manifest key and version match {fn} esp_app_desc")
             except ReleaseToolError as exc:
                 check(False, f"{name}: manifest artifact identity mismatch ({exc})")
-            expected = beacon_ver if name in ("beacon board", REV_B_LABEL) else shared_ver
+            expected = expected_version_for_artifact(fn, shared_ver, beacon_ver)
             check(b.get("version") == expected,
                   f"{name}: manifest version {b.get('version')} == {expected}")
 

@@ -628,9 +628,29 @@ def ota_rotation_for_versions(shared_version: str, beacon_version: str) -> Optio
     return None
 
 
+# Web-flasher envs held back from the current release, each with the version it stays published at.
+# web/build-flasher.sh leaves their files and firmware-latest.json entries as they are, and
+# verify-release-artifacts.py checks them against this version. Delete a row to ship that build again.
+HELD_BUILDS = {
+    "mesh-detect": "2.2.3",         # shelved by the owner 2026-12-12
+    "mesh-detect-ch1": "2.2.3",
+    "beacon-c5": "2.2.3",           # nothing newer has run on a C5
+    "beacon-c5-devkitc": "2.2.3",
+}
+
+
+def held_version(path: Union[os.PathLike, str]) -> Optional[str]:
+    """The version a held-back build's app image stays at, or None when the build ships."""
+    match = re.fullmatch(r"acab-(.+)-app\.bin", Path(path).name)
+    return HELD_BUILDS.get(match.group(1)) if match else None
+
+
 def expected_version_for_artifact(
     path: Union[os.PathLike, str], shared_version: str, beacon_version: str
 ) -> str:
+    held = held_version(path)
+    if held:
+        return held
     name = Path(path).name
     if name in {"beacon-app.bin", "beacon-revb-app.bin"}:
         return beacon_version

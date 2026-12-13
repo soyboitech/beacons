@@ -49,6 +49,15 @@ deploy run on `web/` as committed. It reads no file time, source version or sibl
 must name its own four parts at its chip's offsets, each app image's `esp_app_desc` must carry its
 manifest's version and its filename's product, and the page footer must match the manifests.
 
+## Holding a build back
+
+`HELD_BUILDS` in `release_tools.py` lists the web-flasher builds that sit out a release, each with
+the version it stays published at. `web/build-flasher.sh` does not build, sign, copy or stamp a held
+build, so its parts, its manifest and its `firmware-latest.json` entry stay as published, and the
+verifier checks it against its held version instead of the source's. The page footer names the
+version that ships. Delete the row to ship the build again. Since 2026-12-12 both Mesh-Detect
+builds (shelved) and both ESP32-C5 builds (nothing newer has run on one) are held at 2.2.3.
+
 ## New wire strings ship app-first
 
 When a firmware release adds a detail string that the apps match exactly, the apps that know the

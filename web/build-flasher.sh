@@ -148,13 +148,25 @@ cleanup_stage() {
 }
 trap cleanup_stage EXIT
 
-S3_ENVS="oui-spy mesh-detect mesh-detect-ch1"
-C5_ENVS="beacon-c5 beacon-c5-devkitc"
+# Builds held back from this release (release_tools.HELD_BUILDS) are not built, signed, copied or
+# stamped: their parts, manifests and firmware-latest.json entries stay exactly as published.
+HELD="$("$PY" - "$FW/tools" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from release_tools import HELD_BUILDS
+print(*HELD_BUILDS)
+PY
+)"
+is_held() { case " $HELD " in *" $1 "*) return 0 ;; esac; return 1; }
+shipping() { local E; for E in "$@"; do is_held "$E" || printf '%s ' "$E"; done; }
+S3_ENVS="$(shipping oui-spy mesh-detect mesh-detect-ch1)"
+C5_ENVS="$(shipping beacon-c5 beacon-c5-devkitc)"
 WEB_ENVS="$S3_ENVS $C5_ENVS"
+[ -z "$HELD" ] || echo ">> held back, left as published: $HELD"
 # The ESP32-C5 envs build in their own core dir (platformio.ini [platformio]): pioarduino deletes
 # the framework versions the S3 envs need from whichever core dir it runs in.
 C5_CORE="${PLATFORMIO_C5_CORE_DIR:-$HOME/.platformio-c5}"
-if [ ! -d "$C5_CORE" ]; then
+if [ -n "$C5_ENVS" ] && [ ! -d "$C5_CORE" ]; then
   echo "!! ESP32-C5 core dir not found at $C5_CORE (set PLATFORMIO_C5_CORE_DIR or install it:"
   echo "!! PLATFORMIO_CORE_DIR=\"$C5_CORE\" pio pkg install -e beacon-c5, from firmware/)."
   exit 1
@@ -178,13 +190,18 @@ freeze_env() {
   cp "$B/firmware.bin" "$PAYLOAD_DIR/acab-$ENV-app.bin"
 }
 
-echo ">> building firmware ($C5_ENVS) in $C5_CORE"
-( cd "$FW" && PLATFORMIO_CORE_DIR="$C5_CORE" pio run -e beacon-c5 -e beacon-c5-devkitc )
-for ENV in $C5_ENVS; do freeze_env "$ENV"; done
+# A bare `pio run` would build every env, so an empty list skips the call.
+if [ -n "$C5_ENVS" ]; then
+  echo ">> building firmware ($C5_ENVS) in $C5_CORE"
+  ( cd "$FW" && PLATFORMIO_CORE_DIR="$C5_CORE" pio run $(printf -- '-e %s ' $C5_ENVS) )
+  for ENV in $C5_ENVS; do freeze_env "$ENV"; done
+fi
 
-echo ">> building firmware ($S3_ENVS)"
-( cd "$FW" && pio run -e oui-spy -e mesh-detect -e mesh-detect-ch1 )
-for ENV in $S3_ENVS; do freeze_env "$ENV"; done
+if [ -n "$S3_ENVS" ]; then
+  echo ">> building firmware ($S3_ENVS)"
+  ( cd "$FW" && pio run $(printf -- '-e %s ' $S3_ENVS) )
+  for ENV in $S3_ENVS; do freeze_env "$ENV"; done
+fi
 
 # Stamp the firmware version (single source of truth: acab_version.h) into the web
 # manifests + page footer, so the flasher's displayed version can never drift from
@@ -268,9 +285,9 @@ sig_hex() {
 if [ "$UNSIGNED_OK" = "1" ]; then
   echo "!! --unsigned-usb-only: signatures deliberately empty and in-app OTA disabled"
 fi
-SIG_OUISPY="$(sig_hex "$PAYLOAD_DIR/acab-oui-spy-app.bin")" || exit 1
-SIG_MESH="$(sig_hex "$PAYLOAD_DIR/acab-mesh-detect-app.bin")" || exit 1
-SIG_MESH_CH1="$(sig_hex "$PAYLOAD_DIR/acab-mesh-detect-ch1-app.bin")" || exit 1
+SIG_OUISPY="$(is_held oui-spy || sig_hex "$PAYLOAD_DIR/acab-oui-spy-app.bin")" || exit 1
+SIG_MESH="$(is_held mesh-detect || sig_hex "$PAYLOAD_DIR/acab-mesh-detect-app.bin")" || exit 1
+SIG_MESH_CH1="$(is_held mesh-detect-ch1 || sig_hex "$PAYLOAD_DIR/acab-mesh-detect-ch1-app.bin")" || exit 1
 
 # From here on, every path the command may replace is covered by one cross-repository rollback.
 # The manifests are included along with their payloads; a late stamp/copy failure therefore cannot
@@ -293,9 +310,9 @@ fi
 begin_served_transaction
 
 echo ">> stamping version $VER into manifests + footer"
-"$PY" - "$VER" "$ROOT" <<'PY'
+"$PY" - "$VER" "$ROOT" "$HELD" <<'PY'
 import sys, re, glob, os
-ver, root = sys.argv[1], sys.argv[2]
+ver, root, held = sys.argv[1], sys.argv[2], sys.argv[3].split()
 # subn, not sub: a substitution that matched NOTHING rewrote the file unchanged and the success
 # line below still printed, so a footer or a manifest whose wording drifted off these patterns
 # would keep advertising the PREVIOUS release to the person about to flash a board, with nothing
@@ -317,6 +334,8 @@ if found != expected:
     sys.exit("!! web USB manifests must be exactly the five DIY builds; missing=%s, "
              "unexpected=%s" % (missing or "-", extra or "-"))
 for m in sorted(found):
+    if os.path.basename(m)[len("manifest-"):-len(".json")] in held:
+        continue
     s = open(m).read()
     s, n = re.subn(r'("version":\s*")[^"]*(")', lambda mo: mo.group(1) + ver + mo.group(2), s)
     if n != 1:
@@ -359,19 +378,24 @@ if [ "$SIBLING_ACTIVE" = "1" ]; then
   # drifts from the co-hosted file on the next release (a hash-vs-bytes desync). Only the
   # *-app.bin is hosted for OTA; the other flash parts are served from the GitHub Pages flasher.
   for BN in acab-oui-spy-app.bin acab-mesh-detect-app.bin acab-mesh-detect-ch1-app.bin; do
-    cp "$PAYLOAD_DIR/$BN" "$SIBLING/$BN"
+    ENV="${BN#acab-}"; ENV="${ENV%-app.bin}"
+    is_held "$ENV" || cp "$PAYLOAD_DIR/$BN" "$SIBLING/$BN"
   done
 
-  "$PY" - "$VER" "$ROOT/web/firmware" "$SIBLING/firmware-latest.json" "$SIG_OUISPY" "$SIG_MESH" "$SIG_MESH_CH1" <<'PY'
+  "$PY" - "$VER" "$ROOT/web/firmware" "$SIBLING/firmware-latest.json" "$SIG_OUISPY" "$SIG_MESH" "$SIG_MESH_CH1" "$HELD" <<'PY'
 import sys, json, hashlib, os, datetime
 ver, bindir, lpath = sys.argv[1], sys.argv[2], sys.argv[3]
 sigs = {"ACAB-ouispy": sys.argv[4], "mesh-detect-ACAB": sys.argv[5],
         "mesh-detect-ACAB-ch1": sys.argv[6]}
+held = sys.argv[7].split()
 m = json.load(open(lpath))
 for label, binname in (("ACAB-ouispy", "acab-oui-spy-app.bin"),
                        ("mesh-detect-ACAB", "acab-mesh-detect-app.bin"),
                        ("mesh-detect-ACAB-ch1", "acab-mesh-detect-ch1-app.bin")):
     b = m["builds"][label]
+    if binname[len("acab-"):-len("-app.bin")] in held:
+        print("   %-18s held back at %s" % (label, b.get("version")))
+        continue
     p = os.path.join(bindir, binname)
     if not os.path.exists(p):
         sys.exit("!! required staged image is missing: " + p)
