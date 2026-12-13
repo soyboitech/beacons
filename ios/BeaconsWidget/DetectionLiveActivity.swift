@@ -271,6 +271,8 @@ private struct LockScreenView: View {
                     Text("RECONNECTING")
                         .font(WidgetTheme.mono(9)).tracking(0.8)
                         .foregroundStyle(WidgetTheme.amber)
+                } else if let battery = state.battery {
+                    GlanceBattery(percent: battery)
                 }
                 Button(intent: EndDriveModeIntent()) {
                     Image(systemName: "xmark.circle.fill")

@@ -54,6 +54,12 @@ internal const val LIVE_GENERIC_TEXT = "Active · counts in app"
 internal fun liveFaceText(text: String, connected: Boolean, redact: Boolean): String =
     if (redact && connected) LIVE_GENERIC_TEXT else text
 
+/** [text] with the beacon's low battery after it (AcabBleManager.glanceBattery; null adds
+ *  nothing). On the generic face too: it says nothing about what was detected. iOS twin:
+ *  GlanceBattery on the Live Mode banner. */
+internal fun withLowBattery(text: String, battery: Int?): String =
+    if (battery == null) text else "$text · battery $battery%"
+
 /**
  * Drive-mode foreground service. Keeps the BLE link alive in the background (the manager
  * is a process singleton) and posts an ongoing "glanceable counter" notification , a live
@@ -106,9 +112,10 @@ class AcabLinkService : Service() {
         val redact: Boolean,
         val text: String,
         val breakdown: String,
+        val battery: Int? = null,
     ) {
         fun fingerprint(): String = if (!drive) "ota|$redact|$text"
-        else "$connected|$total|$redact|$text|$breakdown"
+        else "$connected|$total|$redact|$text|$breakdown|$battery"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -205,7 +212,8 @@ class AcabLinkService : Service() {
         val connected = inp.state == ConnState.READY
         val breakdown = breakdownOf(counts, cats)
         val text = textOf(connected, total, inp.nearby.newestByCategory, cats)
-        return RenderedFace(true, connected, total, inp.redact, text, breakdown)
+        return RenderedFace(true, connected, total, inp.redact, text, breakdown,
+            if (connected) ble.glanceBattery else null)
     }
 
     /** Headline count: the sum over the buckets this surface actually lists. Was dets.size,
@@ -308,7 +316,7 @@ class AcabLinkService : Service() {
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_beacons)
             .setContentTitle("LIVE MODE")
-            .setContentText(liveFaceText(face.text, face.connected, face.redact))
+            .setContentText(withLowBattery(liveFaceText(face.text, face.connected, face.redact), face.battery))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -318,7 +326,7 @@ class AcabLinkService : Service() {
         // The expanded shade keeps the per-category tally, the analog of the iOS tile row, unless
         // the switch is on (liveFaceText).
         if (!face.redact && face.connected && face.breakdown.isNotEmpty()) {
-            b.setStyle(NotificationCompat.BigTextStyle().bigText("${face.text}\n${face.breakdown}"))
+            b.setStyle(NotificationCompat.BigTextStyle().bigText("${withLowBattery(face.text, face.battery)}\n${face.breakdown}"))
         }
         // Lock screen: always PRIVATE with the generic public face, so the system's own
         // "sensitive notifications" setting also applies. Never PUBLIC, which overrode a user who
@@ -326,7 +334,7 @@ class AcabLinkService : Service() {
         // on that setting: it makes the text itself generic (liveFaceText) and drops the chip's
         // count (promoteIfSupported).
         b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        b.setPublicVersion(buildPublic(tap))
+        b.setPublicVersion(buildPublic(tap, face.battery))
         promoteIfSupported(b, face.total, face.connected, face.redact)
         return b.build()
     }
@@ -358,12 +366,12 @@ class AcabLinkService : Service() {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .build()
 
-    /** The redacted lock-screen face: no counts, no breakdown - just "active". */
-    private fun buildPublic(tap: PendingIntent): Notification =
+    /** The redacted lock-screen face: no counts, no breakdown - just "active", and a low battery. */
+    private fun buildPublic(tap: PendingIntent, battery: Int?): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_beacons)
             .setContentTitle("LIVE MODE")
-            .setContentText(LIVE_GENERIC_TEXT)
+            .setContentText(withLowBattery(LIVE_GENERIC_TEXT, battery))
             .setOngoing(true)
             .setShowWhen(false)
             .setContentIntent(tap)

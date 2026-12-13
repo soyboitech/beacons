@@ -51,8 +51,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicBoolean
@@ -2790,6 +2792,11 @@ class AcabBleManager(private val context: Context) {
         _status.value = s
     }
 
+    /** The battery percent the home widget and the Live Mode notification show: only while the
+     *  charge suggestion shows, so from 20% down and never while charging. TWIN: iOS
+     *  BLEManager.glanceBattery. */
+    val glanceBattery: Int? get() = if (_batteryAdvice.value == null) null else _status.value?.battery
+
     private val _deviceName = MutableStateFlow<String?>(null)
     val deviceName: StateFlow<String?> = _deviceName.asStateFlow()
 
@@ -4447,6 +4454,7 @@ class AcabBleManager(private val context: Context) {
             .putString(BeaconsWidgetProvider.KEY_LAST_TYPE, lastType)
             .putLong(BeaconsWidgetProvider.KEY_LAST_AT, lastAt)
             .putBoolean(BeaconsWidgetProvider.KEY_CONNECTED, _state.value == ConnState.READY)
+            .putInt(BeaconsWidgetProvider.KEY_BATTERY, glanceBattery ?: -1)
             .putInt(BeaconsWidgetProvider.KEY_DAY, today.toInt())
             .putString(
                 BeaconsWidgetProvider.KEY_PROCESS_GENERATION,
@@ -4469,7 +4477,9 @@ class AcabBleManager(private val context: Context) {
     @OptIn(FlowPreview::class)
     private fun startWidgetFeed() {
         scope.launch {
-            combine(_detections, _state) { _, _ -> }
+            // The battery alone, not every status: a frame lands every few seconds and each pass
+            // below walks the store.
+            combine(_detections, _state, _status.map { glanceBattery }.distinctUntilChanged()) { _, _, _ -> }
                 .sample(WIDGET_SAMPLE_MS)
                 .collect { updateWidget() }
         }

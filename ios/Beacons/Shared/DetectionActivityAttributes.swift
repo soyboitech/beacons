@@ -64,17 +64,22 @@ struct DetectionActivityAttributes {
         /// [] means every detector is genuinely off and renders no columns at all.
         var enabled: [String]?
 
+        /// The beacon's battery percent while it is low (BLEManager.glanceBattery), else nil.
+        var battery: Int?
+
         /// Decoded with defaults so an activity STARTED BY A PREVIOUS BUILD still decodes.
         /// ActivityKit hands back the ContentState it persisted; `cameras` and `enabled` were
         /// added 2026-07-31, and synthesised Codable would have thrown `keyNotFound` on that
         /// older payload, which is exactly the path adoptExisting() takes on launch. The result
         /// would have been a live drive-mode activity the app could no longer adopt or end.
         init(alpr: Int, drones: Int, bodyCams: Int, trackers: Int, glasses: Int, cameras: Int,
-             lastKind: String, lastSeen: Date, connected: Bool, redact: Bool, enabled: [String]?) {
+             lastKind: String, lastSeen: Date, connected: Bool, redact: Bool, enabled: [String]?,
+             battery: Int? = nil) {
             self.alpr = alpr; self.drones = drones; self.bodyCams = bodyCams
             self.trackers = trackers; self.glasses = glasses; self.cameras = cameras
             self.lastKind = lastKind; self.lastSeen = lastSeen
             self.connected = connected; self.redact = redact; self.enabled = enabled
+            self.battery = battery
         }
 
         init(from decoder: Decoder) throws {
@@ -90,6 +95,7 @@ struct DetectionActivityAttributes {
             connected = try c.decodeIfPresent(Bool.self, forKey: .connected) ?? true
             redact   = try c.decodeIfPresent(Bool.self, forKey: .redact) ?? true
             enabled  = try c.decodeIfPresent([String].self, forKey: .enabled)   // absent -> nil = unknown
+            battery  = try c.decodeIfPresent(Int.self, forKey: .battery)
         }
 
         /// Sum of the buckets actually RENDERED, not of every bucket counted.
