@@ -397,7 +397,8 @@ final class BeaconPresentationTests: XCTestCase {
         }
         let board = rows(.board)
         XCTAssertEqual(board, [.hero, .uptime, .detections, .detectionHeader, .scanRadios, .detectors,
-                               .desert, .onBoardHeader, .alerts, .boardLED, .firmware, .managedDevices,
+                               .desert, .onBoardHeader, .findBeacon, .alerts, .boardLED, .firmware,
+                               .managedDevices,
                                .disconnect, .powerOff])
         XCTAssertEqual(rows(.board, mesh: true), board.filter { $0 != .alerts }, "no buzzer, no Alerts row")
         XCTAssertEqual(rows(.board, fw: false), board.filter { $0 != .firmware }, "the banner replaces the row")
@@ -419,9 +420,9 @@ final class BeaconPresentationTests: XCTestCase {
             BeaconRowGroup(id: 0, header: nil, rows: [.hero]),
             BeaconRowGroup(id: 1, header: nil, rows: [.uptime, .detections]),
             BeaconRowGroup(id: 2, header: .detectionHeader, rows: [.scanRadios, .detectors, .desert]),
-            BeaconRowGroup(id: 3, header: .onBoardHeader, rows: [.alerts, .boardLED, .firmware, .managedDevices]),
+            BeaconRowGroup(id: 3, header: .onBoardHeader, rows: [.findBeacon, .alerts, .boardLED, .firmware, .managedDevices]),
             BeaconRowGroup(id: 4, header: nil, rows: [.disconnect, .powerOff])])
-        XCTAssertEqual(beaconRowGroups(rows(.board, mesh: true))[3].rows, [.boardLED, .firmware, .managedDevices])
+        XCTAssertEqual(beaconRowGroups(rows(.board, mesh: true))[3].rows, [.findBeacon, .boardLED, .firmware, .managedDevices])
         XCTAssertEqual(beaconRowGroups(board).map(\.isCardGroup), [true, true, false, false, false])
         XCTAssertFalse(beaconRowGroups(phone).contains { $0.isCardGroup })
         XCTAssertEqual(beaconRowGroups(phone).map(\.rows),

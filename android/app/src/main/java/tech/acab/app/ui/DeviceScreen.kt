@@ -49,6 +49,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Bolt
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Lightbulb
@@ -73,6 +75,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -167,6 +170,7 @@ import tech.acab.app.ble.connectedBoardKind
 import tech.acab.app.ble.boardMuteEntries
 import tech.acab.app.ble.starsOnBoard
 import tech.acab.app.ble.muteCoversPowerCues
+import tech.acab.app.ble.playsFindSound
 import tech.acab.app.ble.renderBoardCopy
 import tech.acab.app.ble.unrepresentedBoardRuleCount
 import tech.acab.app.model.BatteryAdvice
@@ -739,7 +743,7 @@ internal fun alertRestoreIsOffered(demoMode: Boolean, pending: AlertMode?): Bool
  *  Android has no disconnect / power-off rows (overflow items, beaconOverflowItems). */
 internal enum class BeaconRowId {
     HERO, UPTIME, DETECTIONS, DETECTION_HEADER, SCAN_RADIOS, DETECTORS, DESERT, ON_BOARD_HEADER,
-    ALERTS, BOARD_LED, FIRMWARE, MANAGED_DEVICES,
+    FIND_BEACON, ALERTS, BOARD_LED, FIRMWARE, MANAGED_DEVICES,
     NOTIFICATIONS, LIVE_MODE, DISPLAY, SYSTEM_READINESS, IMPROVE_DETECTION, HELP_SUPPORT, ABOUT, SAVED_LOG,
 }
 
@@ -762,7 +766,7 @@ internal fun beaconRows(
         BeaconSegment.BOARD -> {
             addAll(listOf(BeaconRowId.HERO, BeaconRowId.UPTIME, BeaconRowId.DETECTIONS,
                 BeaconRowId.DETECTION_HEADER, BeaconRowId.SCAN_RADIOS, BeaconRowId.DETECTORS,
-                BeaconRowId.DESERT, BeaconRowId.ON_BOARD_HEADER))
+                BeaconRowId.DESERT, BeaconRowId.ON_BOARD_HEADER, BeaconRowId.FIND_BEACON))
             if (!meshBoard) add(BeaconRowId.ALERTS)
             add(BeaconRowId.BOARD_LED)
             if (firmwareVisible) add(BeaconRowId.FIRMWARE)
@@ -786,8 +790,8 @@ internal fun beaconSectionKey(id: BeaconRowId): Int = when (id) {
     BeaconRowId.HERO -> 0
     BeaconRowId.UPTIME, BeaconRowId.DETECTIONS -> 1
     BeaconRowId.DETECTION_HEADER, BeaconRowId.SCAN_RADIOS, BeaconRowId.DETECTORS, BeaconRowId.DESERT -> 2
-    BeaconRowId.ON_BOARD_HEADER, BeaconRowId.ALERTS, BeaconRowId.BOARD_LED, BeaconRowId.FIRMWARE,
-    BeaconRowId.MANAGED_DEVICES -> 3
+    BeaconRowId.ON_BOARD_HEADER, BeaconRowId.FIND_BEACON, BeaconRowId.ALERTS, BeaconRowId.BOARD_LED,
+    BeaconRowId.FIRMWARE, BeaconRowId.MANAGED_DEVICES -> 3
     BeaconRowId.NOTIFICATIONS, BeaconRowId.LIVE_MODE, BeaconRowId.DISPLAY -> 5
     BeaconRowId.SYSTEM_READINESS, BeaconRowId.IMPROVE_DETECTION, BeaconRowId.HELP_SUPPORT, BeaconRowId.ABOUT -> 6
     BeaconRowId.SAVED_LOG -> 7
@@ -831,8 +835,8 @@ internal fun beaconGroupIntro(key: Int, meshBoard: Boolean, demo: Boolean, devic
     when (key) {
         beaconSectionKey(BeaconRowId.SCAN_RADIOS) -> "radios, detectors, desert mode, and the offline buffer."
         beaconSectionKey(BeaconRowId.BOARD_LED) ->
-            if (meshBoard) "the board light, firmware, and managed devices."
-            else "alerts, the board light, firmware, and managed devices."
+            if (meshBoard) "find it, the board light, firmware, and managed devices."
+            else "find it, alerts, the board light, firmware, and managed devices."
         beaconSectionKey(BeaconRowId.NOTIFICATIONS) -> "notifications, Live Mode, and display for this $deviceWord."
         beaconSectionKey(BeaconRowId.HELP_SUPPORT) ->
             if (demo) "help, support, and about this app."
@@ -901,7 +905,9 @@ private val BOARD_GATED_PAGES = setOf(BeaconRowId.SCAN_RADIOS, BeaconRowId.DETEC
     BeaconRowId.DESERT, BeaconRowId.BOARD_LED)
 
 /** Every page behind a BOARD-segment row. A switch to the other segment drops a pending one. */
-private val BOARD_SEGMENT_PAGES = BOARD_GATED_PAGES + setOf(BeaconRowId.FIRMWARE, BeaconRowId.MANAGED_DEVICES)
+private val BOARD_SEGMENT_PAGES = BOARD_GATED_PAGES + setOf(BeaconRowId.FIRMWARE, BeaconRowId.MANAGED_DEVICES,
+    // Not gated: losing the link is part of looking for the beacon (FindBeaconContent).
+    BeaconRowId.FIND_BEACON)
 
 /** Which pushed page draws. A board page draws only while board controls are available (the twin of
  *  the retired fold collapse, and what keeps the in-page restore offer and the detached panel from
@@ -921,6 +927,7 @@ internal fun beaconPageToDraw(page: BeaconRowId?, listed: Collection<BeaconRowId
 private fun beaconPageTitle(id: BeaconRowId): String? = when (id) {
     BeaconRowId.SCAN_RADIOS -> "Scan radios"
     BeaconRowId.DETECTORS -> "Detectors"
+    BeaconRowId.FIND_BEACON -> "Find beacon"
     BeaconRowId.ALERTS -> "Alerts"
     BeaconRowId.DESERT -> "Desert mode + buffer"
     BeaconRowId.BOARD_LED -> "Board LED"
@@ -2327,6 +2334,9 @@ internal fun DeviceScreen(
         when (id) {
             BeaconRowId.SCAN_RADIOS -> radiosContent()
             BeaconRowId.DETECTORS -> detectorsContent()
+            BeaconRowId.FIND_BEACON -> FindBeaconContent(ble, demo = demo,
+                connected = demo || connectionPresentation.connected, reconnecting = reconnecting,
+                status = status, soundEnabled = boardControlsAvailable)
             BeaconRowId.ALERTS -> alertsContent()
             BeaconRowId.DESERT -> {
                 desertContent()
@@ -2396,6 +2406,14 @@ internal fun DeviceScreen(
             BeaconRowId.DESERT -> BeaconLinkRow(title,
                 if (boardControlsAvailable) desertBufKicker else unavailableBoardKicker, Icons.Filled.Landscape,
                 onClick = if (boardControlsAvailable) ({ page = id }) else null)
+            // The tap plays the sound, not the page: a rotation recomposes the page. TWIN: iOS
+            // FindBeaconCard.opened.
+            BeaconRowId.FIND_BEACON -> BeaconLinkRow(title,
+                if (boardControlsAvailable) "SOUND + SIGNAL" else unavailableBoardKicker, Icons.Filled.GpsFixed,
+                onClick = if (boardControlsAvailable) ({
+                    page = id
+                    if (playsFindSound(status?.version, status?.psnd)) ble.playFindSound()
+                }) else null)
             BeaconRowId.ALERTS -> BeaconLinkRow(title,
                 if (boardControlsAvailable) alertsKicker else unavailableBoardKicker, Icons.Filled.Notifications,
                 onClick = if (boardControlsAvailable) ({ page = id }) else null)
@@ -4187,6 +4205,64 @@ private fun ReadinessRow(label: String, value: String, valueColor: Color) {
         Text(value, style = MaterialTheme.typography.labelLarge, color = valueColor)
     }
 }
+
+/** The Find beacon page: the row that opens it plays the board's find sound once, and the readout
+ *  shows how strongly THIS phone hears the beacon. The other way round from FinderScreen, where the
+ *  beacon hears a tag. The page stays open when the link drops, because walking back into range is
+ *  how the search goes on. TWIN: iOS FinderView.swift `FindBeaconCard`. */
+@Composable
+private fun FindBeaconContent(ble: AcabBleManager, demo: Boolean, connected: Boolean, reconnecting: Boolean,
+    status: DeviceStatus?, soundEnabled: Boolean) {
+    val playsSound = demo || playsFindSound(status?.version, status?.psnd)
+    // False once the search is over (disconnected, Bluetooth off, sample data left). The connect
+    // screen then covers this page without removing it.
+    val searching = connected || reconnecting
+    val live by ble.linkRssi.collectAsState()
+    val trend = if (demo) FIND_BEACON_SAMPLE_TREND else live
+    val view = LocalView.current
+    DisposableEffect(searching) {
+        view.keepScreenOn = searching
+        onDispose { view.keepScreenOn = false }
+    }
+    LaunchedEffect(searching) {
+        if (!searching) return@LaunchedEffect
+        ble.clearLinkRssi()
+        while (true) {
+            ble.readLinkRssi()
+            delay(1_000)
+        }
+    }
+    val note: @Composable (String) -> Unit = {
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        FinderReadout(trend.lastOrNull(), trend, tint = MaterialTheme.colorScheme.primary,
+            stale = !connected || trend.isEmpty(), demo = demo)
+        if (playsSound) {
+            Button(onClick = { ble.playFindSound() }, enabled = soundEnabled, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Play Sound")
+            }
+        } else if (connected && status != null)   // null for a moment after a reconnect
+            note(if (status.isMeshDetect) FIND_BEACON_NO_BUZZER else FIND_BEACON_NEEDS_FIRMWARE)
+        if (!connected) note(FIND_BEACON_OUT_OF_RANGE)
+        Kicker(STATUS_NO_DIRECTION_CAPTION)
+        note(if (playsSound) "$FIND_BEACON_HINT $FIND_BEACON_SOUND_HINT" else FIND_BEACON_HINT)
+    }
+}
+
+/** TWINS: iOS FinderView.swift findBeaconHint, findBeaconSoundHint, findBeaconOutOfRange,
+ *  findBeaconNoBuzzer, findBeaconNeedsFirmware and findBeaconSampleTrend. */
+private const val FIND_BEACON_HINT =
+    "Walk around with your phone. The number climbs toward 0 as you get closer."
+private const val FIND_BEACON_SOUND_HINT = "The sound plays at full volume, even when alerts are muted."
+private const val FIND_BEACON_OUT_OF_RANGE =
+    "The beacon is out of range or off. Walk back to where the number was highest, and it picks up again when the beacon reconnects."
+private const val FIND_BEACON_NO_BUZZER = "This board has no buzzer, so follow the signal."
+private const val FIND_BEACON_NEEDS_FIRMWARE =
+    "Playing a sound needs beacon firmware 2.3.0 or later. The signal works on any version."
+private val FIND_BEACON_SAMPLE_TREND = listOf(-84, -82, -83, -78, -75, -76, -71, -66, -67, -62, -58)
 
 @Composable
 private fun ReadinessAction(

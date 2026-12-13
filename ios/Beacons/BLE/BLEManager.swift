@@ -6027,6 +6027,24 @@ final class BLEManager: NSObject, ObservableObject {
         writeConfig(["focus": mac?.lowercased() ?? ""])
     }
 
+    /// What the Find beacon page draws. Filled by readLinkRssi, about once a second while it is open.
+    let linkSignal = LinkSignal()
+
+    /// Ask for one reading of how strongly this device hears the beacon (didReadRSSI).
+    /// TWIN: Android AcabBleManager.readLinkRssi.
+    func readLinkRssi() {
+        guard let peripheral, peripheral.state == .connected else { return }
+        peripheral.readRSSI()
+    }
+
+    /// Play the board's loud find sound once. A command, not a setting, so sample mode never sends
+    /// it. Only a board with DeviceStatus.playsFindSound makes a sound. TWIN: Android
+    /// AcabBleManager.playFindSound.
+    func playFindSound() {
+        guard !demoMode else { return }
+        writeConfig(["find": true])
+    }
+
     /// Erase the board's stored buffer. The board restarts its record sequence from 1 after a
     /// wipe, so reset our replay cursor to 0. A stale-high cursor would skip every post-erase
     /// record on the next reconnect and the fresh buffer would be lost.
@@ -8749,6 +8767,11 @@ extension BLEManager: CBCentralManagerDelegate {
 // MARK: - CBPeripheralDelegate
 
 extension BLEManager: CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        guard error == nil, peripheral === self.peripheral else { return }
+        linkSignal.add(RSSI.intValue)
+    }
+
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         BLETrace.log("didDiscoverServices \(peripheral.services?.map { BLETrace.name($0.uuid) } ?? []) " +
                      BLETrace.err(error))
