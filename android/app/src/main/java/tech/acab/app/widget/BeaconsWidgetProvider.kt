@@ -5,6 +5,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +47,8 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tech.acab.app.MainActivity
 import tech.acab.app.R
@@ -60,10 +65,18 @@ private class BeaconsGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val summary = Summary.read(context)
-        provideContent { WidgetContent(context, summary) }
+        provideContent {
+            // Read inside the composition. updateAll() on a widget that rendered in about the last
+            // 45 s only nudges its live Glance session and never re-runs provideGlance, so a summary
+            // read out here stayed on screen through later changes (a percent while charging).
+            val version by summaryVersion.collectAsState()
+            WidgetContent(context, remember(version) { Summary.read(context) })
+        }
     }
 }
+
+/** Bumped on every re-render request, so a live Glance session reads the summary again. */
+private val summaryVersion = MutableStateFlow(0)
 
 class BeaconsWidgetProvider : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = BeaconsGlanceWidget()
@@ -106,6 +119,8 @@ class BeaconsWidgetProvider : GlanceAppWidgetReceiver() {
         const val KEY_LAST_AT = "w_lastAt"
         const val KEY_CONNECTED = "w_connected"
         const val KEY_DAY = "w_day"
+        /** The beacon's battery percent while it is low (AcabBleManager.glanceBattery), else -1. */
+        const val KEY_BATTERY = "w_battery"
         const val KEY_CAT_PREFIX = "w_c_"
         const val KEY_PROCESS_GENERATION = "w_processGeneration"
         val CAT_TOKENS = listOf("ALPR", "DRONE", "BODY", "TRACKER", "GLASSES", "CAMERA")
@@ -150,6 +165,11 @@ class BeaconsWidgetProvider : GlanceAppWidgetReceiver() {
         fun refresh(context: Context) {
             val app = context.applicationContext
             if (!isPlaced(app)) return
+            rerender(app)
+        }
+
+        private fun rerender(app: Context) {
+            summaryVersion.update { it + 1 }
             updateScope.launch { BeaconsGlanceWidget().updateAll(app) }
         }
 
@@ -206,7 +226,7 @@ class BeaconsWidgetProvider : GlanceAppWidgetReceiver() {
                 prefs.getInt(KEY_DAY, 0) == day &&
                 prefs.getString(KEY_PROCESS_GENERATION, null) == processGeneration &&
                 CAT_TOKENS.none { prefs.contains(KEY_CAT_PREFIX + it) }
-            if (isPlaced(app)) updateScope.launch { BeaconsGlanceWidget().updateAll(app) }
+            if (isPlaced(app)) rerender(app)
         }
     }
 }
@@ -226,6 +246,7 @@ private data class Summary(
     val lastType: String,
     val lastAt: Long,
     val categories: List<Pair<String, Int>>,
+    val battery: Int? = null,   // the low percent, null when there is none to show
 ) {
     companion object {
         fun read(context: Context): Summary {
@@ -248,6 +269,7 @@ private data class Summary(
                     val n = if (fresh) prefs.getInt(BeaconsWidgetProvider.KEY_CAT_PREFIX + token, 0) else 0
                     if (n > 0) token to n else null
                 },
+                battery = prefs.getInt(BeaconsWidgetProvider.KEY_BATTERY, -1).takeIf { it >= 0 },
             )
         }
     }
@@ -258,6 +280,7 @@ private data class WidgetPalette(
     val text: ColorProvider,
     val dim: ColorProvider,
     val accent: ColorProvider,
+    val warn: ColorProvider,
 )
 
 // Every color goes through the day/night ColorProvider overload so the launcher re-resolves
@@ -269,6 +292,7 @@ private val palette = WidgetPalette(
     text = ColorProvider(day = Color(0xFF271F21), night = Color(0xFFF4EEF0)),
     dim = ColorProvider(day = Color(0xFF685E61), night = Color(0xFFA99EA1)),
     accent = ColorProvider(day = Color(0xFFD52D25), night = Color(0xFFFF4B40)),
+    warn = ColorProvider(day = Color(0xFF8A5A00), night = Color(0xFFF2B53C)),
 )
 
 @Composable
@@ -293,6 +317,18 @@ private fun WidgetContent(context: Context, summary: Summary) {
             Text(if (summary.connected) "● CONNECTED" else "○ NOT CONNECTED",
                 style = TextStyle(color = if (summary.connected) colors.accent else colors.dim,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold))
+            if (summary.connected && summary.battery != null) {
+                Spacer(GlanceModifier.defaultWeight())
+                Image(
+                    provider = ImageProvider(R.drawable.ic_w_battery),
+                    contentDescription = "beacon battery",
+                    modifier = GlanceModifier.size(12.dp),
+                    colorFilter = ColorFilter.tint(colors.warn),
+                )
+                Spacer(GlanceModifier.width(3.dp))
+                Text("${summary.battery}%", style = TextStyle(color = colors.warn,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold))
+            }
         }
         Spacer(GlanceModifier.height(if (short) 4.dp else 8.dp))
         Row(verticalAlignment = Alignment.Vertical.Bottom) {

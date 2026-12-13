@@ -164,6 +164,9 @@ final class LiveActivityController {
     func setConnected(_ connected: Bool) {
         guard isRunning else { return }
         latest.connected = connected
+        // The link's battery went with it: without this a reconnect shows the old percent until the
+        // next coalesced push, on a board that may be charging by now.
+        if !connected { latest.battery = nil }
         push()
     }
 

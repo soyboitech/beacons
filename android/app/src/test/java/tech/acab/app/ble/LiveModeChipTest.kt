@@ -37,4 +37,10 @@ class LiveModeChipTest {
             liveFaceText("last ALPR 2m ago", connected = true, redact = false))
         assertEquals("Reconnecting…", liveFaceText("Reconnecting…", connected = false, redact = true))
     }
+
+    @Test fun aLowBatteryFollowsTheLineAndNothingElseDoes() {
+        assertEquals("no detections · battery 18%", withLowBattery("no detections", 18))
+        assertEquals("a 0% reading still shows", "no detections · battery 0%", withLowBattery("no detections", 0))
+        assertEquals("no detections", withLowBattery("no detections", null))
+    }
 }

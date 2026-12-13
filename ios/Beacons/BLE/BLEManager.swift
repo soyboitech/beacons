@@ -2089,13 +2089,24 @@ final class BLEManager: NSObject, ObservableObject {
             // on that drop too (AcabBleManager.cleanup), so the two can differ there.
             guard let status else {
                 if batteryAdvice != nil { batteryAdvice = nil }
+                glanceBattery = nil   // no repaint needed: both surfaces draw it only while connected
                 return
             }
             let advice = Beacons.batteryAdvice(percent: status.battery, charging: status.charging,
                                                previous: batteryAdvice)
             if advice != batteryAdvice { batteryAdvice = advice }
+            let glance = advice == nil ? nil : status.battery
+            if glance != glanceBattery {
+                glanceBattery = glance
+                if driveModeOn { liveActivity.update(liveState()) }
+                writeWidgetSummary()
+            }
         }
     }
+    /// The battery percent the home widget and the Live Mode banner show: only while the charge
+    /// suggestion shows, so from 20% down and never while charging. TWIN: android
+    /// AcabBleManager.glanceBattery.
+    private var glanceBattery: Int?
     /// The charge suggestion for the board's battery (`batteryAdvice(percent:charging:previous:)`),
     /// set by `status`'s observer and published only on a change. It lives exactly as long as
     /// `status` and is cleared with it. TWIN: android AcabBleManager.batteryAdvice.
@@ -4145,7 +4156,8 @@ final class BLEManager: NSObject, ObservableObject {
                      lastKind: lastLiveKind, lastSeen: lastLiveSeen,
                      connected: connectionState == .connected || demoMode,
                      redact: redactLockScreen,
-                     enabled: enabledWidgetCategories())
+                     enabled: enabledWidgetCategories(),
+                     battery: glanceBattery)
     }
 
     // MARK: - Home-screen widget summary (App Group shared store)
@@ -4204,6 +4216,7 @@ final class BLEManager: NSObject, ObservableObject {
     private struct WidgetSummarySnapshot: Equatable {
         let day: Int; let count: Int; let lastType: String
         let lastAt: Double; let connected: Bool; let cats: [Int]; let redact: Bool
+        let battery: Int?
     }
     #if DEBUG
     /// Peripherals already described by the scan trace, so it logs once each instead of once per
@@ -4311,7 +4324,7 @@ final class BLEManager: NSObject, ObservableObject {
         // the tour's preview switch drives the tour's widget and exitDemo's forced write puts the
         // real value back.
         let redact = settingsRedactLockScreen
-        // Snapshot FIRST, then decide. Its fields are exactly the twelve values written below, so
+        // Snapshot FIRST, then decide. Its fields are exactly the thirteen values written below, so
         // an unchanged snapshot proves every stored value is already current and every write would
         // be a no-op - the writes used to go out unconditionally and only the reload was gated.
         // The reload gate itself is unchanged and is the important one: reloading for identical
@@ -4319,7 +4332,7 @@ final class BLEManager: NSObject, ObservableObject {
         // was removed and re-added.
         let snapshot = WidgetSummarySnapshot(day: day, count: todayCount, lastType: lastType,
                                              lastAt: lastAt, connected: connected, cats: catCounts,
-                                             redact: redact)
+                                             redact: redact, battery: glanceBattery)
         guard force || snapshot != lastWidgetSnapshot else { return }
         lastWidgetSnapshot = snapshot
         d.set(todayCount, forKey: "w_countToday")
@@ -4328,6 +4341,7 @@ final class BLEManager: NSObject, ObservableObject {
         d.set(lastAt,     forKey: "w_lastAt")
         d.set(connected,  forKey: "w_connected")
         d.set(redact,     forKey: "w_redact")
+        d.set(glanceBattery, forKey: "w_battery")   // nil removes the key: nothing to show
         for (c, n) in zip(WidgetCategory.allCases, catCounts) { d.set(n, forKey: c.defaultsKey) }
         reloadWidgetSoon(force: force)
     }

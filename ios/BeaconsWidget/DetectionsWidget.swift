@@ -19,6 +19,8 @@ import SwiftUI
 //   w_redact     (Bool)   - the app's "Hide details on lock screen" setting
 //                           (BLEManager.settingsRedactLockScreen). True draws RedactedView in place
 //                           of every count and the last hit; absent reads false.
+//   w_battery    (Int)    - the beacon's battery percent while it is low (BLEManager.glanceBattery);
+//                           no key means nothing to show. Drawn only while w_connected is true.
 // The app calls WidgetCenter.shared.reloadAllTimelines() whenever it writes, so the
 // glance updates promptly on change; the 15-minute timeline policy below is only a
 // backstop so relative time and link state cannot drift too far while the app is idle.
@@ -31,6 +33,7 @@ private enum WK {
     static let lastAt     = "w_lastAt"
     static let connected  = "w_connected"
     static let redact     = "w_redact"
+    static let battery    = "w_battery"
 }
 
 /// Local day index (whole days since epoch in the device's current time zone). MUST match the
@@ -122,6 +125,8 @@ struct DetectionsEntry: TimelineEntry {
     let lastType: String
     let lastAt: Date?     // nil when there is no recorded last hit
     let connected: Bool
+    /// The low battery percent, nil when there is none to show or the board is not linked.
+    let battery: Int?
     /// w_redact: draw RedactedView instead of the counts and the last hit.
     let redact: Bool
     /// Today's per-category counts, same day-stamp rule as countToday. Only non-zero entries are
@@ -137,7 +142,7 @@ struct DetectionsProvider: TimelineProvider {
     /// Shown in the widget gallery and before the first read resolves.
     func placeholder(in context: Context) -> DetectionsEntry {
         DetectionsEntry(date: Date(), countToday: 0, lastType: "", lastAt: nil, connected: false,
-                        redact: false, categories: [])
+                        battery: nil, redact: false, categories: [])
     }
 
     func getSnapshot(in context: Context, completion: @escaping (DetectionsEntry) -> Void) {
@@ -175,7 +180,9 @@ struct DetectionsProvider: TimelineProvider {
               }
             : []
         return DetectionsEntry(date: Date(), countToday: count, lastType: type, lastAt: at,
-                               connected: connected, redact: redact, categories: cats)
+                               connected: connected,
+                               battery: connected ? d?.object(forKey: WK.battery) as? Int : nil,
+                               redact: redact, categories: cats)
     }
 }
 
@@ -191,15 +198,37 @@ private struct LinkDot: View {
     }
 }
 
-/// Lowercase "beacons" wordmark plus a link dot, the shared header for both sizes.
+/// The beacon's low battery, for the widget header and the Live Mode banner. Shown on the redacted
+/// faces too: it says nothing about what was detected.
+struct GlanceBattery: View {
+    let percent: Int
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "battery.25percent")
+            Text("\(percent)%").monospacedDigit()
+        }
+        .font(WidgetTheme.mono(10))
+        .foregroundStyle(WidgetTheme.amber)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("beacon battery \(percent) percent")
+    }
+}
+
+/// Lowercase "beacons" wordmark, the battery while it is low, and a link dot: the shared header
+/// for both sizes.
 private struct WidgetHeader: View {
     let connected: Bool
+    let battery: Int?
     var body: some View {
         HStack(spacing: 6) {
             Text("beacons")
                 .font(WidgetTheme.mono(11)).tracking(1.2)
                 .foregroundStyle(.white.opacity(0.6))
+                // Beside the battery it is a few points too wide for the smallest small widgets.
+                .lineLimit(1).minimumScaleFactor(0.6)
             Spacer(minLength: 4)
+            if let battery { GlanceBattery(percent: battery) }
             LinkDot(connected: connected)
         }
     }
@@ -267,7 +296,7 @@ private struct SmallView: View {
     let entry: DetectionsEntry
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            WidgetHeader(connected: entry.connected)
+            WidgetHeader(connected: entry.connected, battery: entry.battery)
             Spacer(minLength: 4)
             CountBlock(entry: entry, size: 46)
             Spacer(minLength: 6)
@@ -326,7 +355,7 @@ private struct MediumView: View {
     let entry: DetectionsEntry
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            WidgetHeader(connected: entry.connected)
+            WidgetHeader(connected: entry.connected, battery: entry.battery)
             HStack(alignment: .bottom, spacing: 16) {
                 CountBlock(entry: entry, size: 54)
                 Spacer(minLength: 0)
@@ -376,7 +405,7 @@ private struct RedactedView: View {
     let entry: DetectionsEntry
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            WidgetHeader(connected: entry.connected)
+            WidgetHeader(connected: entry.connected, battery: entry.battery)
             Spacer(minLength: 4)
             Image(systemName: "lock.fill")
                 .font(.system(size: 22, weight: .semibold))
