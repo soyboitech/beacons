@@ -1163,9 +1163,8 @@ class WebStagerFailureTests(unittest.TestCase):
         stager = self.web / "build-flasher.sh"
         stager.write_bytes((TOOLS.parents[1] / "web/build-flasher.sh").read_bytes())
         stager.chmod(0o755)
-        (self.firmware / "tools/release_tools.py").write_bytes(
-            (TOOLS / "release_tools.py").read_bytes()
-        )
+        # Nothing held back, whatever the real list says this release.
+        self.hold({})
         (self.firmware / "lib/acab_core/acab_version.h").write_text(
             '#define ACAB_FW_VERSION "2.0.6"\n', encoding="utf-8"
         )
@@ -1250,6 +1249,11 @@ class WebStagerFailureTests(unittest.TestCase):
             + [self.site_firmware / name for name in labels.values()]
             + [self.site_firmware / "firmware-latest.json"]
         )
+
+    def hold(self, builds) -> None:
+        (self.firmware / "tools/release_tools.py").write_text(
+            (TOOLS / "release_tools.py").read_text(encoding="utf-8")
+            + f"\nHELD_BUILDS = {builds!r}\n", encoding="utf-8")
 
     def snapshot(self):
         return {os.fspath(path): path.read_bytes() for path in self.served_paths}
@@ -1367,6 +1371,31 @@ class WebStagerFailureTests(unittest.TestCase):
                           (self.web / f"manifest-{env}.json").read_text())
         self.assertIn("beacons v2.0.6",
                       (self.web / "index.html").read_text())
+
+    def test_held_back_builds_are_left_exactly_as_published(self) -> None:
+        held = ("mesh-detect", "mesh-detect-ch1", "beacon-c5", "beacon-c5-devkitc")
+        self.hold({env: "1.0.0" for env in held})
+        (self.fake_home / ".platformio-c5").rmdir()   # no C5 build, so no C5 core dir either
+        (self.fake_bin / "pio").write_text(
+            '#!/bin/sh\nprintf "%s " "$@" >> "$PIO_MARKER"\n', encoding="utf-8")
+        self.install_key()
+        self.install_working_openssl()
+        before = self.snapshot()
+        entries = json.loads((self.site_firmware / "firmware-latest.json").read_text())["builds"]
+        proc = self.run_stager()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(self.pio_marker.read_text().split(), ["run", "-e", "oui-spy"])
+        changed = {Path(path).name for path, data in self.snapshot().items()
+                   if data != before[path]}
+        self.assertEqual(changed, {
+            "index.html", "manifest-oui-spy.json", "firmware-latest.json",
+            "acab-oui-spy-bootloader.bin", "acab-oui-spy-partitions.bin",
+            "acab-oui-spy-boot_app0.bin", "acab-oui-spy-app.bin",
+        })
+        latest = json.loads((self.site_firmware / "firmware-latest.json").read_text())["builds"]
+        self.assertEqual(latest["ACAB-ouispy"]["version"], "2.0.6")
+        for label in ("mesh-detect-ACAB", "mesh-detect-ACAB-ch1"):
+            self.assertEqual(latest[label], entries[label])
 
     def test_unsigned_mode_skips_even_a_wrong_signing_key(self) -> None:
         self.install_key()
