@@ -242,6 +242,19 @@ int main() {
     check("idle heartbeat pulses once the gate has committed (anti-vacuity)",
           acabHostLedLowWrites == 1);
 
+    // The find sound: the owner pressed a button to hear it, so nothing mutes it.
+    resetAudio(false, 0, true, false);
+    playFind();
+    check("find plays through the alert mute, power sounds off and volume 0",
+          acabHostNonzeroPwmWrites == 5 && acabHostLastPwmDuty == 0);
+    acabHostResetOutputs();
+    playPattern(ACAB_AXON_BODYCAM);
+    check("find does not leave the mute open behind it", acabHostNonzeroPwmWrites == 0);
+    gFindCue = true;                        // the alert task was suspended mid-find
+    alertsPowerDown();
+    check("a power-down that cuts off a find still obeys power sounds off",
+          acabHostNonzeroPwmWrites == 0);
+
     // ---- queued dispatch: reveal arming and per-type burst coalescing ----------------------
     // Nothing below touches the PWM spies: alertsSignal() hands the alert task a type and returns,
     // so the queue IS its output. The two decisions it makes on the way - spend the reveal on the
@@ -303,6 +316,16 @@ int main() {
     alertsLowBattery();
     check("the low-battery warning rides the queue as its own sentinel",
           nextQueued(&queued) && queued == ACAB_ALERT_LOW_BATTERY);
+    alertsBeepTest();
+    alertsFind();
+    alertsFind();
+    check("find goes ahead of what is already queued, once however often it is pressed",
+          nextQueued(&queued) && queued == ACAB_ALERT_FIND &&
+          nextQueued(&queued) && queued == ACAB_ALERT_TEST && !nextQueued(&queued));
+    playFind();
+    alertsFind();
+    check("once it has played, find can be pressed again",
+          nextQueued(&queued) && queued == ACAB_ALERT_FIND);
     check("nothing else was queued along the way", acabHostQueueDepth(gAlertQ) == 0);
 
     // ---- the [diag] line renders the sink-drop counters ------------------------------------

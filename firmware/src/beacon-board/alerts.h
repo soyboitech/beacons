@@ -7,7 +7,8 @@
  * detection-alert mute (alert mode, Desert), so the owner always hears the board turn on and
  * off. The low-battery warning and the battery-empty power-down (boards with a cell) are power
  * sounds too (owner decision 2026-12-09). The "psnd" setting is the one switch that silences
- * them. Volume 0 still silences every sound, and lights out still governs every LED path.
+ * them. Volume 0 still silences every sound except the find sound (2.3.0), and lights out still
+ * governs every LED path.
  */
 #ifndef ACAB_ALERTS_H
 #define ACAB_ALERTS_H
@@ -94,6 +95,11 @@ uint8_t alertsVolume();
 // Short preview beep at the current volume, so you can hear the level (the app
 // fires this when the volume slider is released). Silent while muted.
 void alertsBeepTest();
+
+// Find Beacon in the app (2.3.0): five loud notes so the owner can walk to the board. Full
+// loudness whatever the volume, alert mute, power sounds or Desert say, because the owner just
+// asked to hear it. Never blocks; ignored while one is already queued or playing.
+void alertsFind();
 
 // Onboard LED master on/off. On (default) = a slow idle "alive" heartbeat + the
 // detection flashes + the boot sweep, so a first-time board never looks dead. Off

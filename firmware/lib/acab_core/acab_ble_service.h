@@ -47,6 +47,7 @@
  *                      running. Absent key on old firmware = the two were one switch.
  *   {"buzzer":false}   mute detection and session sounds (the LED paths stay)
  *   {"psnd":false}     silence the startup/shutdown sounds, which ignore the buzzer mute (2.2.3)
+ *   {"find":true}      play the loud find sound once, through every mute and volume 0 (2.3.0)
  *   {"lat":32.79,"lon":-116.94}  push the phone's GPS (a private-channel Mesh-Detect uplink
  *                      tags it; the public build never does)
  *

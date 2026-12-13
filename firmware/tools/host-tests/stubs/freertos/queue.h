@@ -45,6 +45,13 @@ inline BaseType_t xQueueSend(QueueHandle_t queue, const void* item, TickType_t) 
     return pdTRUE;
 }
 
+inline BaseType_t xQueueSendToFront(QueueHandle_t queue, const void* item, TickType_t wait) {
+    if (xQueueSend(queue, item, wait) != pdTRUE) return pdFALSE;
+    queue->items.push_front(queue->items.back());
+    queue->items.pop_back();
+    return pdTRUE;
+}
+
 // pdFALSE on an empty queue models the TIMEOUT expiring, which is the branch alertTask uses for
 // its idle LED heartbeat. Nothing here blocks: no host test drives a queue from more than one
 // thread, and the caller owns the clock (see Arduino.h's settable millis()), so a real wait would
