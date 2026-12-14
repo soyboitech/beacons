@@ -19,7 +19,9 @@ from typing import Optional
 from release_tools import (
     ReleaseToolError,
     declared_versions,
+    load_changelog,
     parse_esp_app_desc,
+    release_has_note,
     require_manifest_builds,
     require_ota_signing_key_identity,
 )
@@ -105,6 +107,7 @@ def stage_rev_b(
     unsigned_usb_only: bool = False,
 ) -> None:
     check_site_contract(site_dir)
+    changes = load_changelog(firmware_dir)
     if not unsigned_usb_only:
         if signing_key is None:
             raise ReleaseToolError("the rev-B OTA signing key is missing")
@@ -167,6 +170,7 @@ def stage_rev_b(
     if not unsigned_usb_only and isinstance(rev_a.get("nrf"), dict):
         entry["nrf"] = copy.deepcopy(rev_a["nrf"])
     latest["builds"][REV_B_LABEL] = entry
+    latest["changes"] = changes
     latest["updated"] = datetime.date.today().isoformat()
 
     # The site owns the name its browser flasher shows, so keep it, as build-beacon-flasher.sh does
@@ -218,6 +222,12 @@ def main() -> int:
     try:
         check_site_contract(args.site_dir)
         if args.check_contract:
+            # Bad or forgotten notes stop a release before it builds.
+            changes = load_changelog(args.firmware_dir)
+            _, version = declared_versions(args.firmware_dir)
+            for label in ("beacon board", REV_B_LABEL):
+                if not release_has_note(changes, label, version):
+                    raise ReleaseToolError(f"web/changelog.json has no {version} note for {label}")
             print("rev-B sibling-site contract is present")
             return 0
         if args.boot_app0 is None:

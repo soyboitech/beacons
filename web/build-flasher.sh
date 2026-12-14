@@ -105,6 +105,19 @@ fi
 
 [ -n "$BOOT_APP0" ] || { echo "boot_app0.bin not found - build the firmware once first"; exit 1; }
 
+# The release notes are published with this cut: Pages serves web/changelog.json itself, and the
+# stamp below copies them into firmware-latest.json. Refuse a broken file before the build.
+"$PY" - "$FW" <<'PY'
+import os, sys
+sys.path.insert(0, os.path.join(sys.argv[1], "tools"))
+from release_tools import ReleaseToolError, load_changelog
+try:
+    load_changelog(sys.argv[1])
+except ReleaseToolError as exc:
+    print(f"!! {exc}", file=sys.stderr)
+    raise SystemExit(1)
+PY
+
 STAGE_TMP="$(mktemp -d)"
 STAGE_COMMITTED=0
 ROLLBACK_ARMED=0
@@ -382,8 +395,10 @@ if [ "$SIBLING_ACTIVE" = "1" ]; then
     is_held "$ENV" || cp "$PAYLOAD_DIR/$BN" "$SIBLING/$BN"
   done
 
-  "$PY" - "$VER" "$ROOT/web/firmware" "$SIBLING/firmware-latest.json" "$SIG_OUISPY" "$SIG_MESH" "$SIG_MESH_CH1" "$HELD" <<'PY'
+  "$PY" - "$VER" "$ROOT/web/firmware" "$SIBLING/firmware-latest.json" "$SIG_OUISPY" "$SIG_MESH" "$SIG_MESH_CH1" "$HELD" "$FW" <<'PY'
 import sys, json, hashlib, os, datetime
+sys.path.insert(0, os.path.join(sys.argv[8], "tools"))
+from release_tools import load_changelog
 ver, bindir, lpath = sys.argv[1], sys.argv[2], sys.argv[3]
 sigs = {"ACAB-ouispy": sys.argv[4], "mesh-detect-ACAB": sys.argv[5],
         "mesh-detect-ACAB-ch1": sys.argv[6]}
@@ -416,6 +431,7 @@ for label, binname in (("ACAB-ouispy", "acab-oui-spy-app.bin"),
     b["ota"] = bool(sigs[label])
     print("   %-18s %s  %d bytes  %s" %
           (label, ver, len(data), "signed" if sigs[label] else "UNSIGNED"))
+m["changes"] = load_changelog(sys.argv[8])
 m["updated"] = datetime.date.today().isoformat()
 json.dump(m, open(lpath, "w"), indent=2)
 open(lpath, "a").write("\n")

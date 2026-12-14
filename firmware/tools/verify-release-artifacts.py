@@ -50,6 +50,7 @@ from release_tools import (
     expected_version_for_artifact,
     filter_release_profile,
     held_version,
+    load_changelog,
     ota_rotation_for_versions,
     read_baked_ota_public_key_der,
     read_esp_app_desc,
@@ -59,6 +60,7 @@ from release_tools import (
     require_usb_only_manifest_build,
     read_nrf_dfu_application_version,
     read_nrf_source_version,
+    release_has_note,
 )
 from stage_beacon_revb import REV_B_FILES, REV_B_LABEL, REV_B_MANIFEST, check_site_contract
 
@@ -531,6 +533,36 @@ def web_footer_versions():
     return re.findall(r"beacons v([0-9][0-9A-Za-z.+-]*)", html)
 
 
+def check_changelog():
+    """One row: web/changelog.json is a valid set of release notes. Returns them, or None."""
+    try:
+        changes = load_changelog(FW)
+    except ReleaseToolError as exc:
+        check(False, f"web/changelog.json is valid ({exc})")
+        return None
+    check(True, "web/changelog.json is valid")
+    return changes
+
+
+def check_release_notes(manifest, images, shared_ver, beacon_ver):
+    """--production: the customer release notes are staged, and no build ships without one.
+
+    A held-back build keeps its published version, so this release owes it no note.
+    """
+    print("\nRELEASE NOTES  (web/changelog.json, shown by both apps and the flasher pages)")
+    changes = check_changelog()
+    if changes is None:
+        return
+    check(isinstance(manifest, dict) and manifest.get("changes") == changes,
+          "firmware-latest.json changes are exactly web/changelog.json's")
+    shipping = {(expected_project_for_artifact(p),
+                 expected_version_for_artifact(p, shared_ver, beacon_ver))
+                for p in images if not held_version(p)}
+    for label, version in sorted(shipping, key=str):
+        check(release_has_note(changes, label, version),
+              f"{label}: web/changelog.json has a note for {version}")
+
+
 def check_committed_web():
     """--committed: does web/, exactly as committed, agree with itself?
 
@@ -542,13 +574,14 @@ def check_committed_web():
     four parts at its chip's offsets and they exist, each manifest's version is the footer's (or its
     HELD_BUILDS version), and
     each app image's raw esp_app_desc carries its manifest's version and its artifact's project
-    name.
+    name. web/changelog.json, which the page reads, is valid.
     """
     print("\nCOMMITTED WEB FLASHER  (web/ as Pages serves it; no mtime, source or sibling read)")
     stamped = web_footer_versions()
     if stamped is not None:
         check(len(stamped) == 1,
               f"web/index.html footer advertises exactly one version, found {stamped}")
+    check_changelog()
     footer = stamped[0] if stamped and len(stamped) == 1 else None
     for env, manifest in check_web_manifests(footer, None).items():
         if manifest is None:
@@ -589,9 +622,9 @@ def main(argv=None, repo=None, site=None):
                            "script stays the lenient bench check it has always been.")
     mode.add_argument("--committed", action="store_true",
                       help="CI and Pages mode: check only that web/ as committed agrees with "
-                           "itself (manifest parts and offsets, image descriptors, page footer). "
-                           "Reads no mtime, no source version and no sibling; the other flags "
-                           "do not apply.")
+                           "itself (manifest parts and offsets, image descriptors, page footer, "
+                           "release notes). Reads no mtime, no source version and no sibling; the "
+                           "other flags do not apply.")
     ap.add_argument("--profile", choices=("beacon", "colonel-panic", "all"), default="all",
                     help="artifact family required in production mode (default: all)")
     ap.add_argument("--usb-only", action="store_true",
@@ -727,6 +760,8 @@ def main(argv=None, repo=None, site=None):
         except (OSError, ValueError) as exc:
             check(False, f"firmware-latest.json is readable ({exc})")
             m = {}
+        if args.production:
+            check_release_notes(m, images, shared_ver, beacon_ver)
         required_labels = required_ota_labels(args.profile) if args.production else []
         if required_labels:
             try:

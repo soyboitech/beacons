@@ -333,6 +333,130 @@ struct AlertRestorePanel: View {
     }
 }
 
+/// What the "what's new" popup shows. `version` and `board` are what Update Now is checked against
+/// (DeviceView.canInstall).
+struct FirmwareNotes: Identifiable {
+    /// The version the firmware list names for the board.
+    let version: String
+    let releases: [FirmwareManifest.Release]
+    /// The remembered board, which is the connected one whenever an update can start.
+    let board: UUID?
+    /// Opened by the card's Update button: the popup offers the update instead of a plain Done.
+    let offersUpdate: Bool
+    var id: String { version }
+}
+
+/// The "what's new" popup. Plain values in and one closure out. The notes are remote text, so every
+/// one is drawn verbatim: no Markdown, no links.
+/// TWIN: android DeviceScreen.kt, the same title, buttons and order.
+struct FirmwareNotesSheet: View {
+    let notes: FirmwareNotes
+    /// Update Now's live gate; a beacon that drops while this is open turns the button off.
+    let canUpdate: Bool
+    let update: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // The title scrolls with the notes: at the largest text sizes it would otherwise take
+            // the room the notes need. The buttons stay put under them.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(verbatim: "What's New in v\(notes.version)")
+                        .font(ACABTheme.font(.title2, weight: .semibold)).foregroundStyle(ACABTheme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(Array(notes.releases.enumerated()), id: \.offset) { (_: Int, release: FirmwareManifest.Release) in
+                        releaseNotes(release)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(onAppear: true)
+            #if targetEnvironment(macCatalyst)
+            MacSheetButtons(cancelTitle: notes.offersUpdate ? "Not Now" : nil, cancel: { dismiss() },
+                            defaultTitle: notes.offersUpdate ? "Update Now" : "Done",
+                            defaultEnabled: canUpdate || !notes.offersUpdate,
+                            defaultAction: { if notes.offersUpdate { updateNow() } else { dismiss() } })
+                .footer
+            #else
+            // Side by side where the words fit, which keeps room for the notes in a short window.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { buttons(wrap: false) }
+                VStack(spacing: 10) { buttons(wrap: true) }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .overlay(alignment: .top) { Divider().overlay(ACABTheme.line) }
+            #endif
+        }
+        #if targetEnvironment(macCatalyst)
+        .macFittedSheet(width: 480)
+        .background(ACABTheme.bg.ignoresSafeArea())
+        #endif
+        .preferredColorScheme(.dark)
+        // Half height leaves too little over the buttons at the accessibility text sizes.
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(ACABTheme.bg)
+    }
+
+    private func updateNow() {
+        update()
+        dismiss()
+    }
+
+    private func releaseNotes(_ release: FirmwareManifest.Release) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if notes.releases.count > 1 {
+                Text(verbatim: "v\(release.version)")
+                    .font(ACABTheme.font(.subheadline, weight: .semibold)).foregroundStyle(ACABTheme.dim)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            ForEach(Array(release.notes.enumerated()), id: \.offset) { (_: Int, note: FirmwareManifest.Note) in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: "\u{2022}").foregroundStyle(ACABTheme.accentText).accessibilityHidden(true)
+                    Text(verbatim: note.text).foregroundStyle(ACABTheme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(ACABTheme.font(.body))
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    #if !targetEnvironment(macCatalyst)
+    /// `wrap` lets a title take two lines, for the stacked pair at the largest text sizes.
+    @ViewBuilder private func buttons(wrap: Bool) -> some View {
+        if notes.offersUpdate {
+            button("Update Now", ink: ACABTheme.onAccent, fill: ACABTheme.tint, wrap: wrap, action: updateNow)
+                .disabled(!canUpdate)
+                .accessibilityHint(canUpdate
+                    ? "Starts the firmware update."
+                    : "Available after the secure beacon link and board status return.")
+            button("Not Now", ink: ACABTheme.dim, fill: ACABTheme.bg3, wrap: wrap) { dismiss() }
+        } else {
+            button("Done", ink: ACABTheme.onAccent, fill: ACABTheme.tint, wrap: wrap) { dismiss() }
+        }
+    }
+
+    private func button(_ title: String, ink: Color, fill: Color, wrap: Bool,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(ACABTheme.font(.body, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: !wrap, vertical: true)
+                .foregroundStyle(ink)
+                .padding(.horizontal, 12).padding(.vertical, 13).frame(maxWidth: .infinity)
+                .background(fill, in: RoundedRectangle(cornerRadius: ACABTheme.radiusSm, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
+}
+
 /// The Beacon tab's two segments: the board's own settings and this phone's. Session state with
 /// `.board` as the default; it is never written to defaults, so a relaunch starts on `.board`.
 /// TWIN: Android BeaconSegment in DeviceScreen.kt (BOARD, PHONE).
@@ -564,6 +688,7 @@ struct DeviceView: View {
     @State private var confirmPowerOff = false      // gate the rev-B app-driven power-off
     @State private var checkingForUpdate = false    // manual "check for updates" spinner
     @State private var justChecked = false          // brief "checked" confirmation state
+    @State private var openNotes: FirmwareNotes?    // the "what's new" popup; nil = closed
     // Rename flow for a watched (starred) device.
     @State private var renameMac: String?
     @State private var renameText = ""
@@ -708,7 +833,11 @@ struct DeviceView: View {
             .onAppear(perform: macTakeMenuCommand)
             #endif
             .onAppear(perform: sync)
-            .onChange(of: ble.status) { (_: DeviceStatus?, _: DeviceStatus?) in sync() }
+            .onChange(of: ble.status) { (_: DeviceStatus?, status: DeviceStatus?) in
+                sync()
+                // The beacon dropped: left up, the popup would float over the connect screen.
+                if status == nil { openNotes = nil }
+            }
             // motorolaOn is its own mirror: a real frame moves `status` too (DeviceStatus.moto), but
             // the sample-data echo of a Motorola write moves only motorolaOn (BLEManager.writeConfig),
             // and without this the pending hold would never clear there. Watch it directly.
@@ -730,6 +859,15 @@ struct DeviceView: View {
                 Button("OK") { configError = nil }
             } message: {
                 Text(configError ?? "The beacon did not confirm that change.")
+            }
+            // Here and not on firmwareCard: the card is drawn on two pages, its state branch flips
+            // when an update starts, and its type must stay shallow (see the note there). One
+            // presenter over the whole tab outlives that, and a window that changes size class.
+            .sheet(item: $openNotes) { (opened: FirmwareNotes) in
+                let notes = currentNotes(opened)
+                FirmwareNotesSheet(notes: notes, canUpdate: canInstall(notes)) {
+                    if canInstall(notes) { startUpdate() }
+                }
             }
     }
 
@@ -2249,6 +2387,36 @@ struct DeviceView: View {
         switch ble.combinedState { case .done, .failed, .partial: return true; default: return false }
     }
 
+    /// What the "what's new" popup would show for this board now, or nil when there is nothing to
+    /// show, and then the card offers no popup.
+    private func firmwareNotes(offersUpdate: Bool) -> FirmwareNotes? {
+        let releases = manifest.manifest.releaseNotes(
+            forFwLabel: fwLabel, installed: hasCurrentBoardStatus ? ble.status?.version : nil,
+            boardRev: ble.status?.boardRev)
+        guard !releases.isEmpty else { return nil }
+        return FirmwareNotes(version: latestVersion, releases: releases,
+                             board: ble.rememberedBoard?.id, offersUpdate: offersUpdate)
+    }
+
+    /// The open popup's notes from the firmware list as it is now, so one that refreshes to a newer
+    /// version under it changes the title and the words, and Update Now stays usable.
+    private func currentNotes(_ opened: FirmwareNotes) -> FirmwareNotes {
+        guard opened.board == ble.rememberedBoard?.id else { return opened }
+        return firmwareNotes(offersUpdate: opened.offersUpdate) ?? opened
+    }
+
+    /// May the popup's Update Now start the update it describes? Read live, for the button's look
+    /// and again at the tap: the same beacon, still behind, still offered the version in the title,
+    /// and no update under way or waiting to be dismissed.
+    private func canInstall(_ notes: FirmwareNotes) -> Bool {
+        hardwareControlsEnabled && !combinedTerminal && s3Stale
+            && ble.rememberedBoard?.id == notes.board && latestVersion == notes.version
+    }
+
+    private func startUpdate() {
+        if let e = fwEntry { ble.startCombinedUpdate(entry: e, fwLabel: fwLabel, latest: latestVersion) }
+    }
+
     private var combinedOfferView: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -2269,7 +2437,8 @@ struct DeviceView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            combinedUpdateButton(title: "Update")
+            // The notes are about the board firmware: a second-radio-only update starts at once.
+            combinedUpdateButton(title: "Update", notes: s3Stale ? firmwareNotes(offersUpdate: true) : nil)
             #if targetEnvironment(macCatalyst)
             Text("Installs over Bluetooth and usually takes about 2-3 minutes. The board restarts on its own partway through. Keep this Mac next to the beacon with the app open until it finishes, and keep a laptop's lid open.")
                 .font(ACABTheme.font(.footnote)).foregroundStyle(ACABTheme.dim)
@@ -2282,8 +2451,10 @@ struct DeviceView: View {
         }
     }
 
-    private func combinedUpdateButton(title: String) -> some View {
-        Button { if let e = fwEntry { ble.startCombinedUpdate(entry: e, fwLabel: fwLabel, latest: latestVersion) } } label: {
+    /// With `notes` the button opens the popup, whose Update Now starts the update; without, it
+    /// starts the update itself.
+    private func combinedUpdateButton(title: String, notes: FirmwareNotes? = nil) -> some View {
+        Button { if let notes { openNotes = notes } else { startUpdate() } } label: {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down.to.line").font(.system(size: 14, weight: .semibold))
                 Text(title).font(ACABTheme.font(.body, weight: .semibold))
@@ -2302,7 +2473,7 @@ struct DeviceView: View {
         .disabled(!hardwareControlsEnabled)
         .opacity(hardwareControlsEnabled ? 1 : 0.55)
         .accessibilityHint(hardwareControlsEnabled
-            ? "Starts the firmware update."
+            ? (notes == nil ? "Starts the firmware update." : "Shows what's new before the update starts.")
             : "Available after the secure beacon link and board status return.")
     }
 
@@ -2475,6 +2646,9 @@ struct DeviceView: View {
                     .background(ACABTheme.bg3, in: RoundedRectangle(cornerRadius: ACABTheme.radiusSm, style: .continuous))
                 }
                 .buttonStyle(.plain)
+            }
+            if let notes = firmwareNotes(offersUpdate: false) {
+                secondaryButton("What's New in v\(notes.version)") { openNotes = notes }
             }
         }
     }

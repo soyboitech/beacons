@@ -150,4 +150,181 @@ final class OtaVersionGateTests: XCTestCase {
         XCTAssertFalse(try status(version: "2.2.3").firmwareOutdated(listed: "2.2.4", revisionCompatible: false))
         XCTAssertFalse(try status(version: "ESP32").firmwareOutdated(listed: "2.2.4", revisionCompatible: true))
     }
+
+    // MARK: what's new
+
+    /// web/changelog.json as written on 2026-12-14, the file the release tooling copies in.
+    private static let changelog = #"""
+    {
+      "changes": [
+        {
+          "version": "2.3.0",
+          "notes": [
+            {
+              "text": "low battery sounds: a soft chime at 10% and again at 5%, then a longer one as it turns itself off at 0%. charge it, then hold the side button to turn it back on.",
+              "builds": [
+                "beacon board rev-B"
+              ]
+            },
+            {
+              "text": "a steadier battery percentage. it drops evenly as the battery runs down, and 100% now means fully charged.",
+              "builds": [
+                "beacon board rev-B"
+              ]
+            },
+            {
+              "text": "fewer dropped connections with iPhones."
+            },
+            {
+              "text": "find a misplaced beacon: the newest app can make it play a loud sound, even when it's muted.",
+              "builds": [
+                "beacon board",
+                "beacon board rev-B",
+                "ACAB-ouispy",
+                "beacon c5",
+                "beacon c5 devkitc"
+              ]
+            },
+            {
+              "text": "Desert mode now shows what a device likely is, such as AirPods, a Windows PC or a Tesla."
+            }
+          ]
+        },
+        {
+          "version": "2.2.5",
+          "notes": [
+            {
+              "text": "muting a drone or body cam that sends its serial number keeps working after it changes address."
+            }
+          ]
+        },
+        {
+          "version": "2.2.4",
+          "notes": [
+            {
+              "text": "the finder updates faster, so it's easier to walk up to a device."
+            },
+            {
+              "text": "body cams that share one address now show up separately."
+            }
+          ]
+        },
+        {
+          "version": "2.2.3",
+          "notes": [
+            {
+              "text": "power on and power off sounds have their own setting, so you still hear them when alerts are muted.",
+              "builds": [
+                "beacon board rev-B"
+              ]
+            },
+            {
+              "text": "the startup sound has its own setting, so you still hear it when alerts are muted.",
+              "builds": [
+                "beacon board",
+                "ACAB-ouispy",
+                "beacon c5",
+                "beacon c5 devkitc"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+    """#
+
+    /// A manifest as published: `listed` per fw label, and `changes` as raw JSON text (nil leaves
+    /// the key out, which is every manifest published before the list existed).
+    private func manifest(_ listed: [String: String], changes: String?) throws -> FirmwareManifest {
+        let builds = listed.map {
+            #""\#($0)":{"version":"\#($1)","ota":true,"app":{"url":"https://soyboi.tech/x","sha256":"ab","size":1,"sig":"cd"}}"#
+        }.joined(separator: ",")
+        let key = changes.map { #","changes":\#($0)"# } ?? ""
+        return try JSONDecoder().decode(FirmwareManifest.self,
+                                        from: Data(#"{"schema":1,"builds":{\#(builds)}\#(key)}"#.utf8))
+    }
+
+    /// The array inside web/changelog.json, as the tooling copies it.
+    private func changelogArray() throws -> String {
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Self.changelog.utf8)) as? [String: Any])
+        return String(decoding: try JSONSerialization.data(withJSONObject: XCTUnwrap(root["changes"])), as: UTF8.self)
+    }
+
+    /// The rule the two apps and the flasher pages share, over the real list.
+    func testWhatsNewFollowsTheListedBuildAndTheInstalledVersion() throws {
+        let m = try manifest(["beacon board": "2.3.0", "beacon board rev-B": "2.3.0", "ACAB-ouispy": "2.2.3",
+                              "mesh-detect-ACAB": "2.3.0"],
+                             changes: changelogArray())
+        XCTAssertEqual(m.changes.map(\.version), ["2.3.0", "2.2.5", "2.2.4", "2.2.3"])
+        XCTAssertEqual(m.changes.map(\.notes.count), [5, 1, 2, 2])
+        func shown(_ label: String, _ installed: String?, rev: String? = nil) -> [String: Int] {
+            Dictionary(uniqueKeysWithValues: m.releaseNotes(forFwLabel: label, installed: installed, boardRev: rev)
+                .map { ($0.version, $0.notes.count) })
+        }
+        // Behind: every release the update brings, newest first, with only this board's notes.
+        XCTAssertEqual(shown("beacon board", "2.2.5"), ["2.3.0": 3])
+        XCTAssertEqual(shown("beacon board rev-B", "2.2.5", rev: "B"), ["2.3.0": 5])
+        XCTAssertEqual(m.releaseNotes(forFwLabel: "beacon board", installed: "2.2.3", boardRev: "A").map(\.version),
+                       ["2.3.0", "2.2.5", "2.2.4"])
+        // A release with no note for this board is left out: a Mesh-Detect has no power sounds.
+        XCTAssertEqual(shown("mesh-detect-ACAB", "2.2.2"), ["2.3.0": 2, "2.2.5": 1, "2.2.4": 2])
+        // Up to date: the installed release alone.
+        XCTAssertEqual(shown("beacon board", "2.3.0"), ["2.3.0": 3])
+        // A suffix is the same firmware, as it is to the update offer.
+        XCTAssertEqual(shown("beacon board", "2.3.0-rc1"), ["2.3.0": 3])
+        // Held back at 2.2.3: newer releases are not in that build, so they are never named.
+        XCTAssertEqual(shown("ACAB-ouispy", "2.2.2"), ["2.2.3": 1])
+        XCTAssertEqual(shown("ACAB-ouispy", "2.2.3"), ["2.2.3": 1])
+        // Nothing to say: no version, one that does not parse, newer than listed, not listed, or
+        // a listing for the other revision.
+        XCTAssertEqual(shown("beacon board", nil), [:])
+        XCTAssertEqual(shown("beacon board", "ESP32"), [:])
+        XCTAssertEqual(shown("ACAB-ouispy", "2.2.4"), [:])
+        XCTAssertEqual(shown("beacon c5", "2.2.5"), [:])
+        XCTAssertEqual(shown("beacon board", "2.2.5", rev: "B"), [:])
+        // Versions are numbers, not text: 2.2.10 is newer than 2.2.9.
+        let digits = try manifest(["beacon board": "2.2.11"], changes: #"""
+            [{"version":"2.2.11","notes":[{"text":"a"}]}, {"version":"2.2.10","notes":[{"text":"b"}]},
+             {"version":"2.2.9","notes":[{"text":"c"}]}]
+            """#)
+        XCTAssertEqual(digits.releaseNotes(forFwLabel: "beacon board", installed: "2.2.9", boardRev: nil).map(\.version),
+                       ["2.2.11", "2.2.10"])
+    }
+
+    /// The notes never cost the manifest: whatever `changes` holds, the builds still decode and
+    /// the entries that can be read are kept.
+    func testAMissingOrMalformedChangesListNeverFailsTheManifest() throws {
+        for changes in [nil, "null", "{}", "\"soon\"", "7", "[]", "[1,null,\"x\",{}]"] {
+            let m = try manifest(["beacon board": "2.3.0"], changes: changes)
+            XCTAssertEqual(m.build(forFwLabel: "beacon board")?.version, "2.3.0", changes ?? "absent")
+            XCTAssertEqual(m.changes, [], changes ?? "absent")
+        }
+        let m = try manifest(["beacon board": "2.3.0"], changes: #"""
+            [7, {"version":2,"notes":[{"text":"number version"}]}, {"version":"2.3.0","notes":"none"},
+             {"version":"newest","notes":[{"text":"not a version"}]}, {"version":"2.3.0"},
+             {"version":"2.3.0","extra":1,"notes":[null, 3, {}, {"text":5}, {"text":" \n"},
+               {"text":"for nobody","builds":[]}, {"text":"builds is not a list","builds":"beacon board"},
+               {"text":"builds is null","builds":null},
+               {"text":" kept "}, {"text":"also kept","builds":[null,3,"beacon board"]}]}]
+            """#)
+        XCTAssertEqual(m.releaseNotes(forFwLabel: "beacon board", installed: "2.2.5", boardRev: nil)
+            .map { $0.notes.map(\.text) }, [["kept", "also kept"]])
+        // The strict half stays strict: a manifest with no builds is still refused.
+        XCTAssertThrowsError(try JSONDecoder().decode(FirmwareManifest.self,
+                                                      from: Data(#"{"schema":1,"changes":[]}"#.utf8)))
+        XCTAssertEqual(FirmwareManifest.fallback.changes, [])
+    }
+
+    func testWhatsNewIsCapped() throws {
+        let note = #"{"text":"\#(String(repeating: "a", count: 400))"}"#
+        let notes = Array(repeating: #"{"text":"other board","builds":["x"]}"#, count: 12)
+            + Array(repeating: note, count: 20)
+        let releases = (1...15).reversed().map {
+            #"{"version":"2.0.\#($0)","notes":[\#(notes.joined(separator: ","))]}"#
+        }
+        let shown = try manifest(["beacon board": "2.0.15"], changes: "[\(releases.joined(separator: ","))]")
+            .releaseNotes(forFwLabel: "beacon board", installed: "2.0.0-a", boardRev: nil)
+        XCTAssertEqual(shown.map(\.version), (6...15).reversed().map { "2.0.\($0)" })
+        XCTAssertTrue(shown.allSatisfy { $0.notes.count == 12 && $0.notes.allSatisfy { $0.text.count == 300 } })
+    }
 }

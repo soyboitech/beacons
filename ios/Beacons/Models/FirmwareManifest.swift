@@ -18,7 +18,8 @@ import Combine
 ///       "flasher": "https://...",
 ///       "notes": ""
 ///     }, ...
-///   }
+///   },
+///   "changes": [ { "version": "2.3.0", "notes": [ { "text": "...", "builds": ["beacon board"] } ] } ]
 /// }
 ///
 /// The manifest is advisory: a bad/missing/malformed fetch never blocks the UI or crashes.
@@ -27,6 +28,20 @@ import Combine
 struct FirmwareManifest: Codable, Equatable {
     var schema: Int
     var builds: [String: Build]
+    /// The "what's new" list, newest first: web/changelog.json, copied in when firmware is
+    /// published. Decoration only: see init(from:).
+    var changes: [Release] = []
+
+    struct Release: Codable, Equatable {
+        var version: String
+        var notes: [Note]
+    }
+
+    struct Note: Codable, Equatable {
+        var text: String
+        /// The fw labels the note is for. Absent means every build.
+        var builds: [String]?
+    }
 
     struct Build: Codable, Equatable {
         var version: String
@@ -59,6 +74,69 @@ struct FirmwareManifest: Codable, Equatable {
         // Detached ECDSA P-256/SHA-256 signature over the whole image, lowercase hex DER.
         // Empty/absent = unsigned = OTA must be refused (the board gate rejects it too).
         var sig: String?
+    }
+}
+
+/// One list entry that may not decode, so a bad entry is skipped and its neighbours are kept.
+private struct Readable<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) { value = try? T(from: decoder) }
+}
+
+// In extensions, so each type keeps its memberwise init.
+extension FirmwareManifest {
+    /// `schema` and `builds` decode strictly. `changes` never fails the manifest: what cannot be
+    /// read of it is left out, and an update is offered with or without notes.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schema = try c.decode(Int.self, forKey: .schema)
+        builds = try c.decode([String: Build].self, forKey: .builds)
+        changes = ((try? c.decode([Readable<Release>].self, forKey: .changes)) ?? []).compactMap(\.value)
+    }
+
+    /// The notes to show for a board: the releases an update would bring it when it is behind its
+    /// listing, or the installed release when it is current. Empty when there is nothing to say:
+    /// unknown or unlisted board, a listing for another revision, or firmware newer than the
+    /// listing. A release newer than the listing is never included, because a held-back build does
+    /// not have it yet. The text is remote, so the amount shown is capped.
+    /// TWIN: android FirmwareManifest.kt and the two flasher pages, the same rule and caps.
+    func releaseNotes(forFwLabel label: String, installed: String?, boardRev: String?) -> [Release] {
+        guard let installed, let listed = build(forFwLabel: label)?.version,
+              FirmwareVersionPolicy.revisionMatches(boardRev: boardRev, fwLabel: label),
+              FirmwareVersionPolicy.isAtLeast(listed, installed) else { return [] }
+        let current = FirmwareVersionPolicy.isAtLeast(installed, listed)
+        let releases = changes.compactMap { (release: Release) -> Release? in
+            guard FirmwareVersionPolicy.isAtLeast(listed, release.version),
+                  current ? FirmwareVersionPolicy.isAtLeast(release.version, installed)
+                          : !FirmwareVersionPolicy.isAtLeast(installed, release.version) else { return nil }
+            let notes = release.notes
+                .filter { $0.builds?.contains(label) ?? true }
+                .map { Note(text: String($0.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)),
+                            builds: $0.builds) }
+                .filter { !$0.text.isEmpty }
+                .prefix(12)
+            return notes.isEmpty ? nil : Release(version: release.version, notes: Array(notes))
+        }
+        return Array(releases.prefix(10))
+    }
+}
+
+extension FirmwareManifest.Note {
+    /// Only an absent `builds` means every build. One that is there but is not a list throws, so
+    /// the note is skipped: shown to every board, it could promise one a feature it does not have.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        builds = c.contains(.builds)
+            ? try c.decode([Readable<String>].self, forKey: .builds).compactMap(\.value) : nil
+    }
+}
+
+extension FirmwareManifest.Release {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(String.self, forKey: .version)
+        notes = try c.decode([Readable<FirmwareManifest.Note>].self, forKey: .notes).compactMap(\.value)
     }
 }
 

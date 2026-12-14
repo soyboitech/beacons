@@ -1580,9 +1580,10 @@ internal fun isFirmwareVersionOlder(installed: String, latest: String): Boolean 
  *  that entry's version, null when the manifest has no entry for the label. A board with no
  *  listing is never outdated: no build is published for it to be behind, and measuring it against
  *  the app's own LATEST_PUBLISHED_FIRMWARE would offer a version that may not exist for that
- *  board. Both callers are in DeviceScreen: `fwOutdated`, which promotes the banner, and
- *  FirmwareCard's `outdated`, which offers the browser flasher. [revisionCompatible] is the
- *  belt-and-braces revision gate described at `revisionMatchesManifest` there. TWIN: iOS
+ *  board. Callers: DeviceScreen's `fwOutdated`, which promotes the banner, FirmwareCard's
+ *  `outdated`, which offers the browser flasher, and FirmwareManifestData.whatsNew, which picks
+ *  the release notes. [revisionCompatible] is the belt-and-braces revision gate described at
+ *  `revisionMatchesManifest` in DeviceScreen. TWIN: iOS
  *  DeviceStatus.firmwareOutdated(listed:revisionCompatible:); OtaSafetyPolicyTest and
  *  OtaVersionGateTests run the same table. */
 internal fun boardFirmwareOutdated(installed: String?, listed: String?, revisionCompatible: Boolean): Boolean =

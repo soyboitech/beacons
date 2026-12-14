@@ -28,6 +28,7 @@ web/
 ├── manifest-mesh-detect-ch1.json # ...and the private-channel Mesh-Detect build
 ├── manifest-beacon-c5.json       # ...and the Seeed XIAO ESP32-C5 build (USB-only, 5 GHz)
 ├── manifest-beacon-c5-devkitc.json # ...and the ESP32-C5-DevKitC-1 build (8 MB kits, community-tested)
+├── changelog.json                # the release notes customers see (firmware/tools/RELEASE.md)
 ├── build-flasher.sh              # rebuilds the flashable firmware files
 ├── vendor/
 │   └── esp-web-tools/            # self-hosted ESP Web Tools 10.2.1 (see below)
@@ -141,6 +142,8 @@ It aborts rather than publish something it cannot stand behind:
 - **`ACAB_FW_VERSION` does not parse to one well-formed version.** The manifests and the page
   footer would keep advertising the previous version while fresh binaries got staged, and the
   manifest version is what the install dialog shows the person flashing.
+- **`changelog.json` is missing or broken.** It is published with the cut: each card on the page
+  shows its notes under the install buttons, and the same list goes into `firmware-latest.json`.
 - **A version stamp matched nothing to rewrite.** Each `web/manifest-*.json` must carry exactly
   one `"version"` field and `web/index.html` exactly one `beacons v<ver>` footer
   marker. Wording that drifts off either pattern used to be rewritten unchanged and reported as

@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -88,6 +89,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SegmentedButton
@@ -101,6 +103,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -178,6 +181,7 @@ import tech.acab.app.model.DeviceStatus
 import tech.acab.app.model.DeviceType
 import tech.acab.app.net.FirmwareBuild
 import tech.acab.app.net.FirmwareManifest
+import tech.acab.app.net.FirmwareRelease
 import tech.acab.app.net.LATEST_PUBLISHED_FIRMWARE
 import tech.acab.app.ui.theme.Acab
 import tech.acab.app.ui.theme.AcabTypography
@@ -1475,6 +1479,17 @@ internal fun DeviceScreen(
     // lives inside the card) so the Firmware row can say CHECKING FOR UPDATES while it runs.
     // TWIN: iOS `checkingForUpdate` in SettingsView.swift.
     var fwChecking by remember { mutableStateOf(false) }
+    // The release notes for this board, and the popup that shows them. Both live here, not in the
+    // card, because the card moves between the banner and the Firmware page while the popup is
+    // open. The popup reads the current values, so it follows a manifest refresh, and it closes
+    // for good once there is nothing to tell (a dropped link clears the status, and an update may
+    // already be on screen).
+    val fwNotes = remember(manifest, status?.firmwareLabel, fwInstalled, revisionMatchesManifest) {
+        manifest.whatsNew(status?.firmwareLabel, fwInstalled, revisionMatchesManifest)
+    }
+    val whatsNewAvailable = fwNotes.isNotEmpty() && combined.phase == CombinedUpdatePhase.IDLE
+    var whatsNewOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(whatsNewAvailable) { if (!whatsNewAvailable) whatsNewOpen = false }
     // Today's firmware card verbatim, reused as the banner's expanded content and the Firmware
     // page body.
     val firmwareCard: @Composable () -> Unit = {
@@ -1492,6 +1507,7 @@ internal fun DeviceScreen(
             onCombinedCancel = { ble.cancelCombinedUpdate() },
             onCombinedDismiss = { ble.dismissCombinedUpdate() },
             onFlash = { context.openUrl(it) },
+            onWhatsNew = if (whatsNewAvailable) ({ whatsNewOpen = true }) else null,
         )
     }
 
@@ -2691,6 +2707,23 @@ internal fun DeviceScreen(
                 },
             )
         }
+        if (whatsNewOpen && whatsNewAvailable) {
+            WhatsNewSheet(
+                title = whatsNewTitle(fwLatest),
+                releases = fwNotes,
+                canStartUpdate = canStartFirmwareAction,
+                // The card's own rule: the notes are about the board firmware, so a
+                // co-processor-only update never starts from them. Asked again at the tap, because
+                // the board can change while the popup is open; startCombinedUpdate itself ignores
+                // a start while one is running.
+                onUpdate = if (s3Stale) ({
+                    whatsNewOpen = false
+                    fwEntry?.takeIf { canStartFirmwareAction && ble.s3UpdateStale(it) }
+                        ?.let { ble.startCombinedUpdate(it) }
+                }) else null,
+                onDismiss = { whatsNewOpen = false },
+            )
+        }
     }
     }
 }
@@ -3190,6 +3223,8 @@ private fun FirmwareCard(
     onCombinedCancel: () -> Unit,
     onCombinedDismiss: () -> Unit,
     onFlash: (String) -> Unit,
+    /** Opens the release notes popup; null when there are none for this board. */
+    onWhatsNew: (() -> Unit)?,
 ) {
     // Manifest version is the source of truth for "latest". With no entry for this board's label
     // the baked-in constant is printed and `outdated` stays false, so that board reaches the
@@ -3261,8 +3296,11 @@ private fun FirmwareCard(
                     else "Co-processor update available. The board firmware is already current; this updates the second radio, over Bluetooth.",
                     color = Acab.warn, fontSize = 11.sp,
                 )
+                // A board update with notes opens them first, and the popup's Update Now starts it.
+                // The notes are about the board firmware, so a co-processor-only update starts here.
                 CardButton("Update", filled = true, enabled = canStartUpdate) {
-                    entry?.let { onCombinedUpdate(it) }
+                    if (s3Stale && onWhatsNew != null) onWhatsNew()
+                    else entry?.let { onCombinedUpdate(it) }
                 }
                 if (!canStartUpdate) {
                     Text("Reconnect and wait for current board status before starting the update.",
@@ -3281,6 +3319,7 @@ private fun FirmwareCard(
                     color = Acab.warn, fontSize = 11.sp,
                 )
                 CardButton("Open the Browser Flasher") { onFlash(flasher) }
+                onWhatsNew?.let { CardButton(whatsNewTitle(latest), tint = Acab.dim, onClick = it) }
             }
 
             installed == null -> Text(
@@ -3298,10 +3337,10 @@ private fun FirmwareCard(
             // "v<x> INSTALLED" and "v<x> LATEST KNOWN", so naming the version or the catalog
             // here repeats it. The two arms above keep their full sentences, because what they
             // describe (no board status, no listing) is exactly what those rows cannot show.
-            else -> Text(
-                "firmware is up to date.",
-                color = Acab.dim, fontSize = 11.sp,
-            )
+            else -> {
+                Text("firmware is up to date.", color = Acab.dim, fontSize = 11.sp)
+                onWhatsNew?.let { CardButton(whatsNewTitle(latest), tint = Acab.dim, onClick = it) }
+            }
         }
 
         // Manual "check for updates": force a manifest refresh past the 6h TTL, then the card
@@ -3312,6 +3351,76 @@ private fun FirmwareCard(
                 checking = checkingForUpdate,
                 onCheckingChange = onCheckingForUpdateChange,
             )
+        }
+    }
+}
+
+/** The popup's title and the label of the card button that opens it. TWIN: the same words on iOS. */
+private fun whatsNewTitle(version: String): String = "What's New in v$version"
+
+/** The release notes popup. [onUpdate] adds the in-app update the notes describe; null (up to
+ *  date, or a browser-only update) leaves one Done button. The note text comes from the manifest,
+ *  so it is drawn as plain text and never as a link. TWIN: iOS FirmwareNotesSheet in
+ *  SettingsView.swift, the same strings. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WhatsNewSheet(
+    title: String,
+    releases: List<FirmwareRelease>,
+    canStartUpdate: Boolean,
+    onUpdate: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    // The buttons stay in view under the scrolling notes. A window too short to leave the notes
+    // any room beside them (a phone in landscape at font scale 2.0, a small split) scrolls the
+    // buttons with the notes instead.
+    val pinButtons = LocalConfiguration.current.screenHeightDp / LocalDensity.current.fontScale >= 320f
+    val scroll = Modifier.verticalScroll(rememberScrollState())
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.statusBarsPadding(),
+        // A half-open sheet would hold its buttons below the bottom of the screen.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        LightSheetSystemBarIcons()
+        Column(
+            (if (pinButtons) Modifier else scroll).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                (if (pinButtons) Modifier.weight(1f, fill = false).then(scroll) else Modifier).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(title, Modifier.semantics { heading() },
+                    style = typography.titleLarge, color = scheme.onSurface)
+                releases.forEach { release ->
+                    if (releases.size > 1) {
+                        Text("v${release.version}", Modifier.semantics { heading() },
+                            style = typography.titleSmall, color = scheme.onSurfaceVariant)
+                    }
+                    release.notes.forEach { note ->
+                        // One TalkBack stop per note, without the bullet glyph.
+                        Row(
+                            Modifier.semantics(mergeDescendants = true) {},
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("\u2022", Modifier.clearAndSetSemantics {},
+                                style = typography.bodyMedium, color = scheme.onSurfaceVariant)
+                            Text(note.text, style = typography.bodyMedium, color = scheme.onSurface)
+                        }
+                    }
+                }
+            }
+            if (onUpdate != null) {
+                Button(onClick = onUpdate, enabled = canStartUpdate, modifier = Modifier.fillMaxWidth()) {
+                    Text("Update Now")
+                }
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(if (onUpdate != null) "Not Now" else "Done")
+            }
         }
     }
 }

@@ -47,7 +47,28 @@ absent, and the last line of the run counts them (`skipped=N`). Prefix the comma
 `python3 firmware/tools/verify-release-artifacts.py --committed` is the check CI and the Pages
 deploy run on `web/` as committed. It reads no file time, source version or sibling: each manifest
 must name its own four parts at its chip's offsets, each app image's `esp_app_desc` must carry its
-manifest's version and its filename's product, and the page footer must match the manifests.
+manifest's version and its filename's product, the page footer must match the manifests, and
+`web/changelog.json` must be valid.
+
+## Release notes
+
+Write the customer notes in `web/changelog.json` before the cut, newest release first. It is the one
+source. Both stagers copy its `changes` array into the sibling's `firmware-latest.json`, where the
+apps' Firmware card and the two beacon flasher pages read it, and the GitHub Pages flasher reads the
+file itself. Customers see the text as written: plain words, at most 300 characters a note, 12 notes
+a release and 10 releases (drop the oldest), no em-dash, and product names ("beacon slim", "beacon
+battery") instead of board revisions.
+
+`builds` lists the exact firmware labels a note applies to. Leave it out when every board gets the
+change; name the boards when only some do, because without it every board is told it has the change.
+A held-back build never shows a release newer than its held version, so name it like any other build
+that has the change in its source.
+
+`release.sh` refuses a broken file in its preflight for a beacon release. Run alone, each stager
+also refuses it and leaves every served file as it was. `--production` then requires
+`firmware-latest.json` to carry exactly this array, and at least one note at the release's version
+for every build that ships, so a release cannot go out without notes. To change the wording after
+staging, edit the file and stage again.
 
 ## Holding a build back
 
@@ -76,6 +97,10 @@ sounds, but the 2.2.1 and 2.2.2 apps gate their "all board sounds off" captions 
 on `muteCoversPowerCues` with no upper bound, so they would tell a muted 2.2.3 board's owner it is
 silent. For 2.2.3: both 2.2.3 apps (the Power sounds toggle and its captions) live first, then
 `release.sh` and the soyboi.tech push.
+
+It also applies when the release notes promise something only a newer app can do. 2.3.0 is the case:
+its notes say the newest app can make the beacon play a loud sound, and the 2.3.1 apps cannot. For
+2.3.0: both apps that carry Find beacon live first, then `release.sh` and the soyboi.tech push.
 
 ## OTA key rotation
 

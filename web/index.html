@@ -52,7 +52,9 @@
     border-top:1px solid var(--line);padding-top:12px}
   .disclaimer b{color:var(--ink)}
 
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}
+  /* align-items:start: stretched to one height, a card that gains release notes under its button
+     moves every button in its row while the page loads. */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px;align-items:start}
   @media(max-width:680px){.grid{grid-template-columns:1fr}.mark{font-size:34px;letter-spacing:6px}}
   .card{border:1px solid var(--line);background:var(--panel);padding:22px;display:flex;flex-direction:column}
   .card h2{font-size:18px;letter-spacing:1px;display:flex;align-items:center;gap:8px}
@@ -72,6 +74,14 @@
   esp-web-install-button + esp-web-install-button{margin-top:8px}
   .btn.btn-alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
   .btn.btn-alt:hover{filter:none;border-color:var(--accent)}
+
+  /* Release notes under the install buttons, filled and shown by the last script on the page. */
+  .whats-new{margin-top:18px;border-top:1px solid var(--line);padding-top:14px;font-size:12px;
+    color:var(--dim);overflow-wrap:anywhere}
+  .whats-new h3,.whats-new h4{font-size:13px;color:var(--ink);margin-bottom:4px}
+  .whats-new ul{margin:0}
+  .whats-new ul + details,.whats-new h4{margin-top:10px}
+  .whats-new summary{cursor:pointer}
 
   /* The esp-web-tools flashing dialog is Material Web 3 inside, defaulting to a
      white surface and Roboto, which clashes with this page. Retheme it by
@@ -224,6 +234,7 @@
         <span slot="unsupported" class="unsupported">Browser not supported. Use Chrome or Edge.</span>
         <span slot="not-allowed" class="not-allowed">Must be served over HTTPS or localhost.</span>
       </esp-web-install-button>
+      <div class="whats-new" data-fw="ACAB-ouispy" hidden></div>
     </div>
 
     <div class="card" id="mesh-detect">
@@ -256,6 +267,7 @@
         <span slot="unsupported" class="unsupported">Browser not supported. Use Chrome or Edge.</span>
         <span slot="not-allowed" class="not-allowed">Must be served over HTTPS or localhost.</span>
       </esp-web-install-button>
+      <div class="whats-new" data-fw="mesh-detect-ACAB" hidden></div>
     </div>
 
     <!-- ESP32-C5: chipFamily ESP32-C5 in both manifests, so ESP Web Tools refuses them on any
@@ -291,6 +303,7 @@
         <span slot="unsupported" class="unsupported">Browser not supported. Use Chrome or Edge.</span>
         <span slot="not-allowed" class="not-allowed">Must be served over HTTPS or localhost.</span>
       </esp-web-install-button>
+      <div class="whats-new" data-fw="beacon c5" hidden></div>
     </div>
   </div>
 
@@ -405,6 +418,80 @@
       }).observe(document.body, { childList: true, subtree: true });
     } catch (e) {}
   })();
+</script>
+<script>
+// What's new, under each card's install buttons: the notes in changelog.json for the version that
+// card's own manifest installs. Decoration only: on any failure, or with no notes for that board,
+// the block stays hidden. In its own script element, so it cannot break the script above.
+// TWIN: the functions are in soyboi.tech js/whats-new.js too, with that site's wording and heading
+// levels, and both apps pick notes by the same rule.
+(function () {
+  if (!window.fetch) return;
+
+  // A version as the one number the board packs it into: 1 to 3 dotted fields up to 1023, with a
+  // "-suffix" ignored. 0 means it is not a version.
+  function pack(v) {
+    var m = typeof v === 'string' && v.length < 32 &&
+      /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?$/.exec(v);
+    if (!m) return 0;
+    var f = [+m[1], +(m[2] || 0), +(m[3] || 0)];
+    return Math.max(f[0], f[1], f[2]) > 1023 ? 0 : f[0] * 1048576 + f[1] * 1024 + f[2];
+  }
+
+  // The releases up to the listed version that have notes for this board, in file order (newest
+  // first). A held-back board never sees a release it does not have. Bad entries are skipped.
+  function releasesFor(changes, label, listed) {
+    if (!Array.isArray(changes)) return [];
+    return changes.map(function (r) {
+      var at = pack(r && r.version);
+      var notes = at && at <= pack(listed) && Array.isArray(r.notes) ? r.notes : [];
+      return { at: at, version: r && r.version, notes: notes.filter(function (n) {
+        return n && typeof n.text === 'string' && n.text.trim() &&
+          (!('builds' in n) || (Array.isArray(n.builds) && n.builds.indexOf(label) !== -1));
+      }).slice(0, 12).map(function (n) { return n.text.trim().slice(0, 300); }) };
+    }).filter(function (r) { return r.notes.length; }).slice(0, 10);
+  }
+
+  // textContent only: the notes are text from the network, never markup.
+  function add(parent, tag, text) {
+    var el = document.createElement(tag);
+    if (text) el.textContent = text;
+    return parent.appendChild(el);
+  }
+  function addNotes(parent, notes) {
+    var list = add(parent, 'ul');
+    notes.forEach(function (text) { add(list, 'li', text); });
+  }
+
+  function show(box, changes, listed) {
+    var releases = releasesFor(changes, box.getAttribute('data-fw'), listed);
+    if (!releases.length) return;
+    if (releases[0].at === pack(listed)) {
+      add(box, 'h3', "What's new in v" + listed);
+      addNotes(box, releases.shift().notes);
+    }
+    if (releases.length) {
+      var older = add(box, 'details');
+      add(older, 'summary', 'Earlier versions');
+      releases.forEach(function (r) {
+        add(older, 'h4', 'v' + r.version);
+        addNotes(older, r.notes);
+      });
+    }
+    box.hidden = false;
+  }
+
+  function get(url) {
+    return fetch(url, { cache: 'no-cache' }).then(function (res) { return res.json(); });
+  }
+  var changelog = get('./changelog.json');
+  document.querySelectorAll('.whats-new').forEach(function (box) {
+    var button = box.parentNode.querySelector('esp-web-install-button');
+    Promise.all([changelog, get(button.getAttribute('manifest'))])
+      .then(function (got) { show(box, got[0].changes, got[1].version); })
+      .catch(function () {});
+  });
+})();
 </script>
 </body>
 </html>

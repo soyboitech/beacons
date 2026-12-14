@@ -1,0 +1,76 @@
+{
+  "changes": [
+    {
+      "version": "2.3.0",
+      "notes": [
+        {
+          "text": "low battery sounds: a soft chime at 10% and again at 5%, then a longer one as it turns itself off at 0%. charge it, then hold the side button to turn it back on.",
+          "builds": [
+            "beacon board rev-B"
+          ]
+        },
+        {
+          "text": "a steadier battery percentage. it drops evenly as the battery runs down, and 100% now means fully charged.",
+          "builds": [
+            "beacon board rev-B"
+          ]
+        },
+        {
+          "text": "fewer dropped connections with iPhones."
+        },
+        {
+          "text": "find a misplaced beacon: the newest app can make it play a loud sound, even when it's muted.",
+          "builds": [
+            "beacon board",
+            "beacon board rev-B",
+            "ACAB-ouispy",
+            "beacon c5",
+            "beacon c5 devkitc"
+          ]
+        },
+        {
+          "text": "Desert mode now shows what a device likely is, such as AirPods, a Windows PC or a Tesla."
+        }
+      ]
+    },
+    {
+      "version": "2.2.5",
+      "notes": [
+        {
+          "text": "muting a drone or body cam that sends its serial number keeps working after it changes address."
+        }
+      ]
+    },
+    {
+      "version": "2.2.4",
+      "notes": [
+        {
+          "text": "the finder updates faster, so it's easier to walk up to a device."
+        },
+        {
+          "text": "body cams that share one address now show up separately."
+        }
+      ]
+    },
+    {
+      "version": "2.2.3",
+      "notes": [
+        {
+          "text": "power on and power off sounds have their own setting, so you still hear them when alerts are muted.",
+          "builds": [
+            "beacon board rev-B"
+          ]
+        },
+        {
+          "text": "the startup sound has its own setting, so you still hear it when alerts are muted.",
+          "builds": [
+            "beacon board",
+            "ACAB-ouispy",
+            "beacon c5",
+            "beacon c5 devkitc"
+          ]
+        }
+      ]
+    }
+  ]
+}
