@@ -36,11 +36,10 @@ packages:
 settings:
   base:
     MARKETING_VERSION: "2.3.2"
-    # The build number RESTARTS AT 0 for each new MARKETING_VERSION, and only climbs when a SECOND
-    # build of the SAME version has to go up. App Store Connect requires the build to be unique
-    # within a version string, NOT across the app, so 0 is always free on a version that has never
-    # uploaded. Proven in the archive history: 2.0.0 climbed to build 34, then 2.0.2 (0) and
-    # 2.0.3 (0) both uploaded clean. So the rule is: bump MARKETING_VERSION, set this back to 0.
+    # The build number ONLY CLIMBS, by one for every release and every re-upload. Never set it back.
+    # On iPhone it only has to be unique within a version, but the Mac App Store refuses a build that
+    # is not higher than the last one, across versions: the Mac 2.3.2 (0) failed on 2026-12-14 with
+    # error 90061, minutes after the iPhone 2.3.2 (0) went up clean. One number drives both.
     #
     # Leave "Automatically manage version and build number" UNCHECKED in Xcode's Distribute flow. If
     # Xcode manages it, it bumps the build at UPLOAD time and never writes it back here, so every
@@ -51,8 +50,7 @@ settings:
     # clobbered by the next `xcodegen generate` AND it only touches the app target, leaving
     # BeaconsWidget behind -> "extension version must match parent app". Both targets read
     # $(CURRENT_PROJECT_VERSION), so setting it HERE and regenerating keeps them in lockstep.
-    CURRENT_PROJECT_VERSION: "0"   # 2.3.2 build 0, set 2026-12-14: a new MARKETING_VERSION restarts at 0
-                                   # (the rule above). 2.2.1 ended at build 1.
+    CURRENT_PROJECT_VERSION: "1"   # 2.3.2: iPhone went up as build 0, Mac as build 1. Next release: 2.
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: "49B9T69XPF"        # baked in so `xcodegen generate` keeps signing
