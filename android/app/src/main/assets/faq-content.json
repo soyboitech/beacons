@@ -231,7 +231,7 @@
         {
           "id": "q-battjump",
           "q": "Why does the battery percentage jump around?",
-          "a": "the beacon estimates the percentage from the battery's voltage, and heavy scanning lowers the voltage for a moment. the percentage can drop a few points, then go back up. it also changes faster when the battery is nearly full or nearly empty.\n\na few points of drift is normal. use the percentage to tell full, half, or low, not as an exact number."
+          "a": "the beacon estimates the percentage from the battery's voltage, and heavy scanning lowers the voltage for a moment. the percentage can drop a few points, then go back up.\n\non firmware before 2.3.0, it also drops faster as the battery runs down, and it can show 100% before charging is finished.\n\na few points of drift is normal. use the percentage to tell full, half, or low, not as an exact number."
         },
         {
           "id": "q-battlow",

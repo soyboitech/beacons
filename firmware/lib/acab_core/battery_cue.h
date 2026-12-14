@@ -6,7 +6,7 @@
  * read one number. Two warnings, at 10% and at 5%, then a shutdown at empty. Nothing while
  * charging, and nothing on a board with no cell: readBatteryPct returns -1 there (the slim
  * board, a bench board at a few mV), the same value that makes the apps hide the gauge. A board
- * with no cell on USB that reads high (about 4000 mV with BAT+ connected) maps to roughly 75% or
+ * with no cell on USB that reads high (about 4000 mV with BAT+ connected) maps to roughly 70% or
  * more, charging or not, so it stays quiet too.
  *
  * The warning levels and the re-arm margin are the apps' charge-suggestion numbers: TWIN iOS
@@ -21,11 +21,11 @@
 
 static constexpr int kAcabBatWarnPct[2]  = {10, 5};
 static constexpr int kAcabBatRearmMargin = 7;
-// The board turns itself off at or under this percent, on battery only. readBatteryPct's curve
-// reads 0% for a loaded rail under about 3.1 V (integer steps between its 3300 and 3000 mV
-// points). Past a boot's first reading, which snaps, the shown percent reaches 0 only after the
-// raw reading has sat under 1% for six ticks (its -1 per six ticks slew), so one load sag cannot
-// trip it. The knob if a board browns out before it reads 0%: that board still dies without its
+// The board turns itself off at or under this percent, on battery only. battery_gauge.h
+// reads 0% for a loaded rail under 3.1 V. Past a boot's first reading, which snaps, the shown
+// percent reaches 0 only after the raw reading has sat under 1% for six ticks (its -1 per six ticks
+// slew), so one load sag cannot trip it. On the recorded discharge the 10% warning comes about 50
+// minutes before this power-off and the 5% one a little under 30. The knob if a board browns out before it reads 0%: that board still dies without its
 // cue, as every board did before this rule.
 static constexpr int kAcabBatEmptyPct = 0;
 
