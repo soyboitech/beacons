@@ -26,9 +26,16 @@ from test_release_tools import (
     json_text,
     load_verifier,
     make_image,
+    release,
+    write_changelog,
     write_ota_public_key_header,
 )
-from release_tools import HELD_BUILDS, OTA_FIRMWARE_BASE_URL, expected_project_for_artifact
+from release_tools import (
+    ARTIFACT_LABELS,
+    HELD_BUILDS,
+    OTA_FIRMWARE_BASE_URL,
+    expected_project_for_artifact,
+)
 
 
 VERSION = "9.9.9"
@@ -37,10 +44,12 @@ NRF_VERSION = 7
 # Every source file is dated here and every artifact is written "now", so only a test that moves
 # an mtime on purpose can make an artifact stale.
 PAST = 1_000_000_000
+CHANGES = [release(VERSION, {"text": "a note"})]
 
 
 def stage_web(verifier, repo: Path, tail: bytes = b"") -> None:
-    """web/ as build-flasher.sh leaves it: five manifests, their four parts each, the footer."""
+    """web/ as build-flasher.sh leaves it: five manifests, their four parts each, the footer, and
+    the release notes."""
     firmware = repo / "web/firmware"
     firmware.mkdir(parents=True)
     for env in verifier.WEB_MANIFEST_ENVS:
@@ -58,6 +67,7 @@ def stage_web(verifier, repo: Path, tail: bytes = b"") -> None:
             }],
         }), encoding="utf-8")
     (repo / "web/index.html").write_text(f"<span>beacons v{VERSION}</span>\n", encoding="utf-8")
+    write_changelog(repo, {"changes": CHANGES})
 
 
 class VerifierMainCase(unittest.TestCase):
@@ -147,7 +157,7 @@ class ProductionGateTests(VerifierMainCase):
                              struct.pack("<HHIHHH", 82, 0xFFFF, NRF_VERSION, 1, 0xFFFE, 0))
         nrf = dict(self.descriptor(v.NRF_PACKAGE_FILE), version=NRF_VERSION, ota=True)
         self.latest = self.site_fw / "firmware-latest.json"
-        self.write_latest({"schema": 1, "builds": {
+        self.write_latest({"schema": 1, "changes": CHANGES, "builds": {
             label: dict({"version": VERSION, "ota": True, "app": self.descriptor(name)},
                         **({"nrf": nrf} if label in v.BEACON_OTA_FILES else {}))
             for label, name in v.OTA_APP_FILES.items()
@@ -178,7 +188,11 @@ class ProductionGateTests(VerifierMainCase):
             os.utime(path, (PAST - 1, PAST - 1))
         latest = json.loads(self.latest.read_text())
         latest["builds"]["mesh-detect-ACAB"].update(version=old, app=self.descriptor(name))
+        # A held-back build ships nothing new, so its own version needs no note either.
+        latest["changes"] = [release(VERSION, {"text": "a note", "builds": [
+            label for label in ARTIFACT_LABELS.values() if label != "mesh-detect-ACAB"]})]
         self.write_latest(latest)
+        write_changelog(self.repo, {"changes": latest["changes"]})
         self.verifier.CANARIES[old] = None
         HELD_BUILDS["mesh-detect"] = old
         for mode in ("--production", "--committed"):
@@ -211,6 +225,28 @@ class ProductionGateTests(VerifierMainCase):
         manifest["builds"]["ACAB-ouispy"]["app"]["sha256"] = "0" * 64
         self.write_latest(manifest)
         self.assert_fails_only_on("--production", "ACAB-ouispy: sha256 matches")
+
+    def test_a_manifest_without_the_current_release_notes_fails(self) -> None:
+        manifest = json.loads(self.latest.read_text())
+        for changes in (None, [], [release(VERSION, {"text": "an older wording"})]):
+            with self.subTest(changes=changes):
+                self.verifier.FAIL.clear()
+                manifest["changes"] = changes
+                self.write_latest(manifest)
+                self.assert_fails_only_on("--production",
+                                          "changes are exactly web/changelog.json's")
+
+    def test_a_shipping_build_with_no_note_for_its_version_fails(self) -> None:
+        # Every build has a note for an older release, and one board has none for this one.
+        changes = [release(VERSION, {"text": "a note", "builds": [
+                       label for label in ARTIFACT_LABELS.values() if label != "beacon c5"]}),
+                   release("9.9.8", {"text": "an older note"})]
+        write_changelog(self.repo, {"changes": changes})
+        manifest = json.loads(self.latest.read_text())
+        manifest["changes"] = changes
+        self.write_latest(manifest)
+        self.assert_fails_only_on("--production",
+                                  f"beacon c5: web/changelog.json has a note for {VERSION}")
 
     def test_a_descriptor_version_the_source_does_not_declare_fails(self) -> None:
         # A USB-only C5 image has no OTA manifest entry, so the VERSION loop is its only reader.
@@ -274,6 +310,10 @@ class CommittedWebTests(VerifierMainCase):
         path.symlink_to(self.web / "nowhere.json")
         self.assert_fails_only_on(
             "--committed", "web carries exactly the 5 profile-required USB manifests")
+
+    def test_broken_release_notes_fail(self) -> None:
+        write_changelog(self.repo, {"changes": []})
+        self.assert_fails_only_on("--committed", "web/changelog.json is valid")
 
     def test_a_moved_partition_offset_fails(self) -> None:
         def move(manifest):

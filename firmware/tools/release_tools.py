@@ -657,19 +657,87 @@ def expected_version_for_artifact(
     return shared_version
 
 
+# The exact runtime firmware label of every staged app image.
+ARTIFACT_LABELS = {
+    "acab-oui-spy-app.bin": "ACAB-ouispy",
+    "acab-mesh-detect-app.bin": "mesh-detect-ACAB",
+    "acab-mesh-detect-ch1-app.bin": "mesh-detect-ACAB-ch1",
+    # USB-only DIY images on the web flasher (no OTA manifest entry); the label is the
+    # -DACAB_FW_LABEL of the env of the same name in platformio.ini.
+    "acab-beacon-c5-app.bin": "beacon c5",
+    "acab-beacon-c5-devkitc-app.bin": "beacon c5 devkitc",
+    "beacon-app.bin": "beacon board",
+    "beacon-revb-app.bin": "beacon board rev-B",
+}
+
+
 def expected_project_for_artifact(path: Union[os.PathLike, str]) -> Optional[str]:
     """Return the exact runtime firmware label implied by a staged app filename."""
-    return {
-        "acab-oui-spy-app.bin": "ACAB-ouispy",
-        "acab-mesh-detect-app.bin": "mesh-detect-ACAB",
-        "acab-mesh-detect-ch1-app.bin": "mesh-detect-ACAB-ch1",
-        # USB-only DIY images on the web flasher (no OTA manifest entry); the label is the
-        # -DACAB_FW_LABEL of the env of the same name in platformio.ini.
-        "acab-beacon-c5-app.bin": "beacon c5",
-        "acab-beacon-c5-devkitc-app.bin": "beacon c5 devkitc",
-        "beacon-app.bin": "beacon board",
-        "beacon-revb-app.bin": "beacon board rev-B",
-    }.get(Path(path).name)
+    return ARTIFACT_LABELS.get(Path(path).name)
+
+
+# What both apps and the flasher pages show at most. Anything past these would be cut on screen.
+CHANGELOG_MAX_RELEASES = 10
+CHANGELOG_MAX_NOTES = 12
+CHANGELOG_MAX_TEXT = 300
+
+
+def load_changelog(firmware_dir: Union[os.PathLike, str]) -> list:
+    """Return the validated ``changes`` array of web/changelog.json, the customer release notes.
+
+    The one hand-written source: the stagers copy this array into firmware-latest.json, the Pages
+    flasher reads the file itself. The readers skip an entry they cannot use without a word, so a
+    mistake has to stop here. Unknown keys are refused for that reason: "build" for "builds" would
+    show a note for one board to every board.
+    """
+    path = Path(os.path.abspath(firmware_dir)).parent / "web/changelog.json"
+
+    def require(ok: bool, problem: str) -> None:
+        if not ok:
+            raise ReleaseToolError(f"{path}: {problem}")
+
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ReleaseToolError(f"cannot read the release notes {path}: {exc}") from exc
+    require(isinstance(document, dict) and set(document) == {"changes"},
+            'must be an object with only "changes"')
+    changes = document["changes"]
+    require(isinstance(changes, list) and 1 <= len(changes) <= CHANGELOG_MAX_RELEASES,
+            f'"changes" must list 1 to {CHANGELOG_MAX_RELEASES} releases')
+    newer = None
+    for release in changes:
+        require(isinstance(release, dict) and set(release) == {"version", "notes"},
+                'a release must have exactly "version" and "notes"')
+        version, notes = release["version"], release["notes"]
+        require(isinstance(version, str), f"version {version!r} is not a string")
+        core = _ota_version_core(require_ota_packable_version(version, os.fspath(path)))
+        require(newer is None or core < newer, f"{version} is not older than the release above it")
+        newer = core
+        require(isinstance(notes, list) and 1 <= len(notes) <= CHANGELOG_MAX_NOTES,
+                f"{version} must list 1 to {CHANGELOG_MAX_NOTES} notes")
+        for note in notes:
+            require(isinstance(note, dict) and {"text"} <= set(note) <= {"text", "builds"},
+                    f'a {version} note must have "text", and may have "builds"')
+            text = note["text"]
+            require(isinstance(text, str) and bool(text.strip())
+                    and len(text) <= CHANGELOG_MAX_TEXT,
+                    f"a {version} note must be 1 to {CHANGELOG_MAX_TEXT} characters: {text!r}")
+            require("\u2014" not in text, f"a {version} note has an em-dash: {text!r}")
+            if "builds" in note:
+                builds = note["builds"]
+                require(isinstance(builds, list) and bool(builds)
+                        and all(label in ARTIFACT_LABELS.values() for label in builds),
+                        f"a {version} note's builds {builds!r} must be one or more of "
+                        f"{sorted(ARTIFACT_LABELS.values())}")
+    return changes
+
+
+def release_has_note(changes: list, label: str, version: str) -> bool:
+    """True when the notes for exactly `version` include one for the build that reports `label`."""
+    return any(release["version"] == version
+               and any(label in note.get("builds", [label]) for note in release["notes"])
+               for release in changes)
 
 
 def release_profile(value: Union[os.PathLike, str]) -> Optional[str]:

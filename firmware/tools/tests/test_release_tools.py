@@ -33,6 +33,7 @@ from release_tools import (  # noqa: E402
     dirty_tree_digest,
     expected_project_for_artifact,
     filter_release_profile,
+    load_changelog,
     ota_rotation_for_versions,
     parse_esp_app_desc,
     read_baked_ota_public_key_der,
@@ -45,6 +46,7 @@ from release_tools import (  # noqa: E402
     require_ota_signing_key_identity,
     require_usb_only_manifest_build,
     read_nrf_dfu_application_version,
+    release_has_note,
     release_profile,
     restamp_app_desc,
 )
@@ -638,6 +640,81 @@ class OtaVersionBoundTests(unittest.TestCase):
             declared_versions(self.firmware)
 
 
+class ChangelogTests(unittest.TestCase):
+    """web/changelog.json, the notes both apps and the flasher pages show to customers."""
+
+    def load(self, document) -> list:
+        with tempfile.TemporaryDirectory() as raw:
+            write_changelog(Path(raw), document)
+            return load_changelog(Path(raw) / "firmware")
+
+    def test_the_committed_notes_are_valid(self) -> None:
+        self.assertTrue(load_changelog(TOOLS.parent))
+
+    def test_a_valid_list_is_returned_unchanged(self) -> None:
+        changes = [release("2.10.0", {"text": "x" * 300, "builds": ["beacon board", "beacon c5"]}),
+                   release("2.9", *[{"text": "a"}] * 12)]
+        self.assertEqual(self.load({"changes": changes}), changes)
+
+    def test_every_bad_shape_is_refused(self) -> None:
+        good = {"text": "a"}
+        bad_changes = {
+            "no list": None,
+            "no releases": [],
+            "a release that is not an object": ["2.0.6"],
+            "11 releases": [release(f"2.0.{n}", good) for n in range(20, 9, -1)],
+            "oldest first": [release("2.0.6", good), release("2.0.7", good)],
+            "as strings, not as versions": [release("2.0.9", good), release("2.0.10", good)],
+            "one version twice": [release("2.0.6", good), release("2.0.6-b", good)],
+            "a version no board installs": [release("2.0.1024", good)],
+            "a version that is a number": [release(2.1, good)],
+            "no notes": [release("2.0.6")],
+            "13 notes": [release("2.0.6", *[good] * 13)],
+            "notes that are not a list": [{"version": "2.0.6", "notes": good}],
+            "a misspelled release key": [{"version": "2.0.6", "note": [good]}],
+        }
+        bad_notes = {
+            "not an object": "a",
+            "no text": {"builds": ["beacon board"]},
+            "text that is not a string": {"text": 1},
+            "blank text": {"text": "  "},
+            "301 characters": {"text": "x" * 301},
+            "an em-dash": {"text": "a \u2014 b"},
+            "a misspelled key": {"text": "a", "build": ["beacon board"]},
+            "null builds": {"text": "a", "builds": None},
+            "no builds": {"text": "a", "builds": []},
+            "builds as a string": {"text": "a", "builds": "beacon board"},
+            "an unknown build": {"text": "a", "builds": ["beacon board", "beacon board rev-C"]},
+            "a build that is not a string": {"text": "a", "builds": [["beacon board"]]},
+        }
+        bad_changes.update(
+            (name, [release("2.0.6", good, note)]) for name, note in bad_notes.items())
+        documents = {name: {"changes": changes} for name, changes in bad_changes.items()}
+        documents["a bare list"] = [release("2.0.6", good)]
+        documents["an extra top-level key"] = {"changes": [release("2.0.6", good)], "schema": 1}
+        for name, document in documents.items():
+            with self.subTest(name), self.assertRaises(ReleaseToolError):
+                self.load(document)
+
+    def test_a_missing_or_truncated_file_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            for content in (None, '{"changes": ['):
+                with self.subTest(content=content):
+                    if content is not None:
+                        (Path(raw) / "web").mkdir()
+                        (Path(raw) / "web/changelog.json").write_text(content, encoding="utf-8")
+                    with self.assertRaisesRegex(ReleaseToolError, "cannot read the release notes"):
+                        load_changelog(Path(raw) / "firmware")
+
+    def test_a_note_counts_only_for_its_own_builds_and_version(self) -> None:
+        changes = [release("2.0.7", {"text": "a", "builds": ["beacon board rev-B"]}),
+                   release("2.0.6", {"text": "b"})]
+        self.assertTrue(release_has_note(changes, "beacon board rev-B", "2.0.7"))
+        self.assertFalse(release_has_note(changes, "beacon board", "2.0.7"))
+        self.assertTrue(release_has_note(changes, "beacon board", "2.0.6"))
+        self.assertFalse(release_has_note(changes, "beacon board", "2.0.8"))
+
+
 class ReleaseManifestContractTests(unittest.TestCase):
     def test_usb_only_manifest_forbids_every_app_delivered_update(self) -> None:
         valid = {"ota": False, "app": {"sig": ""}}
@@ -1197,6 +1274,8 @@ class WebStagerFailureTests(unittest.TestCase):
         (self.web / "index.html").write_text(
             "<span>beacons v1.0.0</span>\n", encoding="utf-8"
         )
+        self.changes = [release("2.0.6", {"text": "a note"})]
+        write_changelog(self.repo, {"changes": self.changes})
 
         labels = {
             "ACAB-ouispy": "acab-oui-spy-app.bin",
@@ -1325,7 +1404,7 @@ class WebStagerFailureTests(unittest.TestCase):
             "#!/bin/sh\n"
             'n=0; [ ! -f "$PY_COUNT_FILE" ] || n=$(cat "$PY_COUNT_FILE")\n'
             'n=$((n + 1)); printf "%s" "$n" > "$PY_COUNT_FILE"\n'
-            'if [ "$n" = 5 ]; then echo "injected final manifest failure" >&2; exit 47; fi\n'
+            'if [ "$n" = 7 ]; then echo "injected final manifest failure" >&2; exit 47; fi\n'
             f"exec {shlex.quote(sys.executable)} \"$@\"\n",
             encoding="utf-8",
         )
@@ -1333,7 +1412,19 @@ class WebStagerFailureTests(unittest.TestCase):
         before = self.snapshot()
         proc = self.run_stager(PY_COUNT_FILE=os.fspath(counter))
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("injected final manifest failure", proc.stdout)
         self.assertIn("restoring both served trees", proc.stdout)
+        self.assertEqual(self.snapshot(), before, proc.stdout)
+
+    def test_broken_release_notes_stop_the_run_before_the_build(self) -> None:
+        self.install_key()
+        self.install_working_openssl()
+        write_changelog(self.repo, {"changes": []})
+        before = self.snapshot()
+        proc = self.run_stager()
+        self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("changelog.json", proc.stdout)
+        self.assertFalse(self.pio_marker.exists(), proc.stdout)
         self.assertEqual(self.snapshot(), before, proc.stdout)
 
     def test_signed_success_commits_one_frozen_app_copy_to_both_repos(self) -> None:
@@ -1358,6 +1449,7 @@ class WebStagerFailureTests(unittest.TestCase):
             self.assertTrue(entry["ota"])
             self.assertEqual(entry["app"]["size"], len(expected))
             self.assertEqual(entry["app"]["sig"], b"fake-signature".hex())
+        self.assertEqual(latest["changes"], self.changes)
         # The ESP32-C5 images are staged on the web side only: fresh parts, no sibling copy and
         # no firmware-latest.json entry (USB-only, see build-flasher.sh).
         for env in ("beacon-c5", "beacon-c5-devkitc"):
@@ -1449,6 +1541,8 @@ class RevBStagingTests(unittest.TestCase):
         (build / "firmware.bin").write_bytes(make_image())
         self.boot_app0 = root / "boot_app0.bin"
         self.boot_app0.write_bytes(b"app0")
+        self.changes = [release("2.0.4", {"text": "a note"})]
+        write_changelog(root, {"changes": self.changes})
         (self.site / "firmware").mkdir(parents=True)
         (self.site / "flash-revb.html").write_text(
             '<esp-web-install-button manifest="./firmware/manifest-beacon-revb.json">',
@@ -1476,6 +1570,7 @@ class RevBStagingTests(unittest.TestCase):
         self.assertEqual(entry["version"], "2.0.4")
         self.assertFalse(entry["ota"])
         self.assertNotIn("nrf", entry)
+        self.assertEqual(latest["changes"], self.changes)
         web = json.loads((staged / "manifest-beacon-revb.json").read_text())
         self.assertEqual(web["builds"][0]["parts"][-1]["path"], "beacon-revb-app.bin")
         self.assertEqual(web["name"], "beacon battery (rev-b)")
@@ -1548,6 +1643,27 @@ class RevBStagingTests(unittest.TestCase):
         self.assertEqual((self.site / "firmware/firmware-latest.json").read_bytes(), before)
         self.assertFalse((self.site / "firmware/beacon-revb-app.bin").exists())
 
+    def test_broken_release_notes_fail_before_staging(self) -> None:
+        write_changelog(Path(self.temp.name), {"changes": []})
+        before = (self.site / "firmware/firmware-latest.json").read_bytes()
+        with self.assertRaisesRegex(StageError, "changelog.json"):
+            stage_rev_b(self.firmware, self.site, self.boot_app0, None, True)
+        self.assertEqual((self.site / "firmware/firmware-latest.json").read_bytes(), before)
+        self.assertFalse((self.site / "firmware/beacon-revb-app.bin").exists())
+
+    def test_check_contract_needs_a_note_for_the_version_being_cut(self) -> None:
+        def preflight():
+            return subprocess.run(
+                [sys.executable, "-B", os.fspath(TOOLS / "stage_beacon_revb.py"), "--firmware-dir",
+                 os.fspath(self.firmware), "--site-dir", os.fspath(self.site), "--check-contract"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            )
+        self.assertEqual(preflight().returncode, 0)
+        write_changelog(Path(self.temp.name), {"changes": [release("2.0.3", {"text": "old"})]})
+        proc = preflight()
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("no 2.0.4 note for beacon board", proc.stdout)
+
     def test_missing_site_page_fails_before_staging(self) -> None:
         (self.site / "flash-revb.html").unlink()
         with self.assertRaises(StageError):
@@ -1571,6 +1687,16 @@ class RevBStagingTests(unittest.TestCase):
 
 def json_text(value) -> str:
     return json.dumps(value) + "\n"
+
+
+def release(version, *notes) -> dict:
+    """One entry of web/changelog.json."""
+    return {"version": version, "notes": list(notes)}
+
+
+def write_changelog(repo: Path, document) -> None:
+    (repo / "web").mkdir(parents=True, exist_ok=True)
+    (repo / "web/changelog.json").write_text(json_text(document), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -9,8 +9,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import tech.acab.app.BuildConfig
+import tech.acab.app.ble.boardFirmwareOutdated
+import tech.acab.app.ble.isFirmwareVersionAtLeast
+import tech.acab.app.ble.isFirmwareVersionOlder
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -144,15 +148,80 @@ data class FirmwareBuild(
         appUrl.isNotEmpty() && sha256.isNotEmpty() && size > 0 && sig.isNotEmpty()
 }
 
-/** The whole parsed manifest: a schema version, a fetched-at stamp, and one entry per fw label. */
+// What the app shows of the release notes at most, whatever the manifest carries.
+private const val MAX_RELEASES = 10
+private const val MAX_NOTES_PER_RELEASE = 12
+private const val MAX_NOTE_CHARS = 300
+
+/** One line of a release's notes. [builds] holds the fw labels it applies to; null means every
+ *  build. (Not [FirmwareBuild.notes], which holds flasher warnings.) */
+data class FirmwareNote(val text: String, val builds: List<String>?)
+
+/** One release in the manifest's "changes" list, written by hand in web/changelog.json. */
+data class FirmwareRelease(val version: String, val notes: List<FirmwareNote>)
+
+/** The whole parsed manifest: a schema version, a fetched-at stamp, one entry per fw label, and
+ *  the release notes, newest first (empty when the manifest carries none). */
 data class FirmwareManifestData(
     val schema: Int,
     val updated: String,
     val builds: Map<String, FirmwareBuild>,
+    val changes: List<FirmwareRelease> = emptyList(),
 ) {
     fun build(forFwLabel: String?): FirmwareBuild? =
         forFwLabel?.let { builds[it] }
+
+    /** The notes to show a [fwLabel] board running [installed]: every release it would gain when
+     *  it is behind its listed build, that build's own release when it is up to date, and nothing
+     *  when the board is unlisted, newer than its listing, the wrong model, or has not reported a
+     *  version. A release past the listed version is never shown: a held-back build does not have
+     *  it. The caps apply after the label filter, so notes for other boards never use them up.
+     *  TWIN: iOS FirmwareManifest.releaseNotes(forFwLabel:installed:boardRev:) and the two flasher
+     *  pages, the same rule and caps. */
+    fun whatsNew(fwLabel: String?, installed: String?, revisionCompatible: Boolean): List<FirmwareRelease> {
+        val listed = build(fwLabel)?.version ?: return emptyList()
+        if (installed == null || !revisionCompatible || !isFirmwareVersionAtLeast(listed, installed)) {
+            return emptyList()
+        }
+        val outdated = boardFirmwareOutdated(installed, listed, revisionCompatible)
+        return changes.asSequence()
+            .filter { isFirmwareVersionAtLeast(listed, it.version) }
+            .filter {
+                if (outdated) isFirmwareVersionOlder(installed, it.version)
+                else isFirmwareVersionAtLeast(it.version, installed)
+            }
+            .map { release ->
+                release.copy(notes = release.notes
+                    .filter { it.builds == null || fwLabel in it.builds }
+                    .take(MAX_NOTES_PER_RELEASE))
+            }
+            .filter { it.notes.isNotEmpty() }
+            .take(MAX_RELEASES)
+            .toList()
+    }
 }
+
+/** The manifest's optional "changes" list. Notes are decoration, so nothing here throws: a
+ *  missing or mistyped list reads as empty, and a bad release or note is skipped on its own.
+ *  A note whose "builds" is there but is not a list is skipped too, because showing it to every
+ *  board could promise one a feature it does not have. */
+private fun parseChanges(root: JSONObject): List<FirmwareRelease> =
+    root.optJSONArray("changes").objects().mapNotNull { release ->
+        (release.opt("version") as? String)?.let { version ->
+            FirmwareRelease(version, release.optJSONArray("notes").objects().mapNotNull(::parseNote))
+        }
+    }
+
+private fun parseNote(note: JSONObject): FirmwareNote? {
+    val text = (note.opt("text") as? String)?.trim()?.take(MAX_NOTE_CHARS)
+    if (text.isNullOrEmpty()) return null
+    if (!note.has("builds")) return FirmwareNote(text, builds = null)
+    val labels = note.optJSONArray("builds") ?: return null
+    return FirmwareNote(text, (0 until labels.length()).mapNotNull { labels.opt(it) as? String })
+}
+
+private fun JSONArray?.objects(): List<JSONObject> =
+    if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
 /**
  * Fetches and caches the firmware manifest. The manifest is the source of truth for
@@ -273,8 +342,8 @@ class FirmwareManifest private constructor(context: Context) {
         /** Parse the manifest JSON. Throws on structurally-bad input (caught by the caller),
          *  including a schema we don't speak or an empty builds map - mirroring the iOS
          *  adoption gate, so a schema-2 or truncated publish never displaces the last-good
-         *  cache here either. */
-        private fun parse(raw: String): FirmwareManifestData {
+         *  cache here either. Internal for FirmwareChangesTest. */
+        internal fun parse(raw: String): FirmwareManifestData {
             val root = JSONObject(raw)
             require(root.optInt("schema", 0) == 1) { "unsupported manifest schema" }
             val buildsObj = root.getJSONObject("builds")
@@ -317,6 +386,7 @@ class FirmwareManifest private constructor(context: Context) {
                 schema = 1,
                 updated = root.optString("updated", ""),
                 builds = builds,
+                changes = parseChanges(root),
             )
         }
 

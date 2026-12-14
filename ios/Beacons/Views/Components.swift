@@ -1451,6 +1451,8 @@ struct MacSheetButtons: View {
     var holdsReturn = true
     let cancel: () -> Void
     let defaultTitle: String
+    /// False while the main action cannot run (FirmwareNotesSheet with the beacon away).
+    var defaultEnabled = true
     let defaultAction: () -> Void
 
     var body: some View {
@@ -1465,6 +1467,7 @@ struct MacSheetButtons: View {
             Button(action: defaultAction) { macButtonFace(defaultTitle, ink: ACABTheme.onAccent, fill: ACABTheme.tint) }
                 .buttonStyle(.plain)
                 .keyboardShortcut(holdsReturn ? .defaultAction : nil)
+                .disabled(!defaultEnabled)
         }
     }
 
