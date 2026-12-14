@@ -293,10 +293,10 @@ let batteryAdviceNowPercent = 5
 /// How far above a stage's level the battery must read before that stage eases. The board's
 /// percent is a voltage estimate and climbs a few points when the radios ease off (the FAQ's
 /// "Why does the battery percentage jump around?"), so a bare threshold would flap. 7 clears
-/// the firmware's own figure for that rebound, about 30 to 50 mV, which is up to 6 points on
-/// the 18% to 30% stretch of its curve, where the first stage sits (readBatteryPct in
-/// firmware/src/beacon-board/main.cpp). Worked from that curve, not from a bench run of the
-/// notice: the knob to turn if the advice still comes and goes, or lingers after a top-up.
+/// that rebound, about 30 to 50 mV, which from the 20% level, where the first stage sits, is up
+/// to 4 points on the firmware's curve (firmware/lib/acab_core/battery_gauge.h). Boards before
+/// 2.3.0 used another curve, where it is up to 6. Worked from the curves, not from a bench run of
+/// the notice: the knob to turn if the advice still comes and goes, or lingers after a top-up.
 let batteryAdviceRearmMargin = 7
 let batteryAdviceLowMessage = "beacon battery is getting low. charge it when you get the chance."
 let batteryAdviceSoonMessage = "beacon battery is low. charge it soon, or detection will stop."

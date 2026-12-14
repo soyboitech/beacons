@@ -31,6 +31,7 @@
 #include "ota_update.h"   // ESP32 self-update over BLE + boot-attempt rollback
 #include "acab_banner.h"
 #ifdef ACAB_DUAL_RADIO
+#include "battery_gauge.h"  // acabBatteryGaugeStep: cell voltage to the percent shown
 #include "battery_cue.h"  // acabBatteryCueStep: low-battery warnings and the battery-empty power-off
 #include <Preferences.h>   // NVS: committed power state (pwrCommittedOn)
 #include "esp_sleep.h"    // soft power: the slide switch parks us in deep sleep instead of cutting the cell
@@ -1160,7 +1161,8 @@ static bool readBatteryCharging() { return gBatCharging; }
 static int  gBatMv = 0;
 
 // Battery %: the beacon board taps VBAT/2 via a 100k/100k divider on D9 (GPIO8). Read
-// the calibrated ADC (x2 for the divider), EMA-smooth it, map the loaded LiPo curve.
+// the calibrated ADC (x2 for the divider), EMA-smooth it, work out whether it is charging, and let
+// battery_gauge.h turn the two into a percent.
 static int readBatteryPct() {
     const int PIN = 8;                       // XIAO D9 = GPIO8 (ADC1_CH7)
     // A rev-A slim has no divider here, so the pin floats and holds stray charge (a slim on the
@@ -1201,8 +1203,8 @@ static int readBatteryPct() {
     // Top-of-charge float rule, with hysteresis: assert charging above ~4250 mV held a few reads
     // (this runs every 5 s, so a brief WiFi-TX spike cannot false-positive), and do not deassert
     // until the rail drops below ~4150 mV, so a rail parked near the threshold cannot flap the
-    // flag. DEAD ON THIS HARDWARE, and left in place deliberately: the 2026-07-24 calibration
-    // below measured a full cell at ~4008 mV PLUGGED, so `mv` never reaches 4250 and `hi` never
+    // flag. DEAD ON THIS HARDWARE, and left in place deliberately: a whole recorded charge
+    // (2026-12-13) stayed under 4110 mV PLUGGED, so `mv` never reaches 4250 and `hi` never
     // reaches 3. The thresholds are kept rather than re-guessed downward (see the note on the
     // rise-rate rule); what actually covers the boot-on-a-charger case is the USB-host test below.
     static int hi = 0;
@@ -1218,12 +1220,11 @@ static int readBatteryPct() {
     // BE CLEAR ABOUT THE SHAPE OF THIS RULE: it is TRANSITION-TRIGGERED, not a plug-state test. The
     // creep is 2 mV/tick = 24 mV/min while a real CC charge moves the rail about 5 mV/min, so the
     // 60 mV gap can only open on the STEP of a plug-in seen while running. The float rule above
-    // cannot stand in for it either - its 4250 mV threshold is unreachable on this hardware, whose
-    // own calibration note below says a full cell reads ~4008 mV plugged. Retuning that threshold
-    // downward is NOT done here: the gap between a charger-held rail and a rested full cell under
-    // scan load is only ~65 mV, measured on one cell, and a false assert would strip 90 mV off a
-    // full RESTING cell - about 34 points the other way, on the reading users check most. That
-    // wants a bench measurement, not a guess.
+    // cannot stand in for it either - its 4250 mV threshold is unreachable on this hardware, where
+    // a charge peaks near 4106 mV. Retuning that threshold downward is NOT done here: a full cell
+    // just off the charger reads 4004 mV, the same as one three quarters full and still charging,
+    // and a false assert would strip 90 mV off a full RESTING cell - up to about 30 points the
+    // other way, on the reading users check most.
     // Which leaves a board that BOOTS already on a charger with no step to observe - handled by the
     // USB-host test below. NOTE: all of this is a best-effort proxy; the rev-B VBUS pin above
     // replaces it with a real signal.
@@ -1245,8 +1246,8 @@ static int readBatteryPct() {
     // VBUS present, therefore charging - with no voltage inference and no threshold to calibrate.
     // It already reads true at setup()'s battery prime, which is what stops the boot seed from
     // being biased the wrong way: without it a board booted on USB kept gBatCharging false all
-    // session and ADDED the resting sag instead of stripping the charger push, a 160 mV error
-    // worth up to ~34 points, straight into the first advertised status with chg reported false
+    // session and never stripped the charger push, a 90 mV error worth up to about 30
+    // points, straight into the first advertised status with chg reported false
     // beside it. (Keep that prime where it is. HWCDC seeds this flag TRUE at system init and only
     // clears it after ALLOWED_NO_SOF_TICKS - 5 ms - without a SOF, so a sample taken in the first
     // few milliseconds of boot would read plugged on a battery-only board. The prime runs after
@@ -1263,19 +1264,16 @@ static int readBatteryPct() {
     // release this board used before there was a host test at all.
     //
     // DEASSERTING HERE INSTEAD IS THE ORIGINAL BUG WITH ITS SIGN FLIPPED, which is why it is not
-    // done: a sleeping laptop keeps charging while SOF stops, so cancelling on that reading ADDS
-    // BAT_REST_OFFSET_MV to a charger-held rail (the same 160 mV / ~34 points, biased high this
-    // time) on a board that IS charging, with no plug-in step left for the rise-rate rule to
-    // re-detect. It would also clear chgPeak below and restart the 3-minute "terminated" timer
-    // under a cell that is already full, dropping a settled 100% that then crawls back at the
-    // asymmetric -1 per six ticks. Waiting for the sag is not free - it is the same latency the
+    // done: a sleeping laptop keeps charging while SOF stops, so cancelling on that reading takes
+    // a charger-held rail for a resting cell (the same 90 mV, biased high) on a board that IS
+    // charging, with no plug-in step left for the rise-rate rule to re-detect. It would also forget
+    // that the charger had finished (battery_gauge.h), and the 100% with it. Waiting for the sag is not free - it is the same latency the
     // 25 mV threshold above is justified against - but it is the exit a wall-brick unplug has
     // always taken, and paying it on a real unplug is the cheaper error than cancelling a live
     // charge every time a host sleeps.
     //
     // NOT REV-B PARITY, AND CANNOT BE: rev-B reads the real VBUS divider above, so it sees plug
-    // state directly and a suspended host never registers there. The revisions agree on plug-in,
-    // and on an already-full cell waiting out the "terminated" 3 minutes before releasing 100%.
+    // state directly and a suspended host never registers there. The revisions agree on plug-in.
     // They do NOT agree on boot-on-a-charger: rev-B sees any powered rail, while rev-A only
     // reports it when the source ENUMERATES as a USB host, so booting on a dumb wall brick or a
     // power bank still waits for the rise-rate rule. rev-A also leans on the rail rules for the
@@ -1285,75 +1283,16 @@ static int readBatteryPct() {
         gBatCharging = true;
     }
     }
-    // Resting-vs-rail compensation, CHARGE-STATE AWARE, BOTH directions - so the displayed % tracks
-    // the cell's RESTING state of charge, not the instantaneous rail. The rail lies two ways: it
-    // SAGS under load when unplugged, and the charger PUSHES it up when plugged. The curve is
-    // calibrated to the charged rail (full cell reads ~4008 mV plugged - compressed range, measured
-    // 2026-07-24).
-    //   DISCHARGING: add the load-sag back (a rested full cell settles ~65 mV low, which the raw
-    //   curve calls 86%); tapered, full near 3.9 V, fading to 0 by 3.6 V so the empty cutoff is
-    //   untouched. Validated on hardware (held 100% unplugged).
-    //   CHARGING: subtract the charger push, UNLESS the charge has terminated. Without this a
-    //   half-charged cell on the cable reads its ~4.0 V charge rail as near-100%, then CLIFFS ~40
-    //   points the instant you unplug (observed: 99% plugged -> 56% rested overnight, with a CLEAN
-    //   deep-sleep in between, so the cell barely moved - the 99% was the lie). Biasing the charging
-    //   read LOW is deliberate: unplugging then steps the number UP a little (reads fine) instead of
-    //   down a cliff (reads broken). "Terminated" = the rail plateaued at its peak near full with no
-    //   further rise for 3 min (CV done), so a genuinely topped-off cell on the cable still shows
-    //   100%. millis() resets to 0 on the deep-sleep wake boot, so a boot-while-charging just waits
-    //   out the 3 min fresh - conservative, never a false full.
-    const int BAT_REST_OFFSET_MV = 70;    // discharge: rail sags this far under load near full
-    const int BAT_CHG_OFFSET_MV  = 90;    // charge: charger holds the rail this far above resting OCV
-    static int      chgPeak   = 0;        // running peak of the charge rail this session
-    static uint32_t plateauMs = 0;        // when the rail last stopped climbing (CV-done proxy)
-    int mapMv = mv;
-    if (!gBatCharging) {
-        chgPeak = 0;   // reset the charge tracker so the NEXT plug-in re-detects termination fresh
-        if (mv > 3600) {
-            int frac = (mv >= 3900) ? 100 : (mv - 3600) * 100 / 300;   // 100 above 3.9 V, ramps to 0 at 3.6 V
-            mapMv += BAT_REST_OFFSET_MV * frac / 100;
-        }
-    } else {
-        if (mv > chgPeak + 3) { chgPeak = mv; plateauMs = millis(); }   // still climbing -> not full yet
-        bool terminated = (chgPeak >= 3985) && (millis() - plateauMs >= 180000UL);
-        if (!terminated) {
-            int frac = (mv >= 3900) ? 100 : (mv > 3600 ? (mv - 3600) * 100 / 300 : 0);
-            mapMv -= BAT_CHG_OFFSET_MV * frac / 100;   // strip the charger push -> resting-SoC estimate
-        }
-    }
-    // Curve calibrated to THIS hardware's actual readings (XIAO ESP32-S3 VBAT tap): a fully-charged
-    // cell reads ~4.0V, NOT 4.2, so 100% anchors at 4000 - the old 4150 anchor was unreachable and
-    // capped the gauge at 85%. The <=3900 tail is the original loaded curve, unchanged.
-    static const int curve[][2] = {          // loaded LiPo (this board): {millivolts, percent}
-        {4000,100},{3950,88},{3900,72},{3800,58},{3700,45},
-        {3600,30},{3500,18},{3400,9},{3300,3},{3000,0} };
-    const int N = sizeof(curve) / sizeof(curve[0]);
-    int pct = 0;
-    if (mapMv >= curve[0][0]) pct = 100;
-    else for (int i = 1; i < N; i++)
-        if (mapMv >= curve[i][0]) {
-            pct = curve[i][1] + (mapMv - curve[i][0]) * (curve[i-1][1] - curve[i][1]) /
-                                (curve[i-1][0] - curve[i][0]);
-            break;
-        }
-    // Slew-limit what we report (max +/-2 per 5s tick, ~24%/min): state transitions (plug, unplug,
-    // load spikes) step the raw map, but a battery's true % never moves that fast. First reading
-    // snaps so boot shows truth immediately.
-    // ASYMMETRIC slew (2026-07-24, after the 71->62-in-45s unplug drop proved plug-state can't be
-    // equalized in software): this board has no VBUS sense pin (BAT_SENSE only), a dumb wall brick
-    // never enumerates USB, and at partial charge the charger-held rail is simply a different number
-    // than the rested rail, so the plugged and unplugged estimates WILL disagree by a handful of
-    // points. What users notice is not the gap, it's the cliff. So: climbs stay quick (+2 per 5 s
-    // tick, ~24%/min, tracks a real charge fine), but drops crawl (-1 per SIX ticks = -2%/min).
-    // A real discharge under scan load is ~0.42%/min (~4 h measured runtime, eco off), well under the
-    // 2%/min slew cap, so the crawl NEVER lags a true discharge; it only stretches the unplug re-estimate over a few
-    // quiet minutes instead of a 45-second on-screen slide.
-    static int shown = -1;
-    static uint8_t dropTick = 0;
-    if (shown < 0) shown = pct;
-    else if (pct > shown) { shown += (pct - shown > 2) ? 2 : (pct - shown); dropTick = 0; }
-    else if (pct < shown) { if (++dropTick >= 6) { shown--; dropTick = 0; } }
-    else dropTick = 0;
+    // "The charger has finished" has to outlive a restart on the cable (the button, an update, a
+    // crash): the rail then sits below its charging peak and would read as about 92% until the
+    // 30-minute rule in battery_gauge.h called it full again. RTC memory keeps it through all of
+    // those and loses it with the power, when the magic number no longer matches.
+    static RTC_NOINIT_ATTR uint32_t fullKept;
+    constexpr uint32_t kFullMagic = 0xACABF011;
+    static AcabBatteryGauge gauge;
+    if (gauge.shown < 0) gauge.full = fullKept == kFullMagic;
+    const int shown = acabBatteryGaugeStep(gauge, mv, gBatCharging, millis());
+    fullKept = gauge.full ? kFullMagic : 0;
     return shown;
 }
 
