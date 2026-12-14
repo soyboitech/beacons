@@ -4343,10 +4343,10 @@ class AcabBleManager(private val context: Context) {
         }
     }
 
-    /** Hide details, locked or not: the Live Mode notification shows only the generic face and
-     *  the Android 16 chip drops its count (the service re-renders), and every detection alert
-     *  becomes generic (detectionAlertText). See the _redactLockScreen declaration for the full
-     *  scope. */
+    /** Hide details, locked or not: the Live Mode notification shows only the generic face (and a
+     *  low beacon battery) and the Android 16 chip drops its count (the service re-renders), and
+     *  every detection alert becomes generic (detectionAlertText). See the _redactLockScreen
+     *  declaration for the full scope. */
     fun setRedactLockScreen(on: Boolean) {
         _redactLockScreen.value = on
         prefs.edit().putBoolean("redactLock", on).apply()

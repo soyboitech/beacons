@@ -1371,7 +1371,8 @@ struct DeviceView: View {
         case .desert:
             return boardLink(id, "Desert mode + buffer", desertKicker, "mountain.2")
         case .findBeacon:
-            return boardLink(id, "Find beacon", "SOUND + SIGNAL", "location.magnifyingglass")
+            return boardLink(id, "Find beacon", ble.demoMode || ble.status?.playsFindSound == true ? "SOUND + SIGNAL" : "SIGNAL",
+                             "location.magnifyingglass")
         case .alerts:
             #if targetEnvironment(macCatalyst)
             // A Mac can't vibrate (alertModeCaption says so). Swapped here, not in alertsKicker,
@@ -2966,7 +2967,7 @@ struct DeviceView: View {
             // byte ("Hide details on lock screen", DeviceScreen.kt); the subtitles differ because
             // Android's covers a status-bar chip this platform does not have.
             radioToggle("Hide details on lock screen",
-                        "show only \u{201C}Live Mode active\u{201D} when locked \u{00B7} alerts drop their details \u{00B7} counts stay in the app and the Dynamic Island",
+                        "show only \u{201C}Live Mode active\u{201D} and a low beacon battery when locked \u{00B7} alerts drop their details \u{00B7} counts stay in the app and the Dynamic Island",
                         isOn: Binding(get: { ble.settingsRedactLockScreen },
                                       set: { ble.setSettingsRedactLockScreen($0) }))
             if !ble.demoMode, !ble.liveActivitiesEnabled {
