@@ -152,6 +152,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.util.EnumSet
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -1889,7 +1890,7 @@ internal fun DeviceScreen(
             // has one owner: the _redactLockScreen declaration in AcabBleManager.
             ToggleRow(
                 "Hide details on lock screen",
-                "Live Mode shows only “Active · counts in app” · alerts drop their details · the status-bar chip drops its count · the app itself still shows everything",
+                "Live Mode shows only “Active · counts in app” and a low beacon battery · alerts drop their details · the status-bar chip drops its count · the app itself still shows everything",
                 checked = shownRedactLock,
             ) { if (demo) sampleRedactLock = it else ble.setRedactLockScreen(it) }
         }
@@ -2425,9 +2426,14 @@ internal fun DeviceScreen(
             // The tap plays the sound, not the page: a rotation recomposes the page. TWIN: iOS
             // FindBeaconCard.opened.
             BeaconRowId.FIND_BEACON -> BeaconLinkRow(title,
-                if (boardControlsAvailable) "SOUND + SIGNAL" else unavailableBoardKicker, Icons.Filled.GpsFixed,
+                when {
+                    !boardControlsAvailable -> unavailableBoardKicker
+                    demo || playsFindSound(status?.version, status?.psnd) -> "SOUND + SIGNAL"
+                    else -> "SIGNAL"
+                }, Icons.Filled.GpsFixed,
                 onClick = if (boardControlsAvailable) ({
                     page = id
+                    ble.clearLinkRssi()
                     if (playsFindSound(status?.version, status?.psnd)) ble.playFindSound()
                 }) else null)
             BeaconRowId.ALERTS -> BeaconLinkRow(title,
@@ -4333,12 +4339,17 @@ private fun FindBeaconContent(ble: AcabBleManager, demo: Boolean, connected: Boo
         view.keepScreenOn = searching
         onDispose { view.keepScreenOn = false }
     }
-    LaunchedEffect(searching) {
-        if (!searching) return@LaunchedEffect
-        ble.clearLinkRssi()
-        while (true) {
-            ble.readLinkRssi()
-            delay(1_000)
+    // The trend is cleared when the search ends, and by the row that opens the page, not here at the
+    // start: a rotation starts this again in the middle of a search. STARTED stops the readings
+    // while the app is in the background, where Live Mode keeps the process alive.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(searching, lifecycle) {
+        if (!searching) ble.clearLinkRssi()
+        else lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                ble.readLinkRssi()
+                delay(1_000)
+            }
         }
     }
     val note: @Composable (String) -> Unit = {

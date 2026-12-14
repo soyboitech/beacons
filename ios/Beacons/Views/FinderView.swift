@@ -176,8 +176,10 @@ struct FindBeaconCard: View {
 
     private var connected: Bool { ble.demoMode || ble.sessionReady }
     /// False once the search is over (disconnected, Bluetooth off, sample data left). The connect
-    /// screen then covers this page without removing it, so onDisappear never comes.
-    private var searching: Bool { connected || ble.isReconnecting }
+    /// screen then covers this page without removing it, so onDisappear never comes. Not
+    /// `isReconnecting`: that ends when the link is up, before the session is ready, and the gap
+    /// would clear the trend the user is walking back along.
+    private var searching: Bool { connected || ble.connectionState == .connecting }
     private var playsSound: Bool { ble.demoMode || ble.status?.playsFindSound == true }
     private var trend: [Int] { ble.demoMode ? findBeaconSampleTrend : signal.trend }
 
