@@ -533,7 +533,8 @@ func locationFixIsCurrent(_ timestamp: Date?, now: Date,
 /// nil-is-legacy and negative-is-malformed answers. Callers here: the live pin in ingest
 /// (`wireObserverCoord`), the replay split in ingestHistory and the checkpoint restore in
 /// `checkpointObserverPin` (both through `replayPinContest`), and the "where this was heard"
-/// wire-fallback gate in MapTabView `mapCoord(for:)` and DetectionDetailView `mapCoordinate`.
+/// wire-fallback gate in BLEManager `mapCoordinate(for:)` (MapTabView `mapCoord(for:)` and
+/// CarPlay's Nearby) and DetectionDetailView `mapCoordinate`.
 /// Android asks the same questions from fileLive, fileHistory, its checkpoint load, and
 /// `mapWireFallbackAllowed` (its map and dossier gate).
 func liveWireObserverFixIsCurrent(gpsAgeSec: Int?,
@@ -2301,7 +2302,8 @@ final class BLEManager: NSObject, ObservableObject {
     @Published private(set) var isReconnecting = false
     /// "Hide details on lock screen" (user setting, default OFF: counts are visible on a fresh
     /// install, because most users never found the toggle). It hides the Live Activity's lock-screen
-    /// counts, posts every detection alert generic (DetectionNotifier.alertText) and puts the
+    /// counts, posts every detection notification generic (DetectionNotifier.alertText; the
+    /// CarPlay screens and their alert are not covered) and puts the
     /// home-screen widget on its "counts hidden" face (w_redact). The nil-checked load in init
     /// means only an explicitly stored choice overrides this default. The counts always show in
     /// the Dynamic Island and in the app either way.
@@ -2642,6 +2644,12 @@ final class BLEManager: NSObject, ObservableObject {
     private var approxSeenSeq: UInt32 = 0
     private let approxSeenSeqKey = "acab.approxSeenSeq"
     private let alertModeKey = "acab.alertMode"
+    private let quietAlertModeKey = "acab.carplay.quietMode"
+    /// The quiet mode CarPlay's Sound Off gives back (setAlertMode keeps it), so a Vibrate user is
+    /// not left on Silent by a car's two-state button.
+    var lastQuietAlertMode: AlertMode {
+        AlertMode(rawValue: defaults.string(forKey: quietAlertModeKey) ?? "") ?? .silent
+    }
     /// Set once the stored mode has been through alertModeKeptFromLegacyStore. From then on only a
     /// user pick, or a mode on a phone that already stores one, is ever stored (setAlertMode).
     /// Android twin: KEY_ALERT_MODE_ORIGIN_AWARE in AcabBleManager.kt.
@@ -2774,6 +2782,15 @@ final class BLEManager: NSObject, ObservableObject {
     /// The whole CLLocation, not just its coordinate, because the coordinate alone can't be tested
     /// for freshness even in principle. See freshCoord.
     private var lastFix: CLLocation?
+    /// CarPlay's Nearby centre: a fix from this run no older than 20 minutes and no wider than
+    /// 10 km. The 12 cameras nearest the car within 200 km need no more, and Precise Location off
+    /// gives fixes about 5 km wide that can be 20 minutes old, which freshCoord's 250 m and 120 s
+    /// would never pass. One coarse fix in a tunnel then does not blank the map either.
+    var nearbyCoord: CLLocationCoordinate2D? {
+        guard locationAuthorized, let f = lastFix, f.horizontalAccuracy >= 0,
+              f.horizontalAccuracy <= 10_000, Date().timeIntervalSince(f.timestamp) <= 1_200 else { return nil }
+        return f.coordinate
+    }
     /// Last-known coordinate, no expiry. Only for centering a map, never for stamping a detection
     /// or for the board uplink.
     private var lastCoord: CLLocationCoordinate2D? { lastFix?.coordinate }
@@ -2787,7 +2804,8 @@ final class BLEManager: NSObject, ObservableObject {
     /// 2 minutes matches Android's FIX_MAX_AGE_NANOS. Accuracy is gated too
     /// (locationFixSupportsObserver): an invalid fix, or one wider than
     /// observerFixMaxAccuracyMeters, never becomes a pin, a breadcrumb or the board's lat/lon.
-    private var freshCoord: CLLocationCoordinate2D? {
+    /// CarPlay's Nearby measures its distances from it, never from nearbyCoord's 5 km fixes.
+    var freshCoord: CLLocationCoordinate2D? {
         guard locationAuthorized, let f = lastFix,
               locationFixSupportsObserver(f.timestamp, horizontalAccuracy: f.horizontalAccuracy,
                                           now: .now) else { return nil }
@@ -2808,6 +2826,9 @@ final class BLEManager: NSObject, ObservableObject {
     private let liveActivity = LiveActivityController()   // Dynamic Island / Lock Screen counter
     /// Per-category phone notifications (see DetectionNotifier). Independent of alertMode.
     let notifier = DetectionNotifier()
+    /// CarPlay's alert (CarPlaySceneDelegate), set only while the car screen is connected. Called
+    /// for every live, unmuted ALPR camera frame, so the receiver owns the rate limits.
+    var onLiveALPR: ((Detection) -> Void)?
     /// Enabled-detector set as last pushed to the Live Activity, so a status frame only forces an
     /// activity update when the toggles actually changed (see ingestStatus).
     ///
@@ -2832,6 +2853,7 @@ final class BLEManager: NSObject, ObservableObject {
     // The most recent live detection's category + time, remembered so foreground
     // reconciles and setting toggles don't wipe the activity's "last ALPR 2m ago" footer.
     private var lastLiveKind = ""
+    private var lastLiveALPRConfidence: Int?
     private var lastLiveSeen = Date()
     // Floor between ESCALATED (immediate, coalescer-bypassing) Live Activity pushes. Every
     // first sighting used to escalate, so a dense crowd was a sustained per-device
@@ -2883,6 +2905,12 @@ final class BLEManager: NSObject, ObservableObject {
     /// True once loadProtectedFilesIfAvailable has read the lists and the history. Until then no
     /// central exists, so nothing can be filed or pushed over empty lists (see that function).
     private var protectedFilesLoaded = false
+    /// True until a launch made while the phone was locked can read its files, so a screen can say
+    /// why no board connects (CarPlay; see loadProtectedFilesIfAvailable).
+    var awaitingUnlock: Bool { !protectedFilesLoaded }
+    /// True while the saved history is still being read back (loadPersistedDetections), so a
+    /// screen built at launch can say "loading" rather than "no alerts yet" (CarPlay).
+    var historyLoading: Bool { persistedLoadPendingToken != nil }
     #if targetEnvironment(macCatalyst)
     /// The pending retry of a load that found the files unreadable (scheduleProtectedLoadRetry).
     private var protectedLoadRetryTimer: Timer?
@@ -3714,7 +3742,7 @@ final class BLEManager: NSObject, ObservableObject {
         histBasis.removeAll(); histAnchoredBoots.removeAll()
         publishedActiveIgnoredMacs = activeIgnoredMacSet
         liveCounts = (0, 0, 0, 0, 0, 0)
-        lastLiveKind = ""; lastLiveSeen = Date()
+        lastLiveKind = ""; lastLiveALPRConfidence = nil; lastLiveSeen = Date()
         #if targetEnvironment(macCatalyst)
         macUpdateDockBadge()   // nothing publishes after a Clear until a row arrives
         #endif
@@ -4132,7 +4160,7 @@ final class BLEManager: NSObject, ObservableObject {
         let muted = activeIgnoredMacSet
         let enabled = effectiveLiveModeCategories(enabledWidgetCategories())
         var a = 0, dr = 0, b = 0, tr = 0, gl = 0, nc = 0
-        var newest: (kind: String, seen: Date)?
+        var newest: (kind: String, seen: Date, alprConfidence: Int?)?
         for d in store.values {
             guard !d.isHistory else { continue }
             guard activeProjectionIncludes(d, watched: watchedMacSet, activeIgnored: muted),
@@ -4150,7 +4178,7 @@ final class BLEManager: NSObject, ObservableObject {
             case .nearbyDevice, .watched, .unknown: break
             }
             if newest == nil || seen > newest!.seen {
-                newest = (d.type.category, seen)
+                newest = (d.type.category, seen, d.type == .flockCamera ? d.confidence : nil)
             }
         }
         var changed = a != liveCounts.alpr || dr != liveCounts.drones ||
@@ -4158,8 +4186,11 @@ final class BLEManager: NSObject, ObservableObject {
             gl != liveCounts.glasses || nc != liveCounts.cameras
         liveCounts = (a, dr, b, tr, gl, nc)
         lastLiveKind = newest?.kind ?? ""
+        let previousConfidence = lastLiveALPRConfidence
+        lastLiveALPRConfidence = newest?.alprConfidence
         if let seen = newest?.seen { lastLiveSeen = seen }
         changed = changed || lastLiveKind != previousKind || lastLiveSeen != previousSeen
+            || lastLiveALPRConfidence != previousConfidence
         return changed
     }
 
@@ -4192,7 +4223,7 @@ final class BLEManager: NSObject, ObservableObject {
                      connected: connectionState == .connected || demoMode,
                      redact: redactLockScreen,
                      enabled: enabledWidgetCategories(),
-                     battery: glanceBattery)
+                     battery: glanceBattery, lastALPRConfidence: lastLiveALPRConfidence)
     }
 
     // MARK: - Home-screen widget summary (App Group shared store)
@@ -4486,10 +4517,15 @@ final class BLEManager: NSObject, ObservableObject {
     // a configChar.
 
     /// True while the phone's position is genuinely needed: a live board whose detections we
-    /// stamp, Drive mode (whose background residency depends on location updates), or the tour's
-    /// map centering.
+    /// stamp, Drive mode (whose background residency depends on location updates), the tour's
+    /// map centering, or CarPlay's Nearby map, whose cameras follow the car.
     private var needsLocation: Bool {
-        connectionState == .connected || driveModeOn || demoMode
+        connectionState == .connected || driveModeOn || demoMode || carPlayOnScreen
+    }
+
+    /// beacons is on the car screen (CarPlaySceneDelegate), board or no board.
+    var carPlayOnScreen = false {
+        didSet { carPlayOnScreen ? startLocationIfNeeded() : stopLocationIfIdle() }
     }
 
     private func updateLocationDesiredAccuracy() {
@@ -5400,6 +5436,16 @@ final class BLEManager: NSObject, ObservableObject {
     /// this, never draw it.
     func capturedLocation(for id: String) -> CLLocationCoordinate2D? { capturedLoc[id] }
 
+    /// Where a row goes on a map: MapTabView's rule (see `mapCoord(for:)` there), kept here so the
+    /// phone map and CarPlay's Nearby never pin one sighting in two places. DetectionDetailView's
+    /// `mapCoordinate` spells out the same call.
+    func mapCoordinate(for d: Detection) -> CLLocationCoordinate2D? {
+        resolvedDetectionMapCoordinate(type: d.type, wireCoordinate: d.coordinate,
+                                       strongestObserverCoordinate: capturedLocation(for: d.id),
+                                       allowNonDroneWireFallback: d.isHistory || demoMode
+                                           || liveWireObserverFixIsCurrent(gpsAgeSec: d.gpsAgeSec))
+    }
+
     // MARK: - Export
 
     /// Everything one CSV row reads, resolved on the MAIN thread: the timing/location
@@ -6303,11 +6349,24 @@ final class BLEManager: NSObject, ObservableObject {
     /// which made a hand-picked Silent indistinguishable from Desert's own mute, so leaving Desert
     /// overrode the user and made the board audible - the opposite of what the shipped FAQ promises.
     func setAlertMode(_ m: AlertMode, origin: AlertModeOrigin) {
+        let replaced = alertMode
         alertMode = m
         if demoMode {
             if origin == .user { demoAlertModeBeforeDesert = nil }
             _ = setDemoStatusValue(m == .buzzer, for: "buzzer")
             return
+        }
+        // lastQuietAlertMode: the user's latest quiet pick, never sample data's (returned above)
+        // or an app-set mode such as Desert's Silent. A phone that already had a quiet mode before
+        // this was kept has no record, so its first Buzzer pick keeps the mode it replaced, or,
+        // under Desert's mute, the mode Desert is holding for the user.
+        if origin == .user {
+            if m != .buzzer {
+                defaults.set(m.rawValue, forKey: quietAlertModeKey)
+            } else if defaults.string(forKey: quietAlertModeKey) == nil {
+                let held = alertModeBeforeDesert ?? pendingAlertModeRestore ?? replaced
+                if held != .buzzer { defaults.set(held.rawValue, forKey: quietAlertModeKey) }
+            }
         }
         // Stored only when a user picked it, or when this phone already stores a mode. An app-origin
         // mode on a phone with no stored mode holds for this link only (appHeldAlertModeThisLink):
@@ -7758,6 +7817,7 @@ final class BLEManager: NSObject, ObservableObject {
             // under its id key (Detection.isListed(in:)). TWIN: Android fileLive.
             notifier.notifyIfNeeded(d, watched: isWatched(d), redact: settingsRedactLockScreen)
         }
+        if !d.isHistory, !alertsHeld, d.type == .flockCamera { onLiveALPR?(d) }
         // Drive mode: push the live count to the Dynamic Island / Lock Screen. History never
         // updates. A brand-new device escalates (immediate), but only for the categories that
         // change what the activity shows (the six counter buckets - Desert-mode .nearbyDevice and

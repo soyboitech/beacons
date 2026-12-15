@@ -84,6 +84,10 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.tech.beacons.app
+        # CarPlay screens (CarPlaySceneDelegate), granted 2026-12-14. A managed capability: the
+        # App ID must have "CarPlay Driving Task App" turned on or signing fails. Phone Debug and
+        # Release only: the Mac signs with its own file, and Dev on the phone signs with none.
+        com.apple.developer.carplay-driving-task: true
     info:
       path: Beacons/Resources/Info.plist
       properties:
@@ -147,8 +151,16 @@ targets:
         # One window, except Beacons Dev on the Mac, whose USB Console has a window of its own
         # (APP_MULTIPLE_WINDOWS below). UIKit reads the string "NO" as false (Mac Catalyst test app,
         # macOS 27.2, 2026-12-12; on iPad, SingleWindowTests).
+        # The CarPlay scene is the only one listed: SwiftUI still makes the phone's window itself.
+        # Apple's CarPlay article asks for multiple scenes too, but the car screen connects with
+        # "NO" (CarPlay Simulator, USB-attached iPhone, Xcode 27.3, 2026-12-14).
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: "$(APP_MULTIPLE_WINDOWS)"
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UISupportedInterfaceOrientations~ipad:
@@ -160,7 +172,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.beacons.app
         GENERATE_INFOPLIST_FILE: NO
-        LOCATION_USAGE_DESCRIPTION: "Used to open the map where you are, map and geotag detections, share your current location with your own beacon over encrypted Bluetooth, and keep Live Mode active in the background. Coordinates are not automatically uploaded; you choose whether to include them in an export or contribution."
+        LOCATION_USAGE_DESCRIPTION: "Used to open the map where you are, map and geotag detections, pick the mapped cameras nearest you in CarPlay, share your current location with your own beacon over encrypted Bluetooth, and keep Live Mode active in the background. Coordinates are not automatically uploaded; you choose whether to include them in an export or contribution."
         "LOCATION_USAGE_DESCRIPTION[sdk=macosx*]": "Used to open the map where you are, map and geotag detections, and share your current location with your own beacon over encrypted Bluetooth. Coordinates are not automatically uploaded; you choose whether to include them in an export or contribution."
         # Mac Catalyst: the same target and sources run as a Mac app (Product > Destination >
         # My Mac (Mac Catalyst)), under the same bundle ID as the iPhone app rather than Xcode's

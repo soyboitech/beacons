@@ -29,7 +29,9 @@ Then in Xcode, pick your signing team for both targets, Beacons and BeaconsWidge
 (under Signing & Capabilities), plug in your iPhone, and press Run. `project.yml` bakes in
 the maintainer's team (`DEVELOPMENT_TEAM`), bundle IDs and App Group, and `xcodegen
 generate` puts them back, so to build on your own team, change them in `project.yml` and
-regenerate. The first run on a new phone
+regenerate. The phone's Debug and Release builds also carry the CarPlay driving task
+entitlement, which Apple grants per account, so on your own team delete that key from
+`project.yml` too, or run the Beacons Dev scheme, which signs with no entitlements. The first run on a new phone
 also needs Developer Mode turned on, under Settings → Privacy & Security →
 Developer Mode, and you'll need to unlock the phone so Xcode can finish setting
 it up.
@@ -92,6 +94,7 @@ ios/
 │   │   ├── ACABProfile.swift    # the Bluetooth service + characteristic IDs
 │   │   ├── BLEManager.swift     # all the Bluetooth and location plumbing
 │   │   └── BLEManager+OTA.swift # in-app firmware updates (+NrfDFU, +CombinedUpdate for the second radio)
+│   ├── CarPlay/                 # the CarPlay screens (CarPlaySceneDelegate)
 │   ├── Shared/                  # code the widget extension compiles too
 │   ├── Resources/               # fonts, Info.plist and the FAQ (faq-content.json)
 │   └── Views/

@@ -205,7 +205,9 @@ private struct DetectionActivityContent: View {
 }
 
 /// Compact standalone cell for the CarPlay Dashboard (iOS 26 auto-mirror) and the Apple
-/// Watch Smart Stack. Has to read on its own glance: just the shield, the total, a word.
+/// Watch Smart Stack. Has to read on its own glance: just the shield, the total, a word. The word
+/// names only an ALPR camera, like beacons' own CarPlay screens; iOS gives the cell no way to
+/// tell the car from the wrist, so the Watch reads the same.
 /// Honours `redact` like LockScreenView: the wrist and the dashboard are glanced at like a
 /// locked phone, so with counts hidden neither the total, the category, nor the shield's
 /// detection tint may show here.
@@ -224,8 +226,11 @@ private struct SmallCell: View {
                     Text("\(state.total)")
                         .font(WidgetTheme.digits(22)).monospacedDigit()
                 }
+                // One line: "last · possible ALPR" (115 pt) would wrap on a 40 mm Watch; 0.85
+                // brings it back to the old longest label's width.
                 Text(stateLabel)
                     .font(WidgetTheme.mono(8)).tracking(0.8)
+                    .lineLimit(1).minimumScaleFactor(0.85)
                     .foregroundStyle(.white.opacity(0.6))
             }
             Spacer(minLength: 0)
@@ -248,7 +253,8 @@ private struct SmallCell: View {
         // Nonzero total but no LIVE lastKind (post-relaunch, or an offline replay whose rows count
         // but never set the live pointer): say how many, never "no detections" over real hits.
         guard !state.lastKind.isEmpty else { return "\(state.total) seen" }
-        return "last · \(state.lastKind.lowercased())"
+        // The car names only ALPR cameras (CarPlayCopy.name); the Watch shares this cell.
+        return "last · \(state.lastCarKind)"
     }
 }
 

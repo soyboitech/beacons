@@ -1160,12 +1160,7 @@ struct MapTabView: View {
     /// that wire row as a LIVE pin only while the board's own fix is still current - a frozen
     /// coordinate is not a missing coordinate, it pins the rest of the drive on the driveway.
     /// Android's `mapCoord`/`mapEvidenceSnapshot` pass the same gate (`mapWireFallbackAllowed`).
-    private func mapCoord(for d: Detection) -> CLLocationCoordinate2D? {
-        resolvedDetectionMapCoordinate(type: d.type, wireCoordinate: d.coordinate,
-                                       strongestObserverCoordinate: ble.capturedLocation(for: d.id),
-                                       allowNonDroneWireFallback: d.isHistory || ble.demoMode
-                                           || liveWireObserverFixIsCurrent(gpsAgeSec: d.gpsAgeSec))
-    }
+    private func mapCoord(for d: Detection) -> CLLocationCoordinate2D? { ble.mapCoordinate(for: d) }
 
     /// Nearby devices, item trackers, and the rotating-MAC accumulators (recording glasses,
     /// network cameras, which can mint hundreds of same-spot rows over days) accumulate into
@@ -4632,8 +4627,8 @@ enum MapPinArtwork {
 /// (set once per body pass when the visible pin count crosses animatedPinCap, or when the
 /// sighting behind the pin is not FRESH) drops the repeatForever ping entirely, so hundreds of
 /// independent Core Animation loops never coexist on a dense map and an old sighting never
-/// pulses like a live alert.
-private struct MapPin: View {
+/// pulses like a live alert. Also CarPlay's pin for a heard device (CarPlayPins.heard), still.
+struct MapPin: View {
     let type: DeviceType
     var animated = true
     /// How many detections this ONE pin stands for. 1 (or nil) draws today's artwork exactly:
@@ -4881,7 +4876,8 @@ enum ALPRRingPeek {
 /// stall on its own, independent of any camera loop. Tapping is handled ONE level up: the call site
 /// wraps this in a Button that flips a single shared @State (showALPRInfo), and one bottom overlay
 /// renders the DeFlock credit callout. (The provenance is also credited permanently in the legend.)
-private struct ALPRDot: View {
+/// Also the CarPlay Nearby pin (CarPlayPins), so the car's map draws the same rings.
+struct ALPRDot: View {
     /// Confirmed rings stay the established red. Unverified ones go amber and DASHED: colour alone
     /// is not a distinction for a red/green-deficient viewer, and this is a map where the whole
     /// point of the second tier is that you can tell it apart. Same shape and weight otherwise, so

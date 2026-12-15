@@ -67,6 +67,16 @@ struct DetectionActivityAttributes {
         /// The beacon's battery percent while it is low (BLEManager.glanceBattery), else nil.
         var battery: Int?
 
+        /// The newest live row's confidence when it is an ALPR camera (not a Raven, which shares
+        /// lastKind "ALPR"), else nil. The small cell (CarPlay Dashboard, Watch) names only ALPR
+        /// cameras, as the car's own screens do (lastCarKind).
+        var lastALPRConfidence: Int?
+
+        /// The car's words for the newest live row: CarPlayCopy's, with the alert's hedge below 80.
+        var lastCarKind: String {
+            lastALPRConfidence.map { $0 >= 80 ? "ALPR camera" : "possible ALPR" } ?? "other device"
+        }
+
         /// Decoded with defaults so an activity STARTED BY A PREVIOUS BUILD still decodes.
         /// ActivityKit hands back the ContentState it persisted; `cameras` and `enabled` were
         /// added 2026-07-31, and synthesised Codable would have thrown `keyNotFound` on that
@@ -74,12 +84,12 @@ struct DetectionActivityAttributes {
         /// would have been a live drive-mode activity the app could no longer adopt or end.
         init(alpr: Int, drones: Int, bodyCams: Int, trackers: Int, glasses: Int, cameras: Int,
              lastKind: String, lastSeen: Date, connected: Bool, redact: Bool, enabled: [String]?,
-             battery: Int? = nil) {
+             battery: Int? = nil, lastALPRConfidence: Int? = nil) {
             self.alpr = alpr; self.drones = drones; self.bodyCams = bodyCams
             self.trackers = trackers; self.glasses = glasses; self.cameras = cameras
             self.lastKind = lastKind; self.lastSeen = lastSeen
             self.connected = connected; self.redact = redact; self.enabled = enabled
-            self.battery = battery
+            self.battery = battery; self.lastALPRConfidence = lastALPRConfidence
         }
 
         init(from decoder: Decoder) throws {
@@ -96,6 +106,7 @@ struct DetectionActivityAttributes {
             redact   = try c.decodeIfPresent(Bool.self, forKey: .redact) ?? true
             enabled  = try c.decodeIfPresent([String].self, forKey: .enabled)   // absent -> nil = unknown
             battery  = try c.decodeIfPresent(Int.self, forKey: .battery)
+            lastALPRConfidence = try c.decodeIfPresent(Int.self, forKey: .lastALPRConfidence)
         }
 
         /// Sum of the buckets actually RENDERED, not of every bucket counted.
