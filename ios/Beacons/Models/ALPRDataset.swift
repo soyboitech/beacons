@@ -437,7 +437,7 @@ final class ALPRStore: ObservableObject {
 
     /// The camera points inside `region`, capped so a zoomed-out view never tries to draw the
     /// whole set. Returns nil past the cap (the caller shows a "zoom in" hint instead).
-    func nodes(in region: MKCoordinateRegion, cap: Int = 500) -> [(id: String, coord: CLLocationCoordinate2D, maker: String, tier: UInt8, confirmed: Bool, directionCdeg: UInt16?)]? {
+    func nodes(in region: MKCoordinateRegion, cap: Int = 500) -> [NodeRow]? {
         guard !nodes.isEmpty else { return [] }
         let query = Self.indexedNodeIndices(
             coordinates: nodes,
@@ -448,20 +448,72 @@ final class ALPRStore: ObservableObject {
             cap: cap
         )
         guard !query.exceededCap else { return nil }
-        return query.indices.map { index in
-            let coordinate = nodes[index]
-            let isConfirmed = index < nodeConfirmed.count ? nodeConfirmed[index] : true
-            let metadata = index < nodeMetadata.count ? nodeMetadata[index] : nil
-            let tier = metadata?.attributionTier ?? (isConfirmed ? 1 : 0)
-            let id = Self.stableNodeID(index: index, coordinate: coordinate, metadata: metadata)
-            return (
-                id: id,
-                coord: coordinate,
-                maker: index < nodeMakers.count ? nodeMakers[index] : "",
-                tier: tier,
-                confirmed: isConfirmed,
-                directionCdeg: metadata?.directionCdeg
-            )
+        return query.indices.map(nodeRow)
+    }
+
+    typealias NodeRow = (id: String, coord: CLLocationCoordinate2D, maker: String, tier: UInt8, confirmed: Bool, directionCdeg: UInt16?)
+
+    private func nodeRow(_ index: Int) -> NodeRow {
+        let coordinate = nodes[index]
+        let isConfirmed = index < nodeConfirmed.count ? nodeConfirmed[index] : true
+        let metadata = index < nodeMetadata.count ? nodeMetadata[index] : nil
+        let tier = metadata?.attributionTier ?? (isConfirmed ? 1 : 0)
+        let id = Self.stableNodeID(index: index, coordinate: coordinate, metadata: metadata)
+        return (
+            id: id,
+            coord: coordinate,
+            maker: index < nodeMakers.count ? nodeMakers[index] : "",
+            tier: tier,
+            confirmed: isConfirmed,
+            directionCdeg: metadata?.directionCdeg
+        )
+    }
+
+    /// The `count` mapped cameras nearest `coord`, nearest first, for CarPlay's Nearby map. Hides
+    /// unverified nodes the same way the map does.
+    func nearest(_ count: Int, to coord: CLLocationCoordinate2D) -> [NodeRow] {
+        Self.nearestIndices(count, to: coord, coordinates: nodes, confirmed: nodeConfirmed,
+                            latitudeOrder: nodeLatitudeOrder, includeUnverified: showUnverified)
+            .map(nodeRow)
+    }
+
+    /// Grows a circle around `coord` (2, 8, 32, 128, then 200 km) until it holds `count` nodes, so
+    /// a city answers from a narrow latitude slice and a rural road still finds its nearest
+    /// cameras. Only nodes inside the circle count, which keeps the answer exact: the latitude
+    /// slice has no longitude bound, so a node in it can be far east or west while a nearer one
+    /// sits just north of it. Same equirectangular distance
+    /// and non-wrapping antimeridian as `nearest(to:)`. Ties go to the lower index.
+    nonisolated static func nearestIndices(
+        _ count: Int,
+        to coord: CLLocationCoordinate2D,
+        coordinates: [CLLocationCoordinate2D],
+        confirmed: [Bool],
+        latitudeOrder: [Int],
+        includeUnverified: Bool,
+        maxMeters: Double = 200_000
+    ) -> [Int] {
+        guard count > 0, !coordinates.isEmpty, latitudeOrder.count == coordinates.count,
+              coord.latitude.isFinite, coord.longitude.isFinite else { return [] }
+        let cosLat = cos(coord.latitude * .pi / 180)
+        var radius = min(2_000, maxMeters)
+        while true {
+            var hits: [(meters: Double, index: Int)] = []
+            let range = latitudeCandidateRange(coordinates: coordinates, latitudeOrder: latitudeOrder,
+                                               minLatitude: coord.latitude - radius / 111_320,
+                                               maxLatitude: coord.latitude + radius / 111_320)
+            for position in range {
+                let i = latitudeOrder[position]
+                if !includeUnverified, i < confirmed.count, !confirmed[i] { continue }
+                let dLat = (coordinates[i].latitude - coord.latitude) * 111_320
+                let dLon = (coordinates[i].longitude - coord.longitude) * 111_320 * cosLat
+                let meters = (dLat * dLat + dLon * dLon).squareRoot()
+                if meters <= radius { hits.append((meters, i)) }
+            }
+            if hits.count >= count || radius >= maxMeters {
+                return hits.sorted { ($0.meters, $0.index) < ($1.meters, $1.index) }
+                    .prefix(count).map(\.index)
+            }
+            radius = min(radius * 4, maxMeters)
         }
     }
 

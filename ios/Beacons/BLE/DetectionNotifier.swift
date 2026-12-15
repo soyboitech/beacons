@@ -207,7 +207,7 @@ final class DetectionNotifier: NSObject, UNUserNotificationCenterDelegate {
     /// lock screen", BLEManager.settingsRedactLockScreen): while it is on the alert ITSELF names
     /// nothing (alertText), unlocked too, because iOS posts one text per alert and gives no
     /// separate locked version the way Android's public version does. The switch's subtitle says
-    /// alerts drop their details; a quieter alert than the user expects is the safe side.
+    /// notifications drop their details; a quieter alert than the user expects is the safe side.
     func notifyIfNeeded(_ d: Detection, watched: Bool, redact: Bool) {
         guard authorized,
               !d.isHistory,                       // an offline replay is not a live event

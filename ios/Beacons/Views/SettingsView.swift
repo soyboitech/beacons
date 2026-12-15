@@ -651,6 +651,7 @@ struct DeviceView: View {
     /// Observed directly (not injected) so this view renders in previews and tests that do not
     /// install the environment object.
     @ObservedObject private var contrast = ContrastPreference.shared
+    @AppStorage(CarPlayCopy.allTypesKey) private var carPlayMapAllTypes = false
 
     @State private var master: Double = 72
     @State private var flockOn = true
@@ -2960,15 +2961,16 @@ struct DeviceView: View {
             Divider().overlay(ACABTheme.line)
             // SCOPE. This switch governs three surfaces here: the Live Activity (the lock screen
             // and the Watch / CarPlay small family hide the counts, LockScreenView and SmallCell in
-            // DetectionLiveActivity.swift; the Dynamic Island keeps them), every detection alert
-            // (DetectionNotifier.alertText posts the generic "beacons" alert while it is on), and
+            // DetectionLiveActivity.swift; the Dynamic Island keeps them), every detection notification
+            // (DetectionNotifier.alertText posts the generic "beacons" alert while it is on; the
+            // CarPlay screens and their alert are not covered, CarPlaySceneDelegate), and
             // the home-screen widget, which draws its "counts hidden" face (w_redact, written by
             // BLEManager.writeWidgetSummary). The subtitle names the first two, and "counts stay
             // in the app" already excludes the widget. The title is the Android twin's, byte for
             // byte ("Hide details on lock screen", DeviceScreen.kt); the subtitles differ because
             // Android's covers a status-bar chip this platform does not have.
             radioToggle("Hide details on lock screen",
-                        "show only \u{201C}Live Mode active\u{201D} and a low beacon battery when locked \u{00B7} alerts drop their details \u{00B7} counts stay in the app and the Dynamic Island",
+                        "show only \u{201C}Live Mode active\u{201D} and a low beacon battery when locked \u{00B7} notifications drop their details \u{00B7} counts stay in the app and the Dynamic Island",
                         isOn: Binding(get: { ble.settingsRedactLockScreen },
                                       set: { ble.setSettingsRedactLockScreen($0) }))
             if !ble.demoMode, !ble.liveActivitiesEnabled {
@@ -2988,6 +2990,18 @@ struct DeviceView: View {
                         .foregroundStyle(ACABTheme.accentText)
                         .frame(minHeight: ACABTheme.hit)
                 }
+            }
+            // CarPlay's Nearby map (CarPlaySceneDelegate.refreshNearby). It decides only which
+            // HEARD devices get a pin, beside the mapped cameras: off by default, so ALPR cameras
+            // only; on adds every type the car's Recent lists, which the car still names only
+            // "Other device". A phone-side display choice like the contrast switch, so sample data
+            // does not swap it. Phone only: the Mac has no Live Mode card, and CarPlay never
+            // connects to an iPad.
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Divider().overlay(ACABTheme.line)
+                radioToggle("Every alert type on the CarPlay map",
+                            "of what the beacon heard, off pins only ALPR cameras \u{00B7} on adds the rest as \u{201C}Other device\u{201D} \u{00B7} last 15 minutes",
+                            isOn: $carPlayMapAllTypes)
             }
         }
         .groupedCell()
