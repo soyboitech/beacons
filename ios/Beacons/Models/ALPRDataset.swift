@@ -159,13 +159,14 @@ final class ALPRStore: ObservableObject {
         let exceededCap: Bool
     }
 
-    /// The V4 manifest is separate from the immutable V3 channel used by installed builds.
+    /// Only the V4 manifest is read. The V3 channel (read by 2.0.3 and 2.0.4) was retired
+    /// 2026-12-15; an ALP3 file already cached on the phone still parses until V4 replaces it.
     /// alpr-latest.json still serves ALP2 and always will, because an already-installed app
     /// exact-length-checks the binary and REJECTS an ALP3 file outright rather than ignoring the
     /// extra tail , and its reject path returns before it stamps the version key, so it would
     /// re-download and re-fail forever with a map frozen at the last good dataset. Pointing new
     /// builds at their own manifest means the rollout cannot break the installed base, whatever
-    /// order the app stores approve things in. Keep BOTH in lockstep with the generator's
+    /// order the app stores approve things in. Keep in lockstep with the generator's
     /// dual-publish block (soyboi.tech/tools/build_alpr_dataset.py).
     private struct ManifestEndpoint {
         let url: URL
@@ -178,11 +179,6 @@ final class ALPRStore: ObservableObject {
             url: URL(string: "https://soyboi.tech/data/alpr-v4-latest.json")!,
             expectedFormat: "ALP4",
             allowsMissingDeclaredFormat: false
-        ),
-        ManifestEndpoint(
-            url: URL(string: "https://soyboi.tech/data/alpr-v3-latest.json")!,
-            expectedFormat: "ALP3",
-            allowsMissingDeclaredFormat: true
         ),
     ]
     /// Show the community-mapped nodes nobody could name a manufacturer for. DEFAULT OFF.
@@ -582,7 +578,7 @@ final class ALPRStore: ObservableObject {
         }
         // Every await below is a window in which the user can switch the layer off. Snapshot the
         // enable generation after each one so a stale fetch cannot publish into a disabled layer.
-        // 1) manifest. V4 is preferred; a 404 alone falls back to the installed V3 channel.
+        // 1) manifest. A 404 means not published yet.
         var manifest: ALPRManifest?
         var manifestBody = Data()
         var selectedEndpoint: ManifestEndpoint?
