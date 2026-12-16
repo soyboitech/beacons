@@ -211,9 +211,6 @@ internal fun alprManifestContainersOk(raw: String): Boolean {
     return true
 }
 
-internal fun shouldFallbackToAlprV3(httpStatus: Int): Boolean =
-    httpStatus == HttpURLConnection.HTTP_NOT_FOUND
-
 internal fun isValidAlprManifestData(url: String, lowercaseSha256: String, size: Long): Boolean =
     isTrustedAlprUrl(url) && lowercaseSha256.length == 64 &&
         lowercaseSha256.all { it in "0123456789abcdef" } && size in 1..ALPR_MAX_DATASET_BYTES
@@ -294,7 +291,8 @@ internal fun applyAlprDelta(delta: ByteArray, old: ByteArray, size: Int): ByteAr
  * only appends a read. Maker table index 0 is always "" (unknown). A pre-ALP3 cache remains visible
  * under a distinct legacy-format sentinel rather than being assigned an attribution it never had.
  *
- * This build polls the V4 manifest first and falls back to V3 only while V4 is unpublished (404).
+ * This build polls only the V4 manifest. The V3 channel was retired 2026-12-15; an ALP3 file
+ * already cached on the phone still parses until the next V4 download replaces it.
  * `alpr-latest.json` still serves ALP2 to the installed base and always will; see the manifest
  * constants below for why that split exists and cannot be collapsed.
  *
@@ -534,15 +532,10 @@ class AlprStore private constructor(context: Context) {
             // A reserved restart can be retired after it leaves the gate but before this IO
             // coroutine is scheduled. Do not make even the manifest request for that old state.
             if (stale(gen)) return
-            // ALP4 rolls out on its own manifest so installed ALP3-only builds never receive a
-            // body they reject. During the publish seam, fall back on 404 only; a transport or
-            // integrity failure must not be hidden by silently switching datasets.
-            var expectedFormat = "ALP4"
-            var manifestRaw = httpGetText(MANIFEST_V4_URL, gen)
-            if (manifestRaw == null && shouldFallbackToAlprV3(lastStatus)) {
-                expectedFormat = "ALP3"
-                manifestRaw = httpGetText(MANIFEST_V3_URL, gen)
-            }
+            // ALP4 has its own manifest so installed ALP2/ALP3-only builds never receive a body
+            // they reject.
+            val expectedFormat = "ALP4"
+            val manifestRaw = httpGetText(MANIFEST_V4_URL, gen)
             if (manifestRaw == null) {
                 // 404 means the dataset has not been published for this build's manifest yet,
                 // which is a rollout state, not a fault. Anything else stays FAILED.
@@ -800,9 +793,10 @@ class AlprStore private constructor(context: Context) {
 
     companion object {
         /** Versioned manifests are deliberately separate. An older exact-length parser must never
-         * receive a newer body; this build tries V4, then falls back to V3 only while V4 is 404.
+         * receive a newer body; this build reads only V4 (the V3 channel, read by 2.0.3 and 2.0.4,
+         * was retired 2026-12-15).
          *
-         * The V3 manifest is itself separate from the original ALP2 URL:
+         * Each manifest is separate from the original ALP2 URL:
          *  alpr-latest.json still serves ALP2 and always will: an already-installed app
          *  exact-length-checks the binary and REJECTS an ALP3 file outright rather than ignoring
          *  the tail, and its reject path returns before it stamps KEY_VERSION, so it would
@@ -811,7 +805,6 @@ class AlprStore private constructor(context: Context) {
          *  order the stores approve things in. Keep in lockstep with iOS ALPRStore.manifestURL and
          *  the generator's dual-publish block (soyboi.tech/tools/build_alpr_dataset.py). */
         private const val MANIFEST_V4_URL = "https://soyboi.tech/data/alpr-v4-latest.json"
-        private const val MANIFEST_V3_URL = "https://soyboi.tech/data/alpr-v3-latest.json"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_SHOW_UNVERIFIED = "show_unverified"
         private const val KEY_VERSION = "version"

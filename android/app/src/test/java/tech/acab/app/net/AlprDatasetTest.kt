@@ -235,14 +235,6 @@ class AlprDatasetTest {
     }
 
     @Test
-    fun testV4ManifestFallsBackToV3On404Only() {
-        assertTrue(shouldFallbackToAlprV3(404))
-        for (status in listOf(0, 200, 301, 403, 410, 500, 503)) {
-            assertTrue(status.toString(), !shouldFallbackToAlprV3(status))
-        }
-    }
-
-    @Test
     fun testManifestDataRequiresTrustedHostDigestAndBoundedBinary() {
         val sha = "ab".repeat(32)
         assertTrue(isValidAlprManifestData(
