@@ -960,8 +960,8 @@ def main(argv=None, repo=None, site=None):
             except Exception as e:
                 print(f"  --    {label}: provenance unavailable ({e})")
         print("  --    toolchain (S3 envs): espressif32@6.13.0, NimBLE-Arduino@1.4.3")
-        print("  --    toolchain (beacon-c5, beacon-c5-devkitc): pioarduino platform-espressif32@55.03.312-1,"
-              " NimBLE-Arduino@2.5.1")
+        print("  --    toolchain (beacon-c5, beacon-c5-devkitc): pioarduino platform-espressif32@55.03.313"
+              " (C5 images up to 2.2.3: 55.03.312-1), NimBLE-Arduino@2.5.1")
 
     print(f"\n{len(OK)} passed, {len(FAIL)} failed\n")
     if FAIL:
