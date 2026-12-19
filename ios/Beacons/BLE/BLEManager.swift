@@ -909,6 +909,19 @@ func secureReadinessTimeoutApplies(expectedID: UUID, currentID: UUID?,
     !sessionReady && !isDemoMode && currentID == expectedID
 }
 
+/// Does an unexpected drop arm the auto-reconnect? A session that reached ready always does. A
+/// handshake that never got there does only when the app's own auto-reconnect opened the link and
+/// the radio lost it (the edge of range): that board was ready before. A user's first connect, a
+/// declined or stale pairing and a board that cuts the link itself stay down, or connect, pairing
+/// prompt and drop would loop forever. `.connectionFailed` is the drop right after didConnect, the
+/// match of Android's status 62. TWIN: autoReconnectsAfterDrop in AcabBleManager.kt.
+func autoReconnectsAfterDrop(error: Error?, sessionWasReady: Bool,
+                             handshakeFromAutoReconnect: Bool) -> Bool {
+    let code = (error as? CBError)?.code
+    return sessionWasReady
+        || (handshakeFromAutoReconnect && (code == .connectionTimeout || code == .connectionFailed))
+}
+
 func liveRowIsNearby(_ lastSeen: Date?, now: Date, isDemoMode: Bool) -> Bool {
     isDemoMode || lastSeenIsNearby(lastSeen, now: now)
 }
@@ -2358,7 +2371,8 @@ final class BLEManager: NSObject, ObservableObject {
 
     /// True once THIS session actually reached ready: the Detections CCCD subscribe succeeded,
     /// the buffer handshake was ACKed through sync, and the post-sync subscriptions settled.
-    /// Gates the unexpected-drop auto-reconnect. A connect that
+    /// Gates the unexpected-drop auto-reconnect (autoReconnectsAfterDrop, which also has the one
+    /// exception: an auto-reconnect whose radio link was lost mid-handshake). A connect that
     /// NEVER reached ready - the user declined the encryption/pairing prompt, or the board holds
     /// stale bond keys for another phone and drops us during setup - must fail to the resting
     /// screen, not arm an indefinite reconnect that re-fires the pairing prompt on every
@@ -2366,6 +2380,9 @@ final class BLEManager: NSObject, ObservableObject {
     /// after the subscribe chain succeeds; .connected alone is too early (it lands before the
     /// async CCCD write resolves). Cleared on every fresh connect() and in the teardown paths.
     private var sessionWasReady = false
+    /// True when the parked auto-reconnect opened the current link, not a user's connect or the OTA
+    /// reboot. Set by every accepted didConnect.
+    private var linkFromAutoReconnect = false
 
     /// True from the OTA reboot command until the reconnected board confirms the new firmware.
     /// The encrypted stream is down only because we restarted the board ourselves, so UI gates
@@ -3628,6 +3645,15 @@ final class BLEManager: NSObject, ObservableObject {
             BLETrace.log("cancel -> \(peripheral.identifier) (disconnect: live link)")
             central?.cancelPeripheralConnection(peripheral)
         }
+    }
+
+    /// End a link whose setup failed. On a link the app would chase, the error can be the first sign
+    /// that the radio lost it, so only cancel: didDisconnectPeripheral's error decides
+    /// (autoReconnectsAfterDrop). disconnect() would end that reconnect for good.
+    private func endFailedSetup() {
+        guard linkFromAutoReconnect || sessionWasReady, let peripheral else { return disconnect() }
+        BLETrace.log("cancel -> \(peripheral.identifier) (setup failed)")
+        central?.cancelPeripheralConnection(peripheral)
     }
 
     /// Arm (or re-arm) the pending auto-reconnect for `reconnectTarget`. central.connect with no
@@ -6492,9 +6518,9 @@ final class BLEManager: NSObject, ObservableObject {
     private func failSessionDiscovery(_ peripheral: CBPeripheral, hint: ConnectHint) {
         guard self.peripheral === peripheral else { return }
         connectHint = hint
-        // `disconnect` resets the Config queue and retires the service/channel identities before
-        // cancelling the link, including reconnect and OTA-reboot adoption paths.
-        disconnect()
+        // The teardown (disconnect, or didDisconnectPeripheral on a link the app chases) resets the
+        // Config queue and retires the service/channel identities.
+        endFailedSetup()
     }
 
     /// EXACTLY what writeConfig needs to actually put bytes on the wire.
@@ -6753,7 +6779,7 @@ final class BLEManager: NSObject, ObservableObject {
         resetConfigWriteQueue()
         connectHint = .secureSetup(
             "Secure offline-history setup failed. Reconnect and try again before relying on replay.")
-        disconnect()
+        endFailedSetup()
     }
 
     /// Continue the post-sync subscription chain. Status is intentionally first because its read
@@ -8630,6 +8656,7 @@ extension BLEManager: CBCentralManagerDelegate {
         peripheral.delegate = self
         connectTimeoutTimer?.invalidate(); connectTimeoutTimer = nil   // transport resolved
         armSecureReadinessWatchdog(peripheral)
+        linkFromAutoReconnect = reconnect
         if reconnectTarget === peripheral { reconnectTarget = nil }
         sessionDiscoveryPhase = .awaitingServices
         peripheral.discoverServices([ACABProfile.service])
@@ -8747,22 +8774,27 @@ extension BLEManager: CBCentralManagerDelegate {
             // Only the unexpected-drop path below wants the grace. End the current activity but
             // preserve the counter preference for the next ready board session.
             if driveModeOn { suspendDriveModeForLinkEnd() }
-        } else if wasReady {
+        } else if autoReconnectsAfterDrop(error: error, sessionWasReady: wasReady,
+                                          handshakeFromAutoReconnect: linkFromAutoReconnect) {
             reconnectTarget = peripheral   // retain the handle we just lost; a pending connect needs it alive
             connectTarget = ConnectTarget(id: peripheral.identifier, carriedKind: droppedKind)
+            connectHint = nil   // an error that came with the drop: the reconnect goes on
             // .connecting (not .idle) keeps the UI + the "Reconnecting…" Live Activity truthful, and
             // lets driveModeLinkLost()'s grace timer coexist: a reconnect that lands inside the window
             // runs driveModeLinkRestored() from didDiscoverCharacteristicsFor and cancels the auto-end.
             connectionState = .connecting
             armReconnect()   // no-op if the radio is off; centralManagerDidUpdateState re-arms on .poweredOn
-            driveModeLinkLost()   // -> "Reconnecting…", then auto-end if the board never comes back
+            // -> "Reconnecting…", then auto-end if the board never comes back. A handshake that
+            // dropped is still inside the grace the ready session's drop started: restarting it
+            // each time would hold the counter up for as long as the board stays at the edge of range.
+            if wasReady { driveModeLinkLost() }
         } else {
             // A connect that NEVER reached ready dropped us: the user declined the pairing
             // prompt, or the board holds stale bond keys and cut the link during setup. Arming
             // the indefinite reconnect here is what created the endless connect -> pairing
             // prompt -> drop -> reconnect loop (CoreBluetooth re-fires the parked connect the
-            // moment the board re-advertises). Fail to the resting screen instead, exactly like
-            // Android's sessionWasReady gate; the user retries with a tap when they're ready.
+            // moment the board re-advertises). Fail to the resting screen instead, by the rule
+            // Android shares (autoReconnectsAfterDrop); the user retries with a tap when ready.
             reconnectTarget = nil
             // The board dropping a remembered phone during setup with peerRemovedPairingInformation
             // means it no longer holds our keys: forget the row. A drop with no such error could
@@ -8920,9 +8952,9 @@ extension BLEManager: CBPeripheralDelegate {
             // so iOS raises the pairing prompt on the subscribe, and a decline lands here as
             // insufficient encryption/authentication. Ignoring it silently was what let the
             // session look connected until the board dropped us. If the DETECTIONS subscribe
-            // failed the session can never stream, so tear down now; sessionWasReady was never
-            // set, so the drop falls to the resting screen instead of arming a reconnect that
-            // would re-fire the pairing prompt forever.
+            // failed the session can never stream, so tear down now. A refusal settles on the
+            // resting screen instead of arming a reconnect that would re-fire the pairing prompt
+            // forever; only a link the radio lost is chased again (endFailedSetup).
             #if DEBUG
             print("[ACAB-ble] notify subscribe failed for \(characteristic.uuid): \(error.localizedDescription)")
             #endif
@@ -8935,7 +8967,7 @@ extension BLEManager: CBPeripheralDelegate {
                 let kind = boardKind(for: peripheral.identifier)
                 forgetRememberedBoardIfBondGone(peripheral, error: error)
                 connectHint = .failure(.securePairing, kind: kind)
-                disconnect()
+                endFailedSetup()
             } else if characteristic.uuid == ACABProfile.status,
                       readySubscriptionStep == .subscribeStatus {
                 // Status notify is optional because periodic reads cover it. The read is still

@@ -228,6 +228,23 @@ internal fun startupHandshakeFailure(start: BufferHandshakeStart): SecureSetupFa
  *  per tap; the second failure shows the LINK-stage hint. */
 internal fun retriesFreshLinkDrop(gattStatus: Int, freshAttempt: Boolean, alreadyRetried: Boolean): Boolean =
     gattStatus != BluetoothGatt.GATT_SUCCESS && freshAttempt && !alreadyRetried
+
+/** onConnectionStateChange's statuses for a link the radio lost: supervision timeout, and a link that
+ *  was reported up but never exchanged a packet (0x3E). The platform's constants are not public, and
+ *  the public GATT_CONNECTION_TIMEOUT (147) is a different status. */
+private const val GATT_CONN_TIMEOUT = 8
+private const val GATT_CONN_FAIL_ESTABLISH = 62
+
+/** Does an unexpected drop arm the auto-reconnect? A session that reached READY always does. A
+ *  handshake that never got there does only when the app's own auto-reconnect opened the link and
+ *  the radio lost it (the edge of range): that board was ready before. A user's first connect, a
+ *  declined or stale pairing and a board that cuts the link itself stay down, or connect, pairing
+ *  prompt and drop would loop forever. TWIN: iOS autoReconnectsAfterDrop (BLEManager.swift). */
+internal fun autoReconnectsAfterDrop(
+    gattStatus: Int, sessionWasReady: Boolean, handshakeFromAutoReconnect: Boolean,
+): Boolean = sessionWasReady || (handshakeFromAutoReconnect &&
+    (gattStatus == GATT_CONN_TIMEOUT || gattStatus == GATT_CONN_FAIL_ESTABLISH))
+
 internal data class BufferHandshakeTransition(
     val next: BufferHandshakeWrite? = null,
     val complete: Boolean = false,
@@ -3664,6 +3681,11 @@ class AcabBleManager(private val context: Context) {
     // connect (fall back to the scan screen, like iOS). Set in autoReconnect(); cleared on
     // STATE_CONNECTED and in cleanup().
     @Volatile private var reconnectClientArmed = false
+    // True when that client opened the current link, not a user's connect, the relaunch after a
+    // pairing or the OTA reconnect. Set at every STATE_CONNECTED; cleared in cleanup().
+    @Volatile private var linkFromAutoReconnect = false
+    // elapsedRealtime when the running AUTO_RECONNECT_WINDOW_MS ends (see autoReconnect).
+    @Volatile private var autoReconnectWindowEnd = 0L
     // Gen guard for the fresh-connect watchdog in connect(): bumped by STATE_CONNECTED and by
     // cleanup() so a stale 15 s timeout can't tear down a later session (same idea as scanGen).
     @Volatile private var connectGen = 0
@@ -3685,9 +3707,10 @@ class AcabBleManager(private val context: Context) {
     /** Board status frames ingested (the sample frame never counts). TWIN: iOS BLEManager.statusFrames. */
     val statusFrames: Long get() = statusRevision.get()
     // True once THIS session reached READY (set in finishReady, cleared in cleanup). The
-    // unexpected-drop auto-reconnect requires it: a connect that NEVER succeeded (a stale scan
-    // row for a powered-off board, ~30 s status-133) must fail to the resting screen, not arm a
-    // perpetual no-cancel "Connecting…".
+    // unexpected-drop auto-reconnect requires it (autoReconnectsAfterDrop, which also has the one
+    // exception: an auto-reconnect whose radio link was lost mid-handshake): a connect that NEVER
+    // succeeded (a stale scan row for a powered-off board, ~30 s status-133) must fail to the
+    // resting screen, not arm a perpetual no-cancel "Connecting…".
     @Volatile private var sessionWasReady = false
 
     // True once this session's FIRST encrypted DETECTIONS subscription started the startup buffer
@@ -4520,6 +4543,7 @@ class AcabBleManager(private val context: Context) {
             bufferHandshakeCompletion = null
         }
         sessionWasReady = false
+        linkFromAutoReconnect = false
         startupHandshakeStarted = false
         cccdRetried.clear()            // fresh session gets a fresh retry per subscription
         reconnectClientArmed = false   // the pending client (if any) was just closed
@@ -4770,6 +4794,7 @@ class AcabBleManager(private val context: Context) {
                 // stall watchdog no-ops and a later drop can arm a fresh attempt. The pending
                 // client is now a live one, and the fresh-connect watchdog is retired by its gen.
                 autoReconnecting = false
+                linkFromAutoReconnect = reconnectClientArmed
                 reconnectClientArmed = false
                 connectGen++
                 // Every link starts at the ATT default. onMtuChanged only ever raises this, so a
@@ -4834,9 +4859,13 @@ class AcabBleManager(private val context: Context) {
                 // client via cleanup() and then hit autoReconnect()'s guard and NOT re-arm (which
                 // would strand us). A healthy pending autoConnect doesn't re-fire DISCONNECTED
                 // without a connect in between anyway; on that connect the guard is already cleared.
-                // sessionWasReady: only chase a board we actually had; see its declaration.
+                // autoReconnectsAfterDrop: only chase a board we actually had. secureReadyDropped
+                // leaves out a pairing in progress and the buffer-key teardown.
+                val wasReady = sessionWasReady
                 val doAutoReconnect = !reconnectForOta && !userDisconnect && !midOta &&
-                    !autoReconnecting && sessionWasReady && wasTarget != null &&
+                    !autoReconnecting && wasTarget != null &&
+                    autoReconnectsAfterDrop(status, wasReady,
+                        handshakeFromAutoReconnect = linkFromAutoReconnect && secureReadyDropped) &&
                     hasConnectPermission() &&
                     runCatching { adapter?.isEnabled == true }.getOrDefault(false)
                 // A user's fresh connect that dropped with an error (status 133 and kin) before any
@@ -4877,7 +4906,8 @@ class AcabBleManager(private val context: Context) {
                 // the same board (else Drive mode dies and the UI flashes the scan screen mid-reboot).
                 cleanup(forAutoReconnect = doAutoReconnect || (reconnectForOta && wasTarget != null))
                 if (secureReadyDropped && !doAutoReconnect && !reconnectForOta) {
-                    showPairingFailure(PairingFailure.SECURE_LINK_NOT_READY)
+                    // A failed subscription or handshake write has already said why.
+                    if (_connectHint.value == null) showPairingFailure(PairingFailure.SECURE_LINK_NOT_READY)
                 } else if (pairingDropped && !doAutoReconnect && !reconnectForOta) {
                     showPairingFailure(PairingFailure.CANCELED_OR_FAILED)
                 } else if (freshLinkDrop && status != BluetoothGatt.GATT_SUCCESS) {
@@ -4887,7 +4917,7 @@ class AcabBleManager(private val context: Context) {
                 when {
                     reconnectForOta && wasTarget != null -> reconnectAfterOta(wasTarget)
                     // doAutoReconnect already implies wasTarget != null; ?.let smart-casts it.
-                    doAutoReconnect -> wasTarget?.let { autoReconnect(it, wasName) }
+                    doAutoReconnect -> wasTarget?.let { autoReconnect(it, wasName, newWindow = wasReady) }
                     midOta && endedOta && wasTarget != null -> {
                         // We already committed the image (end control written) but never saw the
                         // "done" notify: it can be lost, or the board's reboot can race ahead of
@@ -5109,10 +5139,9 @@ class AcabBleManager(private val context: Context) {
         android.util.Log.w("ACAB-ble", "subscribe FAILED for $charUuid ($why)")
         when (charUuid) {
             AcabProfile.DETECTIONS -> {
+                // Only the cause and the disconnect, for the reason failBufferHandshake gives.
                 _connectHint.value = detectionsSubscribeFailedHint(missing, _targetKind.value)
-                userInitiatedDisconnect = true   // a deliberate teardown: do NOT auto-reconnect into it
                 runCatching { g?.disconnect() }
-                _state.value = ConnState.DISCONNECTED
             }
             AcabProfile.STATUS -> {
                 // Status polling covers it. Keep walking the chain so the link still becomes usable.
@@ -5562,8 +5591,11 @@ class AcabBleManager(private val context: Context) {
      *  storm. On success onConnectionStateChange -> STATE_CONNECTED re-runs discovery -> handshake
      *  -> finishReady, which re-reads status, resubscribes, and flips _state to READY; the widget
      *  feed (samples _state) and the Drive-mode service (collects ble.state) then resync to
-     *  connected on their own, no explicit widget poke needed here. */
-    private fun autoReconnect(device: BluetoothDevice, name: String?) {
+     *  connected on their own, no explicit widget poke needed here.
+     *
+     *  [newWindow] is false for a reconnect that dropped mid-handshake: it stays inside the window
+     *  the ready session's drop opened, or a board at the edge of range would restart it forever. */
+    private fun autoReconnect(device: BluetoothDevice, name: String?, newWindow: Boolean = true) {
         // Re-entrancy guard: a pending client that briefly connects and drops again, or a burst of
         // DISCONNECTED callbacks, must not each open their own connectGatt. One armed attempt only.
         if (autoReconnecting) return
@@ -5572,6 +5604,7 @@ class AcabBleManager(private val context: Context) {
             return
         }
         autoReconnecting = true
+        _connectHint.value = null   // a write that failed with the link: the reconnect goes on
         val gen = ++autoReconnectGen
         target = device
         // Normally the dropped session's fw kind is still held. When it never had one (no frame
@@ -5605,8 +5638,9 @@ class AcabBleManager(private val context: Context) {
         // device-less connectedDevice foreground service open forever. A successful reconnect clears
         // autoReconnecting in onConnectionStateChange, so this fires only if we're still stranded;
         // the gen check keeps a stale watchdog from a prior arm from tearing down a newer one.
+        if (newWindow) autoReconnectWindowEnd = SystemClock.elapsedRealtime() + AUTO_RECONNECT_WINDOW_MS
         scope.launch {
-            delay(AUTO_RECONNECT_WINDOW_MS)
+            delay(autoReconnectWindowEnd - SystemClock.elapsedRealtime())   // already over: no wait
             if (gen == autoReconnectGen && autoReconnecting && _state.value != ConnState.READY) {
                 // Window elapsed with no reconnect. Clear the guard either way so a later drop or
                 // radio toggle can re-arm cleanly.
@@ -7062,11 +7096,9 @@ class AcabBleManager(private val context: Context) {
         bufferHandshakeCompletion = null
         synchronized(this) { gattQueue.clear() }
         _connectHint.value = secureSetupConnectHint(SecureSetupFailure.BUFFER_HANDSHAKE_FAILED)
-        secureReadyTimeoutJob?.cancel()
-        secureReadyTimeoutJob = null
-        secureReadyArmed = false
-        userInitiatedDisconnect = true
-        _state.value = ConnState.CONNECTING
+        // Not userInitiatedDisconnect: Android fails a pending write before it reports that the
+        // radio lost the link, so this can be that drop. The status that follows decides
+        // (autoReconnectsAfterDrop).
         runCatching { g.disconnect() }
     }
 

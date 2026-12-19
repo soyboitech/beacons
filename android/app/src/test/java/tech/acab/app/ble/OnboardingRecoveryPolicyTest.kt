@@ -201,4 +201,22 @@ class OnboardingRecoveryPolicyTest {
         assertTrue(!awaitingSecureReadiness(ConnState.READY))
         assertTrue(!awaitingSecureReadiness(ConnState.SCANNING))
     }
+
+    /** The first loop FAILS on the old rule, which armed only after a READY session. TWIN: iOS
+     *  OnboardingPolicyTests.testAutoReconnectSurvivesALinkLostMidHandshake. */
+    @Test
+    fun autoReconnectSurvivesALinkLostMidHandshake() {
+        assertTrue(autoReconnectsAfterDrop(0, sessionWasReady = true, handshakeFromAutoReconnect = false))
+        // Lost by the radio: a supervision timeout, and a link that never exchanged a packet. A
+        // user's first connect stays down on either.
+        for (lost in listOf(8, 62)) {
+            assertTrue(autoReconnectsAfterDrop(lost, sessionWasReady = false, handshakeFromAutoReconnect = true))
+            assertTrue(!autoReconnectsAfterDrop(lost, sessionWasReady = false, handshakeFromAutoReconnect = false))
+        }
+        // Every drop the radio did not cause: an app disconnect, the board cutting the link (19), a
+        // failed connect (133).
+        for (status in listOf(0, 19, 133)) {
+            assertTrue(!autoReconnectsAfterDrop(status, sessionWasReady = false, handshakeFromAutoReconnect = true))
+        }
+    }
 }

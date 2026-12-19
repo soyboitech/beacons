@@ -1,3 +1,4 @@
+import CoreBluetooth
 import XCTest
 @testable import Beacons
 
@@ -197,6 +198,23 @@ final class OnboardingPolicyTests: XCTestCase {
         XCTAssertFalse(secureReadinessTimeoutApplies(
             expectedID: expected, currentID: expected,
             sessionReady: false, isDemoMode: true))
+    }
+
+    /// The first loop FAILS on the old rule, which armed only after a ready session. TWIN:
+    /// Android OnboardingRecoveryPolicyTest.autoReconnectSurvivesALinkLostMidHandshake.
+    func testAutoReconnectSurvivesALinkLostMidHandshake() {
+        XCTAssertTrue(autoReconnectsAfterDrop(error: nil, sessionWasReady: true, handshakeFromAutoReconnect: false))
+        // Lost by the radio. A user's first connect stays down on either.
+        for lost in [CBError(.connectionTimeout), CBError(.connectionFailed)] {
+            XCTAssertTrue(autoReconnectsAfterDrop(error: lost, sessionWasReady: false, handshakeFromAutoReconnect: true))
+            XCTAssertFalse(autoReconnectsAfterDrop(error: lost, sessionWasReady: false, handshakeFromAutoReconnect: false))
+        }
+        // Every drop the radio did not cause.
+        for error in [nil, CBError(.peripheralDisconnected), CBError(.peerRemovedPairingInformation),
+                      CBError(.encryptionTimedOut)] {
+            XCTAssertFalse(autoReconnectsAfterDrop(error: error, sessionWasReady: false,
+                                                   handshakeFromAutoReconnect: true))
+        }
     }
 
     func testImproveDetectionRequiresAReadyRealBeacon() {
