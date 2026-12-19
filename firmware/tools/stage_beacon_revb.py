@@ -28,7 +28,7 @@ from release_tools import (
 
 
 REV_B_LABEL = "beacon board rev-B"
-REV_B_FLASHER = "https://soyboi.tech/flash-revb.html"
+REV_B_FLASHER = "https://soyboi.tech/flash-revb"
 REV_B_MANIFEST = "manifest-beacon-revb.json"
 REV_B_FILES = {
     "bootloader": "beacon-revb-bootloader.bin",
