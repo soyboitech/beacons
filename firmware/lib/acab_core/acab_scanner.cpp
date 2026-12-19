@@ -514,8 +514,12 @@ static void sinkTask(void*) {
             // cannot pass a check and then hand the row to the next phone. det_log's flash mutex is
             // released first, preserving the BLE JSON-pool lock order.
             SinkDeliveryContext context{gSink, &it.d, it.isNew};
-            detLogDeliverIfCaptureEpochCurrent(it.claim.admissionEpoch,
-                                               deliverSinkItem, &context);
+            const bool delivered = detLogDeliverIfCaptureEpochCurrent(it.claim.admissionEpoch,
+                                                                      deliverSinkItem, &context);
+            // The row is gone on purpose, but the board has not beeped for it yet. An owed row needs
+            // nothing: the phone that replaces this one writes its own sync.
+            if (!delivered && it.isNew)
+                rearmEdge((AcabDeviceType)it.claim.type, it.claim.key, it.claim.bucket, true);
         }
     }
 }

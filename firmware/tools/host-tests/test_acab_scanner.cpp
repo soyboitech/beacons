@@ -4,7 +4,8 @@
 // gone.
 //
 // What it guards: ACAB_NEARBY_DEVICE and ACAB_NETCAM rows leave only on their `new` edge, so a
-// wasted edge hid the device from the app for as long as it kept transmitting.
+// wasted edge hid the device from the app for as long as it kept transmitting. For every type, an
+// edge spent on a row refused between two owner sessions meant the board never beeped.
 #include <algorithm>
 #include <atomic>
 #include <map>
@@ -143,6 +144,18 @@ int main() {
     onAir(3000, 5000, 0);
     chkInt("...and goes out on a later sighting", shown[99], 1);
     chkInt("...with no second beep", beeps[99], 1);
+
+    reset(); authBegin();
+    hear(ACAB_FLOCK_CAMERA, 7); drain();
+    chkInt("a camera first heard while a phone connects: row dropped", beeps[7], 0);
+    authEnd();
+    for (int i = 0; i < 5; i++) { hear(ACAB_FLOCK_CAMERA, 7); drain(); }
+    chkInt("...and the board beeps once when it is heard again", beeps[7], 1);
+    acabScannerBlockCaptureForOwnerSession();   // the same window, on the way out
+    hear(ACAB_FLOCK_CAMERA, 8); drain();
+    disconnect();
+    for (int i = 0; i < 5; i++) { hear(ACAB_FLOCK_CAMERA, 8); drain(); }
+    chkInt("...and the same while a phone disconnects", beeps[8], 1);
 
     printf(failures ? "\n  REGRESSION DETECTED (%d)\n\n" : "\n  all good (%d failures)\n\n", failures);
     return failures ? 1 : 0;
