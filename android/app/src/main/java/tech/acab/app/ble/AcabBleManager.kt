@@ -3203,6 +3203,10 @@ class AcabBleManager(private val context: Context) {
     @Volatile private var radioRestoreName: String? = null
 
     private fun onRadioOff() {
+        // The tour holds READY with no link, and exitDemo reads the radio when it ends. Acting here
+        // would open the scan screen inside the tour, and a real board could connect into it.
+        // TWIN: iOS centralManagerDidUpdateState.
+        if (_demoMode.value) return
         // The radio is gone: the GATT link is dead and the scanner is unusable. Tear down like a
         // disconnect, then force POWERED_OFF so a race with the GATT-disconnect callback can't
         // leave us stranded on the plain scan screen.
@@ -3219,6 +3223,7 @@ class AcabBleManager(private val context: Context) {
     }
 
     private fun onRadioOn() {
+        if (_demoMode.value) return   // see onRadioOff
         if (!hasScanPermission() || !hasConnectPermission()) {
             teardownForBluetoothPermissionRevocation()
             return
@@ -9435,7 +9440,7 @@ class AcabBleManager(private val context: Context) {
         demoSeenWatermarkSnapshot = null
         installStatus(null)
         _deviceName.value = null
-        _state.value = ConnState.DISCONNECTED
+        _state.value = restingState()   // the tour ignored every radio change (onRadioOff)
         syncLocationOwnership()
         // Re-read the real lists and the real log the demo was covering up. Published as
         // persistLoadJob, exactly like the startup load, so a re-entered demo or an instant connect
@@ -9755,8 +9760,8 @@ class AcabBleManager(private val context: Context) {
      *
      *  [force] is for the end of a session (drop, radio off), where the throttle doesn't apply. */
     private fun checkpointDetections(force: Boolean = false) {
-        // Demo rows are fabricated. They must never reach the evidence file, and cleanup() can
-        // fire during the tour (radio off), so the guard lives here rather than at the call sites.
+        // Demo rows are fabricated and must never reach the evidence file. The guard lives here
+        // rather than at the call sites, so no teardown path can miss it.
         if (_demoMode.value) return
         val now = System.currentTimeMillis()
         if (!force && now - lastCheckpointAt < CHECKPOINT_MIN_MS) return
