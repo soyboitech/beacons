@@ -3731,6 +3731,14 @@ struct DeviceView: View {
             // old soyboi.tech copy drifted and falsely said the GPS fix never left the phone.
             linkRow("Privacy", "nothing is uploaded automatically",
                     URL(string: "https://soyboitech.github.io/beacons/privacy.html")!)
+            // For support: the app's own version, not the board's firmware. Selectable, so it can be
+            // pasted into a report. TWIN: Android DeviceScreen.kt's About card.
+            let info = Bundle.main.infoDictionary ?? [:]
+            Text(verbatim: "app version \(info["CFBundleShortVersionString"] ?? "?") (\(info["CFBundleVersion"] ?? "?"))")
+                .font(ACABTheme.font(.footnote)).foregroundStyle(ACABTheme.dim)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 4)
             Link(destination: URL(string: "https://github.com/soyboitech")!) {
                 Text("Made by soyboi")
                     .font(ACABTheme.font(.footnote)).foregroundStyle(ACABTheme.dim)

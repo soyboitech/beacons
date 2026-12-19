@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -160,6 +161,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import tech.acab.app.BuildConfig
 import tech.acab.app.MainActivity
 import tech.acab.app.ble.AcabBleManager
 import tech.acab.app.ble.AlertMode
@@ -4208,6 +4210,13 @@ private fun AboutCard(showColonel: Boolean, onSoyboi: () -> Unit, onHowItDetects
         // Not "no data leaves your device": explicit export and contribution exist, and the
         // privacy promise has to survive contact with the share sheet. Uploads: never automatic.
         AboutLink("Privacy", "nothing is uploaded automatically", onPrivacy)
+        // For support: the app's own version, not the board's firmware. Selectable, so it can be
+        // pasted into a report. TWIN: iOS SettingsView.swift aboutCard.
+        SelectionContainer {
+            Text("app version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                color = Acab.dim, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
         Text("Made by soyboi", color = Acab.faint, fontSize = 10.sp,
             modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
                 .clickable(onClick = onMadeBy).padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
