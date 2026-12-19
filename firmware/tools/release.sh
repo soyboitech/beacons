@@ -35,7 +35,6 @@ SITE="$(cd "$REPO/../soyboi.tech" 2>/dev/null && pwd || true)"
 PROFILE=""
 ALLOW_DIRTY=0
 WITH_APPS=0
-UNSIGNED_USB_ONLY=0
 OFFLINE=0
 
 die() { echo "!! $*" >&2; exit 1; }
@@ -46,7 +45,6 @@ while [ $# -gt 0 ]; do
         --profile) PROFILE="${2:-}"; shift 2 ;;
         --allow-dirty) ALLOW_DIRTY=1; shift ;;
         --with-apps) WITH_APPS=1; shift ;;
-        --unsigned-usb-only) UNSIGNED_USB_ONLY=1; shift ;;
         --offline) OFFLINE=1; shift ;;
         # Ends at the first line that is not a comment, rather than at a hardcoded line number.
         # The old fixed 2,24p range stopped one line short of the last usage example, so a usage
@@ -92,26 +90,17 @@ if [ "$PROFILE" = "beacon" ] || [ "$PROFILE" = "all" ]; then
 fi
 
 # An unsigned OTA image is one the board will refuse in the field, so a signing key that is missing
-# has to stop the run unless the operator is explicitly cutting a USB-only build. All profiles use
-# this key: web/build-flasher.sh signs the OUI-Spy and Mesh images as well as the beacon stager.
+# has to stop the run. All profiles use this key: web/build-flasher.sh signs the OUI-Spy and Mesh
+# images as well as the beacon stager.
 KEY="$REPO/firmware/tools/ota_signing/beacon_ota_key.pem"
-if [ ! -f "$KEY" ] && [ "$UNSIGNED_USB_ONLY" -eq 0 ]; then
-    die "OTA signing key not found at ${KEY#$REPO/}. Re-run with --unsigned-usb-only for a flasher-only build."
-fi
+[ -f "$KEY" ] || die "OTA signing key not found at ${KEY#$REPO/}. Restore the offline key: every release is signed."
 # The colonel-panic profile stages the two ESP32-C5 images, which web/build-flasher.sh builds in
 # their own core dir. Fail here, before the test step, rather than in step 3.
 if [ "$PROFILE" = "colonel-panic" ] || [ "$PROFILE" = "all" ]; then
     C5_CORE="${PLATFORMIO_C5_CORE_DIR:-$HOME/.platformio-c5}"
     [ -d "$C5_CORE" ] || die "ESP32-C5 core dir not found at $C5_CORE (web/build-flasher.sh builds beacon-c5 and beacon-c5-devkitc there; set PLATFORMIO_C5_CORE_DIR, or run PLATFORMIO_CORE_DIR=\"$C5_CORE\" pio pkg install -e beacon-c5 from firmware/)"
 fi
-if [ "$UNSIGNED_USB_ONLY" -eq 1 ]; then
-    SIGNED_LABEL="NO (explicit USB-only cut)"
-elif [ -f "$KEY" ]; then
-    SIGNED_LABEL="yes"
-else
-    SIGNED_LABEL="NO"
-fi
-echo "   profile=$PROFILE apps=$WITH_APPS signed=$SIGNED_LABEL"
+echo "   profile=$PROFILE apps=$WITH_APPS"
 
 # ---------------------------------------------------------------------------
 step "2/5 tests"
@@ -152,31 +141,17 @@ step "3/5 build and stage"
 # and the common nRF package as one rollback-guarded unit; invoking the rev-B stager again here
 # would only re-sign/rewrite the same bytes outside that transaction.
 if [ "$PROFILE" = "colonel-panic" ] || [ "$PROFILE" = "all" ]; then
-    # Forward the unsigned opt-in: build-flasher.sh now fails closed on a missing signing key,
-    # matching this script's own posture.
-    if [ "$UNSIGNED_USB_ONLY" -eq 1 ]; then
-        ( cd "$REPO/web" && ./build-flasher.sh --unsigned-usb-only )
-    else
-        ( cd "$REPO/web" && ./build-flasher.sh )
-    fi
+    ( cd "$REPO/web" && ./build-flasher.sh )
 fi
 if [ "$PROFILE" = "beacon" ] || [ "$PROFILE" = "all" ]; then
-    # USB-only is an explicit output mode, not permission to sign opportunistically when a key
-    # happens to be present. Forward it to the sibling stager so rev-A, rev-B and nRF all agree.
-    if [ "$UNSIGNED_USB_ONLY" -eq 1 ]; then
-        ( cd "$SITE/firmware" && ./build-beacon-flasher.sh --unsigned-usb-only "$REPO/firmware" )
-    else
-        ( cd "$SITE/firmware" && ./build-beacon-flasher.sh "$REPO/firmware" )
-    fi
+    ( cd "$SITE/firmware" && ./build-beacon-flasher.sh "$REPO/firmware" )
 fi
 
 # ---------------------------------------------------------------------------
 step "4/5 verify"
 # ---------------------------------------------------------------------------
 # --production turns absence into failure and requires signatures to actually verify.
-VERIFY_ARGS=(--production --profile "$PROFILE")
-[ "$UNSIGNED_USB_ONLY" -eq 1 ] && VERIFY_ARGS+=(--usb-only)
-python3 ./verify-release-artifacts.py "${VERIFY_ARGS[@]}"
+python3 ./verify-release-artifacts.py --production --profile "$PROFILE"
 
 # ---------------------------------------------------------------------------
 step "5/5 review (publishing is a human action)"

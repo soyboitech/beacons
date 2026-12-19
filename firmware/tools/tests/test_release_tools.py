@@ -44,7 +44,6 @@ from release_tools import (  # noqa: E402
     require_manifest_builds,
     require_ota_firmware_url,
     require_ota_signing_key_identity,
-    require_usb_only_manifest_build,
     read_nrf_dfu_application_version,
     release_has_note,
     release_profile,
@@ -716,18 +715,6 @@ class ChangelogTests(unittest.TestCase):
 
 
 class ReleaseManifestContractTests(unittest.TestCase):
-    def test_usb_only_manifest_forbids_every_app_delivered_update(self) -> None:
-        valid = {"ota": False, "app": {"sig": ""}}
-        self.assertIs(require_usb_only_manifest_build(valid, "test"), valid)
-        for invalid in (
-            {"ota": True, "app": {"sig": ""}},
-            {"ota": False, "app": {"sig": "3044"}},
-            {"ota": False, "app": {"sig": ""}, "nrf": {}},
-            {"app": {"sig": ""}},
-        ):
-            with self.subTest(build=invalid), self.assertRaises(ReleaseToolError):
-                require_usb_only_manifest_build(invalid, "test")
-
     def test_profile_required_build_keys_cannot_be_skipped(self) -> None:
         required = ("ACAB-ouispy", "mesh-detect-ACAB", "mesh-detect-ACAB-ch1")
         verifier = load_verifier()
@@ -1021,12 +1008,22 @@ class ReleaseOrchestratorContractTests(unittest.TestCase):
         self.assertIn('b = m["builds"][label]', script)
         self.assertNotIn("if not b or not os.path.exists(p):\n        continue", script)
 
-    def test_explicit_usb_only_mode_is_forced_and_forwarded(self) -> None:
-        release = (TOOLS / "release.sh").read_text(encoding="utf-8")
+    def test_a_missing_signing_key_stops_the_release(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            tools = Path(raw) / "repo/firmware/tools"
+            tools.mkdir(parents=True)
+            (tools / "release.sh").write_bytes((TOOLS / "release.sh").read_bytes())
+            (tools / "dirty-tree-provenance.py").write_text('print("clean")\n', encoding="utf-8")
+            proc = subprocess.run(["bash", tools / "release.sh", "--profile", "colonel-panic"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("OTA signing key not found at firmware/tools/ota_signing/", proc.stdout)
+        self.assertNotIn("--unsigned", proc.stdout)
+
+    def test_explicit_usb_only_mode_of_the_stagers_is_forced(self) -> None:
         web = (TOOLS.parents[1] / "web/build-flasher.sh").read_text(encoding="utf-8")
-        self.assertIn('./build-beacon-flasher.sh --unsigned-usb-only "$REPO/firmware"', release)
         self.assertIn('if [ "$UNSIGNED_OK" = "1" ]; then return 0; fi', web)
-        # Last, so the two assertions above have run by the time a bare checkout skips here.
+        # Last, so the assertion above has run by the time a bare checkout skips here.
         sibling_text = require_sibling_stager(self).read_text(encoding="utf-8")
         self.assertIn("--unsigned-usb-only) UNSIGNED_OK=1", sibling_text)
         self.assertIn('if [ "$UNSIGNED_OK" = "1" ]; then', sibling_text)
