@@ -82,6 +82,18 @@ class OtaSafetyPolicyTest {
     }
 
     @Test
+    fun `the reconnect after an update leaves a client alone once its link is up`() {
+        // Still looking for the board: the next attempt replaces it.
+        assertFalse(otaReconnectKeepsClient(ConnState.CONNECTING, secureReadyArmed = false, sessionWasReady = false))
+        // In its handshake, still shown as CONNECTING.
+        assertTrue(otaReconnectKeepsClient(ConnState.CONNECTING, secureReadyArmed = true, sessionWasReady = false))
+        // Pairing again, because the user removed the pairing during the reboot.
+        assertTrue(otaReconnectKeepsClient(ConnState.BONDING, secureReadyArmed = false, sessionWasReady = false))
+        // finishReady has disarmed the timeout but not yet published READY.
+        assertTrue(otaReconnectKeepsClient(ConnState.CONNECTING, secureReadyArmed = false, sessionWasReady = true))
+    }
+
+    @Test
     fun `board mutation waits for confirmed foreground promotion and fails closed`() {
         assertEquals(
             ForegroundServiceHoldDecision.FAILED,
