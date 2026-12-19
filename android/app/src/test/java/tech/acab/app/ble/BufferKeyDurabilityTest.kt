@@ -65,6 +65,15 @@ class BufferKeyDurabilityTest {
         assertTrue(writes == 1)
     }
 
+    @Test fun aMissingSealingKeyIsCreatedOnlyWhileNothingIsSealed() {
+        assertEquals("held", sealingKey("held", { error("not asked") }, { error("must not create") }))
+        assertEquals("a first install gets its key", "new", sealingKey(null, { false }, { "new" }))
+        var created = false
+        val failure = runCatching { sealingKey(null, { true }, { created = true; "replacement" }) }
+        assertTrue("sealing fails instead", failure.isFailure)
+        assertFalse("a failed lookup must not replace the key to sealed data", created)
+    }
+
     @Test fun keyFailureEmitsNeitherEpochNorSyncAndSyncFailureIsNotComplete() {
         val keyFailure = bufferHandshakeTransition(BufferHandshakeWrite.KEY, success = false)
         assertNull(keyFailure.next)
