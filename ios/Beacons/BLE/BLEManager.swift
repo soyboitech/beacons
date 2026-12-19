@@ -863,10 +863,10 @@ func connectFailureStage(_ failure: BeaconConnectionFailure) -> ConnectFailureSt
     }
 }
 
-/// Does the "already paired to another phone?" note belong under a hint from this stage? Only
-/// where a second phone's pairing can be the cause. A board that already has an owner turns a new
-/// phone away outside its two-minute window (acabPairAdmit in the firmware's pair_window.h): the
-/// phone then sees a connect that times out or fails (`.link`), or a link that drops before
+/// Do the pairing-reset steps (pairWindowHint) belong under a hint from this stage? Only where an
+/// earlier pairing, with this phone or another, can be the cause. A board that already has an owner
+/// turns a new phone away outside its two-minute window (acabPairAdmit in the firmware's
+/// pair_window.h): the phone then sees a connect that times out or fails (`.link`), or a link that drops before
 /// secure pairing finishes (`.pairing`). A board that answered with a wrong profile, or a session
 /// that was already encrypted and bonded, did not refuse this phone, so the note would send the
 /// user to power-cycle for nothing.
@@ -2037,18 +2037,19 @@ final class BLEManager: NSObject, ObservableObject {
     /// shows only under a hint whose stage a second phone can explain (showsPairWindowNote).
     @Published private(set) var connectHint: ConnectHint?
 
-    /// The one sentence a user needs. A TEMPLATE, kept byte-identical to Android's
+    /// The steps that get a paired board connected again. A TEMPLATE, kept byte-identical to Android's
     /// AcabBleManager.PAIR_WINDOW_HINT_TEMPLATE: user-facing copy the two apps must not diverge.
     /// Render it with renderBoardCopy (ConnectView.pairWindowNote passes the screen kind). It shows
     /// under the hint in ConnectView's connectionFailurePanel, not on the idle screen, and only when
-    /// showsPairWindowNote accepts that hint's stage. It starts with the other phone's Bluetooth
-    /// because the board holds one link at a time (CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1) and stops
-    /// advertising while it has one: a paired phone running Live Mode reconnects first after the
-    /// power cycle and the new phone never sees the board inside its window.
+    /// showsPairWindowNote accepts that hint's stage. The order matters. This phone's own pairing
+    /// goes first: one the board no longer holds fails at every connect, window or not. The other
+    /// phone's Bluetooth goes before the power cycle because the board holds one link at a time
+    /// (CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1) and stops advertising while it has one: a paired phone
+    /// running Live Mode reconnects first and the new phone never sees the board inside its window.
     #if targetEnvironment(macCatalyst)
-    static let pairWindowHint = "turn off Bluetooth on any other device that uses the {noun}, then turn the {noun} off and on and connect within two minutes."
+    static let pairWindowHint = "if this {noun} was paired before and still fails up close, reset it:\n1. forget the {noun} in this Mac's Bluetooth settings, if it is there. it may be listed as ACAB.\n2. turn off Bluetooth on any other device that uses it.\n3. turn the {noun} off and on, then connect within two minutes."
     #else
-    static let pairWindowHint = "turn off Bluetooth on any other phone that uses the {noun}, then turn the {noun} off and on and connect within two minutes."
+    static let pairWindowHint = "if this {noun} was paired before and still fails up close, reset it:\n1. forget the {noun} in this phone's Bluetooth settings, if it is there. it may be listed as ACAB.\n2. turn off Bluetooth on any other device that uses it.\n3. turn the {noun} off and on, then connect within two minutes."
     #endif
     @Published private(set) var discovered: [DiscoveredDevice] = []
     /// The board the connect screen is about: set when a connect begins (a picker tap, or the
@@ -3360,7 +3361,8 @@ final class BLEManager: NSObject, ObservableObject {
         connectHint = nil   // fresh attempt: drop any stale recovery hint from the last one
         connectTarget = ConnectTarget(
             id: target.identifier,
-            carriedKind: discovered.first { $0.id == target.identifier }?.kindHint)
+            carriedKind: discovered.first { $0.id == target.identifier }?.kindHint
+                ?? (rememberedBoard?.id == target.identifier ? rememberedBoard?.kind : nil))
         central.stopScan()
         scanTimeoutTimer?.invalidate(); scanTimeoutTimer = nil   // the window closes with the scan
         cancelSecureReadinessWatchdog()

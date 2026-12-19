@@ -357,7 +357,7 @@ struct ConnectView: View {
                 explore
                 // Before the system has asked, one line says what the alert that "Continue"
                 // opens is for. Once Bluetooth is allowed it has nothing left to explain. The
-                // "already paired to another phone?" line no longer rests here: it is in Setup +
+                // pair-window note no longer rests here: it is in Setup +
                 // pairing help (q-setup, q-pair-window) and under a failed connect
                 // (connectionFailurePanel), where it applies.
                 if !btGranted {
@@ -583,7 +583,7 @@ struct ConnectView: View {
                     // announcement (onChange of ble.connectHint), which reads the hint only.
                     // TWIN: Android ConnectionHintPanel draws PairWindowNote under the same test.
                     if showsPairWindowNote(for: hint.stage) {
-                        pairWindowNote(kind)
+                        pairWindowNote(kind).padding(.top, 6)
                     }
                 }
             }
@@ -731,7 +731,7 @@ struct ConnectView: View {
         .padding(.horizontal, 4)
     }
 
-    /// The second-phone pairing note, under the hint in the connection-failure panel when
+    /// The pairing-reset steps, under the hint in the connection-failure panel when
     /// showsPairWindowNote accepts the hint's stage.
     ///
     /// A board that already belongs to a phone only accepts a NEW phone in the two minutes after it
@@ -741,29 +741,19 @@ struct ConnectView: View {
     /// shorter idle screen (2026-09-25), so before a failure it lives in Setup + pairing help
     /// (q-setup and q-pair-window), and after one it is here.
     ///
-    /// Deliberately says "already paired to another phone", not "your beacon": on a brand new board
+    /// Deliberately starts with "if this beacon was paired before": on a brand new board
     /// with no bonds the rule does not apply at all (the firmware admits any phone until the board
     /// has an owner), and telling a first-time customer to power-cycle would be a made-up ritual.
-    /// It also names a phone that forgot the board in its Bluetooth settings: from firmware 2.2.1
+    /// It also covers a phone that forgot the board in its Bluetooth settings: from firmware 2.2.1
     /// the board refuses that phone's repeat pairing outside the window too (acabRepeatPairingAllowed
     /// in acab_ble_service.cpp), so it is the same recovery. Android twin: PairWindowNote in
-    /// AcabApp.kt; check-signature-drift.py pins both prefixes.
-    @ViewBuilder private func pairWindowNote(_ kind: BoardKind?) -> some View {
-        #if targetEnvironment(macCatalyst)
-        Text("already paired to another device, or forgotten in this Mac's Bluetooth settings? "
-             + renderBoardCopy(BLEManager.pairWindowHint, kind))
+    /// AcabApp.kt; check-signature-drift.py compares the two templates.
+    private func pairWindowNote(_ kind: BoardKind?) -> some View {
+        Text(renderBoardCopy(BLEManager.pairWindowHint, kind))
             .font(ACABTheme.font(.footnote))
             .foregroundStyle(ACABTheme.dim)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-        #else
-        Text("already paired to another phone, or forgotten in this phone's Bluetooth settings? "
-             + renderBoardCopy(BLEManager.pairWindowHint, kind))
-            .font(ACABTheme.font(.footnote))
-            .foregroundStyle(ACABTheme.dim)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-        #endif
     }
 
     /// One board in the picker cell. At accessibility text sizes the signal block goes under the

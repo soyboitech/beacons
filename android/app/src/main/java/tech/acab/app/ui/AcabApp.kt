@@ -1041,7 +1041,7 @@ private fun ExploreButtons(onSeeHowItWorks: () -> Unit, onAlprMap: () -> Unit) {
     }
 }
 
-/** The second-phone pairing note, under the hint in the connection-failure panel.
+/** The pairing-reset steps, under the hint in the connection-failure panel.
  *
  *  A board that already belongs to a phone only accepts a NEW phone in the two minutes after it
  *  powers on. That rule is invisible from the phone's side: the board hangs up before any
@@ -1051,17 +1051,18 @@ private fun ExploreButtons(onSeeHowItWorks: () -> Unit, onAlprMap: () -> Unit) {
  *  q-pair-window), and after a failure a second phone can cause it is here
  *  (ConnectionHintPanel, gated by showsPairWindowNote).
  *
- *  Deliberately says "already paired to another phone", not "your beacon": on a brand new board with
+ *  Deliberately starts with "if this beacon was paired before": on a brand new board with
  *  no bonds the rule does not apply at all (the firmware admits any phone until the board has an
  *  owner), and telling a first-time customer to power-cycle would be a made-up ritual.
- *  It also names a phone that forgot the board in its Bluetooth settings: from firmware 2.2.1 the
+ *  It also covers a phone that forgot the board in its Bluetooth settings: from firmware 2.2.1 the
  *  board refuses that phone's repeat pairing outside the window too (acabRepeatPairingAllowed in
- *  acab_ble_service.cpp), so it is the same recovery. check-signature-drift.py pins both prefixes.
+ *  acab_ble_service.cpp), so it is the same recovery. check-signature-drift.py compares the two
+ *  templates.
  *  Mirrors iOS ConnectView.pairWindowNote (plain dim text, leading aligned, no glyph). */
 @Composable
 private fun PairWindowNote(kind: BoardKind?) {
     Text(
-        "already paired to another phone, or forgotten in this phone's Bluetooth settings? " + AcabBleManager.pairWindowHint(kind),
+        AcabBleManager.pairWindowHint(kind),
         modifier = Modifier.fillMaxWidth(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1333,17 +1334,12 @@ private fun ScanFailurePanel(hint: String, onRetry: () -> Unit) {
  *  under every hint whose stage a second phone can explain (showsPairWindowNote: a link or
  *  pairing failure), and not under a profile or post-encryption setup failure, where
  *  power-cycling for a second phone would be a made-up fix. TWIN: iOS
- *  ConnectView.connectionFailurePanel draws pairWindowNote under the same test. One Android-only
- *  guard: the fresh-connect watchdog sets the hint to the bare pairWindowHint itself
- *  (linkWatchdogConnectHint; iOS words its timeout hint differently), so the note is left out when
- *  the hint already says it. */
+ *  ConnectView.connectionFailurePanel draws pairWindowNote under the same test. */
 @Composable
 private fun ConnectionHintPanel(hint: ConnectHint, kind: BoardKind?, onRetry: () -> Unit) {
-    val showNote = showsPairWindowNote(hint.stage) &&
-        !hint.text.contains(AcabBleManager.pairWindowHint(kind))
     HintPanel(
         title = CONNECTION_HINT_TITLE, hint = hint.text, action = "Scan Again", onAction = onRetry,
-        note = if (showNote) { { PairWindowNote(kind) } } else null,
+        note = if (showsPairWindowNote(hint.stage)) { { PairWindowNote(kind) } } else null,
     )
 }
 

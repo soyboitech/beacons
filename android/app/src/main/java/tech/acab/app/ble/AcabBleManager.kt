@@ -373,10 +373,10 @@ enum class ConnectFailureStage {
  *  disagree. TWIN: iOS ConnectHint (BLEManager.swift). */
 data class ConnectHint(val text: String, val stage: ConnectFailureStage)
 
-/** Does the "already paired to another phone?" note belong under a hint from this stage? Only
- *  where a second phone's pairing can be the cause. A board that already has an owner turns a new
- *  phone away outside its two-minute window (acabPairAdmit in the firmware's pair_window.h): the
- *  phone then sees a connect that never completes (LINK), or a link that drops before secure
+/** Do the pairing-reset steps (pairWindowHint) belong under a hint from this stage? Only where an
+ *  earlier pairing, with this phone or another, can be the cause. A board that already has an owner
+ *  turns a new phone away outside its two-minute window (acabPairAdmit in the firmware's
+ *  pair_window.h): the phone then sees a connect that never completes (LINK), or a link that drops before secure
  *  pairing finishes (PAIRING). A board that answered with a wrong profile, or a session that was
  *  already encrypted and bonded, did not refuse this phone, so the note would send the user to
  *  power-cycle for nothing. TWIN: iOS showsPairWindowNote (BLEManager.swift). The contract is this
@@ -391,13 +391,13 @@ internal fun showsPairWindowNote(stage: ConnectFailureStage): Boolean = when (st
 internal fun pairingFailureConnectHint(failure: PairingFailure, kind: BoardKind?): ConnectHint =
     ConnectHint(pairingFailureHint(failure, kind), ConnectFailureStage.PAIRING)
 
-/** The hint when the fresh-connect watchdog in AcabBleManager.connect gives up, naming [kind]
- *  (the target's; null reads as beacon). The LINK stage, and its sentence IS the pair-window
- *  sentence, so ConnectionHintPanel leaves its own note out (the note's text is already the
- *  hint). iOS never uses pairWindowHint as a hint: its `.timeout` and `.transport` hints are
- *  ConnectHint.failure, also `.link`. */
-internal fun linkWatchdogConnectHint(kind: BoardKind?): ConnectHint =
-    ConnectHint(AcabBleManager.pairWindowHint(kind), ConnectFailureStage.LINK)
+/** The hint when a fresh connect got no link (the watchdog in AcabBleManager.connect, or a second
+ *  drop), naming [kind] (the target's; null reads as beacon). The LINK stage; the words are iOS's
+ *  `.transport` hint. */
+internal fun linkWatchdogConnectHint(kind: BoardKind?): ConnectHint = ConnectHint(
+    renderBoardCopy("the {noun} could not connect. keep it powered on and nearby, then scan again.", kind),
+    ConnectFailureStage.LINK,
+)
 
 /** Why the session's own setup failed after the encrypted Detections subscription succeeded:
  *  every cause is the SECURE_SETUP stage, where a second phone is never the cause. */
@@ -4237,12 +4237,11 @@ class AcabBleManager(private val context: Context) {
         // (bondReceiver is registered for the process lifetime next to its declaration: every
         // path that can land STATE_CONNECTED on an unbonded board needs it, not just this one.)
         //
-        // Fresh-connect watchdog (iOS's 15 s connectTimeoutTimer + auto-rescan). A tap on a
-        // stale row for a board that just powered off used to sit at CONNECTING until the
-        // platform's ~30 s status-133, then land on a static resting screen; iOS cancels at
-        // 15 s and restarts the scan, so the stale row only re-lists if the board is really
-        // advertising. Gen-guarded like scanTimeoutJob: STATE_CONNECTED and every cleanup()
-        // bump connectGen, and the flag checks keep it clear of the auto-/OTA-reconnect
+        // Fresh-connect watchdog (iOS's 15 s connectTimeoutTimer). A tap on a stale row for a board
+        // that just powered off used to sit at CONNECTING until the platform's ~30 s status-133.
+        // No scan restarts here: the hint and its reset steps show only while no scan runs, and
+        // the panel has Scan Again. Gen-guarded like scanTimeoutJob: STATE_CONNECTED and every
+        // cleanup() bump connectGen, and the flag checks keep it clear of the auto-/OTA-reconnect
         // paths, which pace themselves.
         val cGen = ++connectGen
         scope.launch {
@@ -4257,8 +4256,6 @@ class AcabBleManager(private val context: Context) {
                     _deviceName.value = null
                     _state.value = ConnState.DISCONNECTED
                     if (!sessionWasReady) _connectHint.value = linkWatchdogConnectHint(_targetKind.value)
-                    if (appForegrounded && hasScanPermission() && hasConnectPermission() &&
-                        runCatching { adapter?.isEnabled == true }.getOrDefault(false)) startScan()
                 }
             }
         }
@@ -4283,6 +4280,7 @@ class AcabBleManager(private val context: Context) {
                 if (gatt == null) {
                     target = null
                     _deviceName.value = null
+                    _connectHint.value = linkWatchdogConnectHint(_targetKind.value)
                     _state.value = ConnState.DISCONNECTED
                 }
             }
@@ -10107,14 +10105,16 @@ class AcabBleManager(private val context: Context) {
     }
 
     companion object {
-        /** The one sentence a user needs when a connect will not take, as a template: the connect
-         *  watchdog renders it for the target's kind, the pair-window note in the connect
-         *  screen's failure panel (AcabApp ConnectionHintPanel) for the screen's kind. Kept byte-identical to iOS BLEManager.pairWindowHint: this is
-         *  user-facing copy and the two apps must not diverge. It starts with the other phone's
-         *  Bluetooth because the board holds one link at a time (CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1)
-         *  and stops advertising while it has one: a paired phone running Live Mode reconnects first
-         *  after the power cycle, so the new phone never sees the board inside its window. */
-        const val PAIR_WINDOW_HINT_TEMPLATE = "turn off Bluetooth on any other phone that uses the {noun}, then turn the {noun} off and on and connect within two minutes."
+        /** The steps that get a paired board connected again, as a template: the pair-window note in
+         *  the connect screen's failure panel (AcabApp ConnectionHintPanel) renders it. Kept
+         *  byte-identical to iOS BLEManager.pairWindowHint: this is user-facing copy and the two apps
+         *  must not diverge. The order matters. This phone's own pairing goes first: one the board no
+         *  longer holds fails at every connect, window or not. The other phone's Bluetooth goes
+         *  before the power cycle because the board holds one link at a time
+         *  (CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1) and stops advertising while it has one: a paired phone
+         *  running Live Mode reconnects first and the new phone never sees the board inside its
+         *  window. */
+        const val PAIR_WINDOW_HINT_TEMPLATE = "if this {noun} was paired before and still fails up close, reset it:\n1. forget the {noun} in this phone's Bluetooth settings, if it is there. it may be listed as ACAB.\n2. turn off Bluetooth on any other device that uses it.\n3. turn the {noun} off and on, then connect within two minutes."
 
         /** [PAIR_WINDOW_HINT_TEMPLATE] for [kind]; null reads as beacon. */
         fun pairWindowHint(kind: BoardKind?): String = renderBoardCopy(PAIR_WINDOW_HINT_TEMPLATE, kind)

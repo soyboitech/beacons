@@ -264,10 +264,11 @@ final class OnboardingPolicyTests: XCTestCase {
             let window = renderBoardCopy(BLEManager.pairWindowHint, kind)
             XCTAssertTrue(window.contains("within two minutes"))
             XCTAssertTrue(window.contains("turn the \(kind.noun) off and on"), window)
+            XCTAssertTrue(window.contains("1. forget the \(kind.noun) in this phone's Bluetooth settings"), window)
         }
     }
 
-    /// The "already paired to another phone?" note shows only under a hint a second phone can
+    /// The pairing-reset steps show only under a hint an earlier pairing can
     /// explain. TWIN: Android's showsPairWindowNote test holds the same four-row table, so a
     /// stage that flips on one phone fails that phone's suite.
     func testPairWindowNoteShowsOnlyForLinkAndPairingStages() {
