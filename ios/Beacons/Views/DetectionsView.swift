@@ -447,7 +447,7 @@ struct DetectionsView: View {
     /// re-render for.
     ///
     /// Why it exists: with a non-empty search, the lens derives nine fields per row and folds
-    /// them, over the whole retained store (liveFeedCap 5,000). `body` re-runs on every one of
+    /// them, over the whole retained store (up to liveFeedCap rows). `body` re-runs on every one of
     /// the manager's publishes (~3 Hz while detections stream), on every keystroke, and on
     /// every @State write on this screen, and the lens was recomputed from scratch each time.
     /// Two arrays that share storage compare equal without touching an element, so an

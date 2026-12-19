@@ -6934,7 +6934,8 @@ class AcabBleManager(private val context: Context) {
             scope.launch {
                 while (publishDirty.getAndSet(false)) {
                     publishFeeds()
-                    delay(PUBLISH_INTERVAL_MS)
+                    // Above 5,000 rows each pass costs about twice as much. TWIN: iOS publishInterval.
+                    delay(if (_logDetections.value.size > 5_000) 2 * PUBLISH_INTERVAL_MS else PUBLISH_INTERVAL_MS)
                 }
                 publishPumpRunning = false
                 // A file() that raced in after the last drain but before the flag cleared:
@@ -9803,7 +9804,7 @@ class AcabBleManager(private val context: Context) {
      *  Detections filed while we're connected live in RAM and nowhere else: the board only
      *  buffers while the app is AWAY (det_log.cpp early-returns on a connected client), so a
      *  process death mid-drive used to take the entire session with it. Write the store out as
-     *  we go, but not per record - persistDetections re-serializes and re-seals all ~5000 rows,
+     *  we go, but not per record - persistDetections re-serializes and re-seals up to STORE_CAP rows,
      *  which an airport-density Desert-mode flood would turn into a continuous re-encrypt of the
      *  whole log. Throttling on TIME rather than on a record count is what keeps both ends
      *  honest: a flood costs at most one write per interval, and a quiet drive with four hits an
@@ -10161,17 +10162,17 @@ class AcabBleManager(private val context: Context) {
         private const val TIME_ANCHOR_FLOOR_SEC = 2
         // Cap on distinct devices held in memory / persisted, so a long drive can't grow the
         // store without bound. Which rows go past it is storeEvictionVictims (ambient first, a
-        // flood's own rows next, then the oldest flags, watched last). 5000 is high enough to just
-        // keep logging through any realistic session (~5MB) while still guarding against a runaway
-        // firehose.
-        private const val STORE_CAP = 5000
+        // flood's own rows next, then the oldest flags, watched last). Measured on a Pixel 2 at
+        // 10,000 rows: a save takes 1.5 s in the background, the saved file is 4.3 MB, and the app
+        // stays under 96 MB of heap. TWIN: iOS liveFeedCap; the Help text states the number.
+        private const val STORE_CAP = 10_000
         /** Set once the stored alert mode has been through alertModeKeptFromLegacyStore. From then
          *  on only a user pick, or a mode on a phone that already stores one, is ever stored
          *  (setAlertMode). iOS twin: BLEManager.alertModeOriginAwareKey. */
         private const val KEY_ALERT_MODE_ORIGIN_AWARE = "alertModeOriginAware"
         // Cap on rows handed to the live feed (newest-first). A Desert-mode firehose stays
         // responsive; the full store still backs the map, CSV, and counts.
-        private const val FEED_CAP = 5000
+        private const val FEED_CAP = 10_000
         // Coalesce feed emissions to this cadence (~3 Hz) so the firehose can't thrash Compose.
         private const val PUBLISH_INTERVAL_MS = 300L
 

@@ -9,8 +9,8 @@ enum DetectionLogSort: String, CaseIterable {
 /// Per-row folded haystack, kept ACROSS publishes. The store republishes ~3 Hz while detections
 /// stream and hands the lens a new array each time, but a re-sighted row differs from its
 /// predecessor in RSSI / count / lastSeen only: nothing the search reads moved. Without this,
-/// every publish re-derived the nine identity fields and re-folded them for all 5,000 retained
-/// rows, on the main thread, for as long as a query was typed.
+/// every publish re-derived the nine identity fields and re-folded them for every retained
+/// row, on the main thread, for as long as a query was typed.
 ///
 /// An entry is reused while the row's identity text is unchanged: the six wire fields the nine
 /// searched strings derive from (mac, name, uasID, detail, type, method) plus the
