@@ -249,11 +249,11 @@ class BoardKindTest {
     }
 
     @Test fun pairWindowHintPerKind() {
-        assertEquals("turn off Bluetooth on any other phone that uses the beacon, then turn the beacon off and on and connect within two minutes.",
+        assertEquals("if this beacon was paired before and still fails up close, reset it:\n1. forget the beacon in this phone's Bluetooth settings, if it is there. it may be listed as ACAB.\n2. turn off Bluetooth on any other device that uses it.\n3. turn the beacon off and on, then connect within two minutes.",
             AcabBleManager.pairWindowHint(null))
-        assertEquals("turn off Bluetooth on any other phone that uses the OUI-Spy, then turn the OUI-Spy off and on and connect within two minutes.",
+        assertEquals("if this OUI-Spy was paired before and still fails up close, reset it:\n1. forget the OUI-Spy in this phone's Bluetooth settings, if it is there. it may be listed as ACAB.\n2. turn off Bluetooth on any other device that uses it.\n3. turn the OUI-Spy off and on, then connect within two minutes.",
             AcabBleManager.pairWindowHint(BoardKind.OUI_SPY))
-        assertEquals("turn off Bluetooth on any other phone that uses the Mesh-Detect, then turn the Mesh-Detect off and on and connect within two minutes.",
+        assertEquals("if this Mesh-Detect was paired before and still fails up close, reset it:\n1. forget the Mesh-Detect in this phone's Bluetooth settings, if it is there. it may be listed as ACAB.\n2. turn off Bluetooth on any other device that uses it.\n3. turn the Mesh-Detect off and on, then connect within two minutes.",
             AcabBleManager.pairWindowHint(BoardKind.MESH_DETECT))
     }
 

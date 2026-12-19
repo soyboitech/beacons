@@ -590,8 +590,10 @@ SHARED_CONSTANTS = (
         "what": "pairing-window hint",
         "kind": "string",
         # A TEMPLATE since decisions R14 ("turn the {noun} off and on"): the template is compared,
-        # and renderBoardCopy fills it on each side (the "board kind table" check pins that).
-        "why": "user-facing recovery copy: the same failure has to read the same on both phones",
+        # and renderBoardCopy fills it on each side (the "board kind table" check pins that). It is
+        # the whole note under a failed connect (decisions R15).
+        "why": "the same failure has to read the same on both phones; the board hangs up before it"
+               " can explain itself, so these steps are the only explanation a refused user gets",
         "ios": (IOS_BLE_MANAGER, r'static\s+let\s+pairWindowHint\s*=\s*"((?:[^"\\]|\\.)*)"'),
         "android": (AND_BLE_MANAGER,
                     r'\bconst\s+val\s+PAIR_WINDOW_HINT_TEMPLATE\s*=\s*"((?:[^"\\]|\\.)*)"'),
@@ -1316,24 +1318,6 @@ SHARED_CONSTANTS = (
         "why": "the title above either phone's own failure hint",
         "ios": (IOS_CONNECT_VIEW, r'Text\("(connection did[^"]*)"\)'),
         "android": (AND_ACAB_APP, r'\bconst\s+val\s+CONNECTION_HINT_TITLE\s*=\s*"([^"]*)"'),
-    },
-    {
-        "what": "connect failure pair-window note",
-        "kind": "string",
-        # Decisions R15: the note left the idle screen and rests under a failed connect's hint.
-        # The pinned "pairing-window hint" template follows this lead on both sides, so the row
-        # is anchored on the concatenation itself: a side that drops the hint or swaps it for
-        # another line matches 0 times.
-        "why": "the second-phone rule under a failed connect reads the same on both phones; the"
-               " board hangs up before it can explain itself, so this line is the only"
-               " explanation a user who missed the window gets",
-        # 2026-10-11: the note also names a phone that forgot the board, which firmware 2.2.1
-        # refuses outside the window too (acabRepeatPairingAllowed).
-        "ios": (IOS_CONNECT_VIEW, r'Text\("(already paired to another phone, or forgotten in this'
-                r' phone\'s Bluetooth settings\? )"\s*'
-                r'\+ renderBoardCopy\(BLEManager\.pairWindowHint, kind\)\)'),
-        "android": (AND_ACAB_APP, r'"(already paired to another phone, or forgotten in this phone\'s'
-                    r' Bluetooth settings\? )" \+ AcabBleManager\.pairWindowHint\(kind\)'),
     },
     {
         "what": "remembered row title",
@@ -2958,9 +2942,9 @@ SHARED_SHAPES = (
     },
     # Decisions R15 (2026-09-26), the owner's middle ground for the startup screen: the passive
     # idea was said at the top AND the bottom, so it is now said once, in the scope footnote; and
-    # the "already paired to another phone?" note left the idle screen for the connection-failure
-    # panel. The words are compared in SHARED_CONSTANTS ("connect scope footnote", "connect failure
-    # pair-window note"); this holds WHERE they are drawn.
+    # the pair-window note left the idle screen for the connection-failure
+    # panel. The words are compared in SHARED_CONSTANTS ("connect scope footnote", "pairing-window
+    # hint"); this holds WHERE they are drawn.
     {
         "what": "connect screen says passive once, and the pair-window note only after a failure",
         "why": "the owner asked for the passive statement once per screen (R15); a second passive"

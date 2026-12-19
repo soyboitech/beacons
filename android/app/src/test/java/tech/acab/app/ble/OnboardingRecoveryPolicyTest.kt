@@ -74,7 +74,7 @@ class OnboardingRecoveryPolicyTest {
             renderBoardCopy(DETECTIONS_SUBSCRIBE_FAILED_TEMPLATE, BoardKind.MESH_DETECT))
     }
 
-    /** The "already paired to another phone?" note shows only under a hint a second phone can
+    /** The pairing-reset steps show only under a hint an earlier pairing can
      *  explain. TWIN: iOS OnboardingPolicyTests.testPairWindowNoteShowsOnlyForLinkAndPairingStages
      *  holds the same four-row table, so a stage that flips on one phone fails that phone's suite. */
     @Test
@@ -115,11 +115,10 @@ class OnboardingRecoveryPolicyTest {
             assertTrue(showsPairWindowNote(refused.stage))
             assertFalse(showsPairWindowNote(missing.stage))
 
-            // The fresh-connect watchdog is LINK, and its sentence is the pair-window sentence
-            // itself, which is why ConnectionHintPanel does not draw the note a second time.
+            // The fresh-connect watchdog is LINK: it names the failure, and the steps show under it.
             val link = linkWatchdogConnectHint(kind)
             assertEquals(ConnectFailureStage.LINK, link.stage)
-            assertEquals(AcabBleManager.pairWindowHint(kind), link.text)
+            assertTrue(link.text, link.text.startsWith("the ${kind?.noun ?: "beacon"} could not connect."))
             assertTrue(showsPairWindowNote(link.stage))
         }
     }
