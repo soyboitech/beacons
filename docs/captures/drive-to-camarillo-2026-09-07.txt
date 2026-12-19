@@ -26,8 +26,8 @@ Nothing else fired. There are no body-cam, network-camera or Falcon-WiFi detecti
 
 2. DRONE REMOTE ID  (conf=99, the highest-confidence result in the log)
 
-  L31727  18:16:11  60:60:1F:xx:xx:xx  ssid="RID-1581F4Zxxxxxxxxxxxxx"  14 sightings, peak -82
-  L76454  19:00:56  8C:1E:D9:xx:xx:xx  ssid="RID-1581F8Lxxxxxxxxxxxxx"  52 sightings, peak -60
+  L31727  18:16:11  60:60:1F:xx:xx:xx  ssid="RID-1581xxxxxxxxxxxxxxxx"  14 sightings, peak -82
+  L76454  19:00:56  8C:1E:D9:xx:xx:xx  ssid="RID-1581xxxxxxxxxxxxxxxx"  52 sightings, peak -60
 
 Both broadcast a UAS serial in the clear in the SSID, in ANSI/CTA-2063-A form. This is a
 self-declared identifier, not an inference from a vendor prefix or an advertised name, which is why

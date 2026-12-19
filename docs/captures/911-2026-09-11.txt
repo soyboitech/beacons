@@ -21,14 +21,14 @@ ground-truth markers or logged coordinates, and no physical-device validation.
 
 Remote ID A -- new MAC and new advertised UAS serial
   MAC: 8C:1E:D9:xx:xx:xx
-  SSID: RID-1581F89xxxxxxxxxxxxx
+  SSID: RID-1581xxxxxxxxxxxxxxxx
   13:00:16-13:04:46; 100 parsed Wi-Fi observation rows; peak -70 dBm at 13:01:23.
   First raw row L87668, classifier L87669, peak L90291, last raw row L97454.
   Classifier: Drone / RID / conf=99.
 
 Remote ID B -- new MAC and new advertised UAS serial
   MAC: 8C:1E:D9:xx:xx:xx
-  SSID: RID-1581F7Kxxxxxxxxxxxxx
+  SSID: RID-1581xxxxxxxxxxxxxxxx
   15:14:09-15:15:04; 17 parsed Wi-Fi observation rows; peak -73 dBm at 15:14:41.
   First raw row L370857, classifier L370858, peak L372500, last raw row L373395.
   Classifier: Drone / RID / conf=99.

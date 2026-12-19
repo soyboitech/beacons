@@ -10,7 +10,7 @@
  *
  * FIELD-VALIDATED 2026-07-23 (San Diego), first real confirmation of this path end to end.
  * A live airborne DJI returned a fully-populated ODID record over 216 sightings: UAS ID
- * 1581F3YTxxxxxxxxxxxx, aircraft position, altitude 48m, height-AGL 34m, heading 216,
+ * 1581xxxxxxxxxxxxxxxx, aircraft position, altitude 48m, height-AGL 34m, heading 216,
  * operator position, and rid_status "Airborne". Confidence 99, matched_on "Remote ID".
  * So the whole chain decodes correctly on real hardware, including the OPERATOR location,
  * which is the part that had never been seen against a real flight before.

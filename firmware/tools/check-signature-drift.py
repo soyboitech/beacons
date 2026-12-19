@@ -128,6 +128,11 @@ MAC_SYNTHETIC = {
 }
 MAC_RE = re.compile(r"(?<![0-9a-f:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f:])"
                     r"|(?<![0-9a-f-])(?:[0-9a-f]{2}-){5}[0-9a-f]{2}(?![0-9a-f-])", re.IGNORECASE)
+# A Remote ID serial (digits and capitals) identifies one drone, and through its registration the
+# owner. The first four characters are the manufacturer; a tracked file has lowercase x for the rest.
+# A bare serial is recognised by its standard form: 4 characters, the length code F (15), 15 more.
+RID_SERIAL_RE = re.compile(r"RID-[0-9A-Z]{5}"
+                           r"|(?<![0-9A-Za-z])[0-9A-HJ-NP-Z]{4}F[0-9A-HJ-NP-Z]{15}(?![0-9A-Za-z])")
 # ----------------------------------------------------------------------------
 
 
@@ -5005,9 +5010,10 @@ def check_privacy_contract():
 
 
 def check_no_field_macs():
-    """Fail on any full 6-octet MAC / BSSID in tracked firmware sources, capture extracts and the
-    protocol docs (MAC_SCAN_GLOBS). Only the OUI and the capture log name belong in the tree."""
-    print("\n== no full hardware addresses in tracked sources and docs (privacy) ==")
+    """Fail on any full 6-octet MAC / BSSID or drone serial in tracked firmware sources, capture
+    extracts and the protocol docs (MAC_SCAN_GLOBS). Only the OUI or manufacturer code and the capture
+    log name belong in the tree."""
+    print("\n== no full hardware addresses or drone serials in tracked sources and docs (privacy) ==")
     root = repo_root()
     files = sorted({p for g in MAC_SCAN_GLOBS for p in glob.glob(os.path.join(root, g), recursive=True)})
     hits = 0
@@ -5020,8 +5026,11 @@ def check_no_field_macs():
                         continue
                     print(f"   !! {rel}:{n}: full address {m.group(0)} (keep the OUI + capture log name)")
                     hits += 1
+                if RID_SERIAL_RE.search(line):
+                    print(f"   !! {rel}:{n}: drone serial (keep the manufacturer code, x the rest)")
+                    hits += 1
     if not hits:
-        print(f"   ok: {len(files)} files carry no full hardware address")
+        print(f"   ok: {len(files)} files carry no full hardware address or drone serial")
     return hits
 
 
