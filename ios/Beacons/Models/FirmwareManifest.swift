@@ -162,8 +162,8 @@ extension FirmwareManifest {
     func build(forFwLabel label: String) -> Build? { builds[label] }
 
     /// Baked-in fallback used when we've never fetched a manifest and have nothing cached.
-    /// Mirrors the app's per-board ship targets (DeviceStatus.latestVersion for the beacon board
-    /// and rev-B, colonelLatestVersion for the three Colonel Panic builds) so the offline nudge
+    /// Mirrors the app's per-board ship targets (DeviceStatus.latestVersion for the beacon
+    /// boards and the OUI-Spy, colonelLatestVersion for the two Mesh-Detect builds) so the offline nudge
     /// compares each board against its own published line.
     /// OTA is off here on purpose: with no verified image details we only ever point the
     /// user at the browser flasher until a real manifest arrives.
@@ -177,14 +177,14 @@ extension FirmwareManifest {
         func build(_ version: String, _ flasher: String) -> Build {
             Build(version: version, ota: false, app: img, flasher: flasher)
         }
-        // The beacon board has moved ahead of the Colonel Panic single-board builds, so each
+        // The beacon boards and the OUI-Spy have moved ahead of the Mesh-Detect builds, so each
         // label carries its own offline baseline (matches the Android per-board fallback).
         return FirmwareManifest(schema: 1, builds: [
             "beacon board": build(DeviceStatus.latestVersion, "https://soyboi.tech/flash.html"),
             // rev-B rides the beacon version line but flashes from its own page: its image must
             // never land on rev-A hardware, so the fallback must not point it at flash.html.
             "beacon board rev-B": build(DeviceStatus.latestVersion, "https://soyboi.tech/flash-revb.html"),
-            "ACAB-ouispy": build(DeviceStatus.colonelLatestVersion, acabFlasher),
+            "ACAB-ouispy": build(DeviceStatus.latestVersion, acabFlasher),
             "mesh-detect-ACAB": build(DeviceStatus.colonelLatestVersion, acabFlasher),
             "mesh-detect-ACAB-ch1": build(DeviceStatus.colonelLatestVersion, acabFlasher),
         ])

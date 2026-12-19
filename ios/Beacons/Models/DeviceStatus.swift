@@ -338,23 +338,22 @@ func batteryAdvice(percent: Int?, charging: Bool, previous: BatteryAdvice?) -> B
 }
 
 extension DeviceStatus {
-    /// Latest PUBLISHED beacon-board firmware this app was built knowing about (fw labels
-    /// "beacon board" and "beacon board rev-B"): the two beacon entries of
-    /// FirmwareManifest.fallback, the LATEST KNOWN value the firmware card prints for a label no
+    /// Latest PUBLISHED firmware this app was built knowing about for the beacon boards and the
+    /// OUI-Spy, which ship together since 2.3.0 (fw labels "beacon board", "beacon board rev-B"
+    /// and "ACAB-ouispy"): those three entries of FirmwareManifest.fallback, the LATEST KNOWN value the firmware card prints for a label no
     /// manifest lists (FirmwareManifestStore.latestVersion(forFwLabel:)) and the default compare
     /// target of updateAvailable(latest:). A board with no listing is never called outdated
     /// against it (firmwareOutdated(listed:revisionCompatible:)). The live "update available"
     /// nudge comes from the fetched manifest; bump this on a beacon-board release so the offline
-    /// path still matches. The Colonel Panic builds have their own literal,
+    /// path still matches. The Mesh-Detect builds have their own literal,
     /// colonelLatestVersion. TWIN: LATEST_PUBLISHED_FIRMWARE in android FirmwareManifest.kt;
     /// check-signature-drift.py pins the pair.
-    static let latestVersion = "2.2.5"
+    static let latestVersion = "2.3.0"
 
-    /// Latest PUBLISHED firmware for the Colonel Panic single-board builds (fw labels
-    /// "ACAB-ouispy", "mesh-detect-ACAB" and "mesh-detect-ACAB-ch1"), which the firmware manifest
-    /// can list behind the beacon board (2.2.3 against 2.2.4 on 2026-11-26). Only the three
-    /// Colonel Panic entries of FirmwareManifest.fallback read it; bump it when the manifest
-    /// publishes a newer build for those labels, not when the beacon board moves. TWIN:
+    /// Latest PUBLISHED firmware for the Mesh-Detect builds (fw labels "mesh-detect-ACAB" and
+    /// "mesh-detect-ACAB-ch1"), shelved at 2.2.3 since 2026-12-12. Only those two entries of
+    /// FirmwareManifest.fallback read it; bump it when the manifest publishes a newer build for
+    /// those labels, not when the beacon board moves. TWIN:
     /// LATEST_PUBLISHED_COLONEL_FIRMWARE in android FirmwareManifest.kt;
     /// check-signature-drift.py pins the pair.
     static let colonelLatestVersion = "2.2.3"

@@ -1022,7 +1022,7 @@ private val HeroMarkSize = 56.dp
 /** Latest published beacon-board firmware, as the LATEST KNOWN value the firmware card prints for
  *  a board label the manifest does not list. Display only: [boardFirmwareOutdated] never calls
  *  such a board outdated. A listed board reads its own entry's version; the baked-in FALLBACK
- *  lists the Colonel Panic builds at [tech.acab.app.net.LATEST_PUBLISHED_COLONEL_FIRMWARE]. An
+ *  lists the Mesh-Detect builds at [tech.acab.app.net.LATEST_PUBLISHED_COLONEL_FIRMWARE]. An
  *  alias, not a literal: bump [LATEST_PUBLISHED_FIRMWARE] in net/FirmwareManifest.kt. TWIN: the
  *  DeviceStatus.latestVersion default in iOS FirmwareManifestStore.latestVersion(forFwLabel:). */
 private const val LATEST = LATEST_PUBLISHED_FIRMWARE
