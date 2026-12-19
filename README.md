@@ -104,7 +104,7 @@ every app has the same four tabs:
 - **Watch** or mute individual devices. permanent mutes sync to the board. timed and place mutes only apply in the app, so the board can still sound for that device.
 - turn on notifications per category; they all start off.
 - check counts at a glance with Live Mode or home-screen widgets (not on the Mac).
-- in CarPlay (iPhone), see the board's state and recent alerts, turn its sound off, and see the community-mapped cameras nearest the car on a map, with the ALPR cameras the board heard (every alert type, if you turn that on).
+- in CarPlay (iPhone, from version 2.3.3), see the board's state and recent alerts, turn its sound off, and see the community-mapped cameras nearest the car on a map, with the ALPR cameras the board heard (every alert type, if you turn that on).
 - use a screen reader, larger text (not on the Mac), or higher contrast. the apps are English-only for now.
 
 on the Mac, the four tabs sit in a sidebar with the board's name and state under them. the menu bar adds tab shortcuts (⌘1 to ⌘4), CSV and GPX export, and **Settings…** (⌘,) for this Mac's notifications and display settings. its Dock badge counts new detections once you allow notifications.

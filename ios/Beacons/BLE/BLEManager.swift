@@ -2561,6 +2561,7 @@ final class BLEManager: NSObject, ObservableObject {
     private var store: [String: Detection] = [:]
     private var lastSeen: [String: Date] = [:]
     private var rssiHistory: [String: [Int]] = [:]
+    private var heardLive: Set<String> = []   // ids heard live in this process (replayRefiledLiveRow)
     private var trackHistory: [String: [CLLocationCoordinate2D]] = [:]   // drone flight paths
     private var firstSeenAt: [String: Date] = [:]
     private var capturedLoc: [String: CLLocationCoordinate2D] = [:]
@@ -3035,12 +3036,16 @@ final class BLEManager: NSObject, ObservableObject {
                 self.central?.stopScan()
             }
         }
+        // A backgrounded trailing publish can be up to backgroundPublishInterval away; flush it so
+        // the user never comes back to a feed seconds stale. The scene's notification: the app's
+        // does not come when the phone is opened while beacons is on the car screen.
+        observe(UIScene.willEnterForegroundNotification) { [weak self] _ in
+            guard let self, self.publishTimer != nil else { return }
+            self.publishDetections()
+        }
         // Resume the parked connect scan when the user comes back to it.
         observe(UIApplication.willEnterForegroundNotification) { [weak self] _ in
             guard let self else { return }
-            // A backgrounded trailing publish can be up to backgroundPublishInterval away; flush it
-            // so the user never comes back to a feed seconds stale.
-            if self.publishTimer != nil { self.publishDetections() }
             // Re-read notification permission on EVERY foreground, not just at launch. A user who
             // grants it in iOS Settings mid-session would otherwise stay silently unauthorized for
             // the whole process, with green toggles over a dead feature.
@@ -3734,7 +3739,7 @@ final class BLEManager: NSObject, ObservableObject {
         notifier.reset()   // a new session may alert on the same devices again
         publishTimer?.invalidate(); publishTimer = nil   // drop any queued coalesced republish
         liveCheckpointTimer?.invalidate(); liveCheckpointTimer = nil   // and any queued disk write of the store we're dropping
-        store.removeAll(); lastSeen.removeAll(); rssiHistory.removeAll()
+        store.removeAll(); lastSeen.removeAll(); rssiHistory.removeAll(); heardLive.removeAll()
         trackHistory.removeAll(); crumbHistory.removeAll()
         lastCrumbAt.removeAll(); firstCrumbAt.removeAll()   // both crumb stamps die with the crumbs
         firstSeenAt.removeAll(); capturedLoc.removeAll(); bestRssi.removeAll(); legacyObserverPair.removeAll()
@@ -4525,7 +4530,11 @@ final class BLEManager: NSObject, ObservableObject {
 
     /// beacons is on the car screen (CarPlaySceneDelegate), board or no board.
     var carPlayOnScreen = false {
-        didSet { carPlayOnScreen ? startLocationIfNeeded() : stopLocationIfIdle() }
+        didSet {
+            carPlayOnScreen ? startLocationIfNeeded() : stopLocationIfIdle()
+            // The car redraws from `detections` right after this, before the scene notification's flush.
+            if carPlayOnScreen, publishTimer != nil { publishDetections() }
+        }
     }
 
     private func updateLocationDesiredAccuracy() {
@@ -4566,7 +4575,7 @@ final class BLEManager: NSObject, ObservableObject {
     /// the iOS-only legacyObserverPair, which Android has no data for: its eleven are these twelve
     /// minus that one.
     private func evictKey(_ id: String) {
-        store[id] = nil; lastSeen[id] = nil; rssiHistory[id] = nil
+        store[id] = nil; lastSeen[id] = nil; rssiHistory[id] = nil; heardLive.remove(id)
         trackHistory[id] = nil; firstSeenAt[id] = nil; capturedLoc[id] = nil
         bestRssi[id] = nil; legacyObserverPair[id] = nil; crumbHistory[id] = nil
         lastCrumbAt[id] = nil; firstCrumbAt[id] = nil   // both crumb stamps die with the crumbs
@@ -5333,6 +5342,15 @@ final class BLEManager: NSObject, ObservableObject {
         if driveModeOn, recomputeLiveCounts(now: lastPublish) { liveActivity.update(liveState()) }
     }
 
+    /// No tab of ours is on the phone's screen. applicationState is the most active scene's, so with
+    /// beacons on the car screen it never says .background, and the phone's own windows are asked.
+    private var phoneScreenHidden: Bool {
+        let app = UIApplication.shared
+        return app.applicationState == .background || carPlayOnScreen && !app.connectedScenes.contains {
+            $0 is UIWindowScene && ($0.activationState == .foregroundActive || $0.activationState == .foregroundInactive)
+        }
+    }
+
     /// Coalesced republish for the hot path. Publishes at most once per
     /// `publishInterval`; rapid-fire notifies in between collapse into one trailing
     /// update, so a Desert-mode firehose updates the feed a few times a second instead
@@ -5340,8 +5358,7 @@ final class BLEManager: NSObject, ObservableObject {
     /// `backgroundPublishInterval` (see there for why).
     private func schedulePublish() {
         guard publishTimer == nil else { return }   // a trailing publish is already queued
-        let interval = UIApplication.shared.applicationState == .background
-            ? backgroundPublishInterval : publishInterval
+        let interval = phoneScreenHidden ? backgroundPublishInterval : publishInterval
         let elapsed = Date().timeIntervalSince(lastPublish)
         if elapsed >= interval {
             publishDetections()
@@ -5913,6 +5930,7 @@ final class BLEManager: NSObject, ObservableObject {
     func testSeedContributionDetection(_ d: Detection, firstSeen: Date, lastSeen: Date,
                                        observerLocation: CLLocationCoordinate2D? = nil) {
         store[d.id] = d
+        if !d.isHistory { heardLive.insert(d.id) }
         firstSeenAt[d.id] = firstSeen
         self.lastSeen[d.id] = lastSeen
         if contributionCaptureStartMs != nil, !d.isHistory {
@@ -7534,7 +7552,7 @@ final class BLEManager: NSObject, ObservableObject {
     func testRelaunchRoundTrip(heardBeforeLoad: () -> Void = {}, heardAfterLoad: () -> Void = {}) throws {
         let data = try JSONEncoder().encode(store.values.map { checkpointRow(for: $0) })
         let rows = try JSONDecoder().decode([LenientStoredRow].self, from: data).compactMap(\.row)
-        store.removeAll(); firstSeenAt.removeAll(); lastSeen.removeAll(); histBasis.removeAll()
+        store.removeAll(); firstSeenAt.removeAll(); lastSeen.removeAll(); histBasis.removeAll(); heardLive.removeAll()
         let launchLoad = persistedLoadPendingToken
         persistedLoadPendingToken = .max
         heardBeforeLoad()
@@ -7720,6 +7738,7 @@ final class BLEManager: NSObject, ObservableObject {
             // row, lastSeen, and observer fix at this exact instant; separate Date() calls can
             // straddle a millisecond boundary and erase a valid capture-local fix.
             let observedAt = Date()
+            heardLive.insert(d.id)
             if firstTime { firstSeenAt[d.id] = observedAt }
             // Prefer the phone's current CoreLocation fix. A live non-drone wire coordinate is
             // also an observer/detector fix and remains a valid paired fallback when CoreLocation
@@ -8081,6 +8100,18 @@ final class BLEManager: NSObject, ObservableObject {
     /// lead with.
     func timeBasis(for id: String) -> TimeBasis { timeBasis(for: id, stamp: firstSeenAt[id]) }
 
+    /// A row heard live that the replay of a later sighting, dated by a clock, then refiled
+    /// (ingestHistory). CarPlay keeps it: the driver was alerted to it.
+    /// shortcut: after a relaunch only a live first sighting still tells, so a device first heard
+    /// offline drops out of the car until it is heard again; save the mark with the row if that shows.
+    func replayRefiledLiveRow(_ d: Detection) -> Bool {
+        guard d.isHistory, heardLive.contains(d.id) || timeBasis(for: d.id) == .exact else { return false }
+        switch timeBasis(for: d.id, stamp: lastSeen[d.id]) {
+        case .exact, .reconstructed: return true
+        case .bracketed, .unknown:   return false
+        }
+    }
+
     /// Drain bookkeeping for ONE replayed record, filed or not. Ignored-MAC records run this
     /// too - they were received, only their filing is filtered - so the count can converge on
     /// the board's end sentinel instead of resyncing forever. Undecodable records go through
@@ -8384,7 +8415,7 @@ final class BLEManager: NSObject, ObservableObject {
         // The demo replaces the WHOLE store, so clear every per-id side map - the same twelve-map
         // list as evictKey/resetDetectionState. Leaving capturedLoc/bestRssi/crumb trails alive
         // under the sample store let a real session's pins and trails bleed into the tour.
-        store.removeAll(); lastSeen.removeAll(); firstSeenAt.removeAll(); rssiHistory.removeAll()
+        store.removeAll(); lastSeen.removeAll(); firstSeenAt.removeAll(); rssiHistory.removeAll(); heardLive.removeAll()
         trackHistory.removeAll(); crumbHistory.removeAll()
         lastCrumbAt.removeAll(); firstCrumbAt.removeAll()   // both crumb stamps die with the crumbs
         capturedLoc.removeAll(); bestRssi.removeAll(); legacyObserverPair.removeAll()
