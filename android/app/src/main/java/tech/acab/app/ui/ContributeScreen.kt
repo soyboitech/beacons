@@ -161,7 +161,9 @@ fun ContributeContent(ble: AcabBleManager, vm: ContributionViewModel) {
                             spec.includeOperatorLocation))
                     }
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use {
+                        // "wt": the default "w" does not truncate, so saving over a longer file
+                        // would leave its old, unredacted rows at the end.
+                        context.contentResolver.openOutputStream(uri, "wt")?.use {
                             it.write(csv.toByteArray(Charsets.UTF_8)); it.flush()
                         } ?: throw java.io.IOException("could not open the destination")
                     }
