@@ -35,7 +35,7 @@ packages:
 
 settings:
   base:
-    MARKETING_VERSION: "2.3.2"
+    MARKETING_VERSION: "2.3.3"
     # The build number ONLY CLIMBS, by one for every release and every re-upload. Never set it back.
     # On iPhone it only has to be unique within a version, but the Mac App Store refuses a build that
     # is not higher than the last one, across versions: the Mac 2.3.2 (0) failed on 2026-12-14 with
@@ -50,7 +50,7 @@ settings:
     # clobbered by the next `xcodegen generate` AND it only touches the app target, leaving
     # BeaconsWidget behind -> "extension version must match parent app". Both targets read
     # $(CURRENT_PROJECT_VERSION), so setting it HERE and regenerating keeps them in lockstep.
-    CURRENT_PROJECT_VERSION: "1"   # 2.3.2: iPhone went up as build 0, Mac as build 1. Next release: 2.
+    CURRENT_PROJECT_VERSION: "2"   # 2.3.2: iPhone went up as build 0, Mac as build 1. Next release: 3.
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: "49B9T69XPF"        # baked in so `xcodegen generate` keeps signing
