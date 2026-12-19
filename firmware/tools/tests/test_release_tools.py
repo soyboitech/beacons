@@ -989,14 +989,16 @@ class ReleaseOrchestratorContractTests(unittest.TestCase):
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             self.assertEqual(proc.returncode, 0, proc.stdout)
             calls = [line.strip() for line in log.read_text(encoding="utf-8").splitlines()]
+        # The path is required: the sibling's own default names a folder that no longer exists.
+        stage = f"build-beacon-flasher.sh {root / 'repo/firmware'}"
         self.assertEqual([c for c in calls if c.startswith("build-beacon-flasher.sh")],
-                         ["build-beacon-flasher.sh"], calls)
+                         [stage], calls)
         self.assertEqual([c for c in calls if c.startswith("pio")], [], calls)
         rev_b = [c for c in calls if "stage_beacon_revb.py" in c]
         self.assertEqual(len(rev_b), 1, calls)
         self.assertTrue(rev_b[0].endswith("--check-contract"), calls)
         verify = "python3 ./verify-release-artifacts.py --production --profile beacon"
-        self.assertEqual(calls.index(verify), calls.index("build-beacon-flasher.sh") + 1, calls)
+        self.assertEqual(calls.index(verify), calls.index(stage) + 1, calls)
 
     def test_nrf_packager_binds_inner_application_version(self) -> None:
         script = require_sibling_stager(self).read_text(encoding="utf-8")
@@ -1022,7 +1024,7 @@ class ReleaseOrchestratorContractTests(unittest.TestCase):
     def test_explicit_usb_only_mode_is_forced_and_forwarded(self) -> None:
         release = (TOOLS / "release.sh").read_text(encoding="utf-8")
         web = (TOOLS.parents[1] / "web/build-flasher.sh").read_text(encoding="utf-8")
-        self.assertIn("./build-beacon-flasher.sh --unsigned-usb-only", release)
+        self.assertIn('./build-beacon-flasher.sh --unsigned-usb-only "$REPO/firmware"', release)
         self.assertIn('if [ "$UNSIGNED_OK" = "1" ]; then return 0; fi', web)
         # Last, so the two assertions above have run by the time a bare checkout skips here.
         sibling_text = require_sibling_stager(self).read_text(encoding="utf-8")

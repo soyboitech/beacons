@@ -164,9 +164,9 @@ if [ "$PROFILE" = "beacon" ] || [ "$PROFILE" = "all" ]; then
     # USB-only is an explicit output mode, not permission to sign opportunistically when a key
     # happens to be present. Forward it to the sibling stager so rev-A, rev-B and nRF all agree.
     if [ "$UNSIGNED_USB_ONLY" -eq 1 ]; then
-        ( cd "$SITE/firmware" && ./build-beacon-flasher.sh --unsigned-usb-only )
+        ( cd "$SITE/firmware" && ./build-beacon-flasher.sh --unsigned-usb-only "$REPO/firmware" )
     else
-        ( cd "$SITE/firmware" && ./build-beacon-flasher.sh )
+        ( cd "$SITE/firmware" && ./build-beacon-flasher.sh "$REPO/firmware" )
     fi
 fi
 

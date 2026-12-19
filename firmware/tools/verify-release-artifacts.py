@@ -967,7 +967,7 @@ def main(argv=None, repo=None, site=None):
     if FAIL:
         print("Re-stage before publishing:")
         print("  (cd web && ./build-flasher.sh)")
-        print("  (cd ../soyboi.tech/firmware && ./build-beacon-flasher.sh)")
+        print(f"  (cd ../soyboi.tech/firmware && ./build-beacon-flasher.sh {os.path.join(REPO, 'firmware')})")
         print("  python3 firmware/tools/stage_beacon_revb.py --help")
         return 1
     return 0
