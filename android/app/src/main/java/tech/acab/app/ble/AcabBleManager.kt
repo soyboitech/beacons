@@ -205,6 +205,12 @@ internal fun resolveDurableBufferKey(
     return if (runCatching { persist(sealed) }.getOrDefault(false)) candidate else null
 }
 
+/** The Keystore key to seal with. Creating one destroys any key under the same alias, and with it
+ *  everything sealed so far, so a missing key is created only while nothing is sealed yet. Android 11
+ *  and older report a failed lookup as a missing key, so "missing" alone is not proof. */
+internal fun <K : Any> sealingKey(existing: K?, sealedDataExists: () -> Boolean, create: () -> K): K =
+    existing ?: if (sealedDataExists()) error("the Keystore key is missing") else create()
+
 internal enum class BufferHandshakeWrite { KEY, EPOCH, SYNC }
 
 /** Why startBufferHandshake did or did not start. Split out of a Boolean because only a key
@@ -3776,7 +3782,7 @@ class AcabBleManager(private val context: Context) {
         // load that lands after it.
         val managedListLoadToken = managedListLoadGate.beginLoad()
         persistLoadJob = scope.launch(Dispatchers.IO) {
-            if (loadManagedLists(managedListLoadToken)) pruneExpiredMutes(publish = false)
+            restoreManagedLists(managedListLoadToken)
             loadPersistedDetections()   // replayed history survives an app restart
         }
         startWidgetFeed()   // keep the home-screen widget summary current for the process lifetime
@@ -8897,6 +8903,12 @@ class AcabBleManager(private val context: Context) {
         }
     }
 
+    /** Both lists, ahead of the detections (see init). A second try, because a Keystore that is down
+     *  for longer than gcmOpen's own retries would leave this session without its mutes. */
+    private fun restoreManagedLists(loadToken: Long) {
+        if (loadManagedLists(loadToken) || loadManagedLists(loadToken)) pruneExpiredMutes(publish = false)
+    }
+
     /** Decode both encrypted lists before publishing either one, then install the pair under the
      * same edit-generation boundary used by taps. Settings can be opened without a detection feed;
      * exposing ignored rows while watched was still its construction-time empty value allowed a
@@ -9474,7 +9486,7 @@ class AcabBleManager(private val context: Context) {
         // managedListsReady is deliberately false across that window, so any Settings action
         // fails closed and connect() joins this job before a board hears anything.
         persistLoadJob = scope.launch(Dispatchers.IO) {
-            if (loadManagedLists(managedListLoadToken)) pruneExpiredMutes(publish = false)
+            restoreManagedLists(managedListLoadToken)
             loadPersistedDetections()
         }
     }
@@ -9519,28 +9531,59 @@ class AcabBleManager(private val context: Context) {
      *  Wraps the buffer key (loadOrCreateKey) and seals the at-rest lists and detection log. */
     private fun gcmSeal(plain: ByteArray): String {
         val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, wrappingKey())
+        cipher.init(
+            javax.crypto.Cipher.ENCRYPT_MODE,
+            sealingKey(wrappingKey(), ::sealedDataExists, ::createWrappingKey),
+        )
         val ct = cipher.doFinal(plain)
         return cipher.iv.joinToString("") { "%02x".format(it) } + ":" +
             ct.joinToString("") { "%02x".format(it) }
     }
 
-    /** Reverse of gcmSeal; throws on a tampered/foreign blob. Each caller decides what that means:
-     *  the at-rest lists and log read as absent, loadOrCreateKey aborts and never rotates the key. */
+    /** Reverse of gcmSeal; throws on a tampered/foreign blob and when the key cannot be had, and never
+     *  creates one. Each caller decides what that means: the at-rest lists and log read as absent,
+     *  loadOrCreateKey aborts and never rotates the key.
+     *
+     *  A Keystore that is briefly down gets two more tries, because the app never reads back a log
+     *  that did not open (setAsideUnreadableLog). A wrong key (bad tag) is final. The pause blocks
+     *  the load on IO or a GATT callback, never the main thread; the load makes at most five opens
+     *  (both lists twice, then the log), so connect(), which waits for it, still opens the link
+     *  inside CONNECT_TIMEOUT_MS. */
     private fun gcmOpen(sealed: String): ByteArray {
         val (ivHex, ctHex) = sealed.split(":", limit = 2)
-        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            javax.crypto.Cipher.DECRYPT_MODE, wrappingKey(),
-            javax.crypto.spec.GCMParameterSpec(128, ivHex.hexToBytes()),
-        )
-        return cipher.doFinal(ctHex.hexToBytes())
+        val iv = javax.crypto.spec.GCMParameterSpec(128, ivHex.hexToBytes())
+        val ct = ctHex.hexToBytes()
+        var retries = 2
+        while (true) {
+            try {
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    javax.crypto.Cipher.DECRYPT_MODE,
+                    wrappingKey() ?: error("the Keystore key is missing"), iv,
+                )
+                return cipher.doFinal(ct)
+            } catch (e: Exception) {
+                if (e is javax.crypto.AEADBadTagException || retries-- == 0) throw e
+                Thread.sleep(1_000L)
+            }
+        }
     }
 
-    /** The non-exportable AES key in the AndroidKeyStore that wraps the buffer key. */
-    private fun wrappingKey(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+    /** The non-exportable AES key in the AndroidKeyStore that gcmSeal uses, or null when there is
+     *  none. getKey, not getEntry or containsAlias: those two report a failed lookup as a missing
+     *  key on every Android version, where getKey throws from Android 12 on. */
+    private fun wrappingKey(): SecretKey? =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(KEY_ALIAS, null) as SecretKey?
+
+    /** Whether anything at rest still needs the key. A list in the old plaintext form does not. The
+     *  log has no check of its own: every version stored a bufKey at the first connect, before it
+     *  saved a row. That includes the plaintext log of 1.6 and 1.7, so without the key it stays plaintext. */
+    private fun sealedDataExists(): Boolean = listOf("bufKey", "ignored", "watched").any { name ->
+        prefs.getString(name, null)?.let { !isLegacyManagedList(it) } == true
+    }
+
+    /** Replaces whatever is under the alias; only sealingKey may decide to call it. */
+    private fun createWrappingKey(): SecretKey {
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         gen.init(
             KeyGenParameterSpec.Builder(
@@ -10089,7 +10132,7 @@ class AcabBleManager(private val context: Context) {
         internal const val DEBUG_REMEMBERED_ADDRESS = "02:00:00:00:00:01"
         /** PLATFORM DIFFERENCE from its iOS twin (BLEManager.swift's .secureSetup call site, which
          *  says "Unlock your phone and reconnect."): the iOS key is AfterFirstUnlockThisDeviceOnly,
-         *  so unlocking can help there, while wrappingKey here sets no unlock or authentication
+         *  so unlocking can help there, while createWrappingKey here sets no unlock or authentication
          *  requirement, so the advice would be false. */
         const val BUFFER_KEY_UNAVAILABLE_HINT =
             "Secure buffer key storage is unavailable. Reconnect, and restart your phone if it keeps happening."
