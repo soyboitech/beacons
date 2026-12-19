@@ -57,7 +57,6 @@ from release_tools import (
     require_manifest_image_identity,
     require_manifest_builds,
     require_ota_firmware_url,
-    require_usb_only_manifest_build,
     read_nrf_dfu_application_version,
     read_nrf_source_version,
     release_has_note,
@@ -627,8 +626,6 @@ def main(argv=None, repo=None, site=None):
                            "other flags do not apply.")
     ap.add_argument("--profile", choices=("beacon", "colonel-panic", "all"), default="all",
                     help="artifact family required in production mode (default: all)")
-    ap.add_argument("--usb-only", action="store_true",
-                    help="verify an explicitly unsigned USB-only cut without requiring OTA sigs")
     args = ap.parse_args(argv)
 
     if args.committed:
@@ -746,7 +743,7 @@ def main(argv=None, repo=None, site=None):
               " per-release row stays mandatory - an undeclared version fails above - and None is"
               " the reviewed way to record a round that changed no shipped literal.")
 
-    if args.production and not args.usb_only:
+    if args.production:
         check_ota_key_identity(shared_ver, beacon_ver, images)
 
     mf = os.path.join(SITE, "firmware/firmware-latest.json")
@@ -784,12 +781,6 @@ def main(argv=None, repo=None, site=None):
             if not isinstance(b, dict):
                 check(False, f"{name}: manifest build is an object")
                 continue
-            if args.production and args.usb_only:
-                try:
-                    require_usb_only_manifest_build(b, name)
-                    check(True, f"{name}: manifest is explicitly USB-only (no OTA or nRF offer)")
-                except ReleaseToolError as exc:
-                    check(False, str(exc))
             app = b.get("app") or {}
             if not isinstance(app, dict):
                 check(False, f"{name}: app descriptor is an object")
@@ -823,7 +814,7 @@ def main(argv=None, repo=None, site=None):
             # manifest carrying an empty signature - and until now this verifier accepted it. An
             # unsigned image is one the board's OTA gate will reject in the field, so shipping it
             # is a silent bricked-update release.
-            if args.production and not args.usb_only:
+            if args.production:
                 check(b.get("ota") is True, f"{name}: OTA offer flag is true for the signed image")
                 sig = (app.get("sig") or "").strip()
                 check(bool(sig), f"{name}: OTA signature present and non-empty")
@@ -832,7 +823,7 @@ def main(argv=None, repo=None, site=None):
 
         # nRF DFU package. Bind the manifest entry to the exact signed ZIP and the application
         # version inside its init packet, not just an unsigned outer version number.
-        if args.production and args.profile in ("beacon", "all") and not args.usb_only:
+        if args.production and args.profile in ("beacon", "all"):
             print("\nnRF DFU PACKAGE")
             builds = builds_object
             descriptors = []

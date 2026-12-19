@@ -468,28 +468,6 @@ def require_ota_signing_key_identity(
     return baked_digest
 
 
-def require_usb_only_manifest_build(build: object, source: str) -> dict:
-    """Require an explicitly unsigned build that neither app can offer over the air.
-
-    USB-only is an operator-selected release mode, not a fallback for a missing key. Its manifest
-    must therefore describe that mode unambiguously even when a usable signing key happens to be
-    present on the build machine. Companion nRF DFU is app-delivered too, so it must not be
-    advertised by a USB-only cut.
-    """
-    if not isinstance(build, dict):
-        raise ReleaseToolError(f"{source} build must be an object")
-    app = build.get("app")
-    if not isinstance(app, dict):
-        raise ReleaseToolError(f"{source} app must be an object")
-    if build.get("ota") is not False:
-        raise ReleaseToolError(f"{source} ota must be exactly false for a USB-only cut")
-    if app.get("sig") != "":
-        raise ReleaseToolError(f"{source} app.sig must be exactly empty for a USB-only cut")
-    if "nrf" in build:
-        raise ReleaseToolError(f"{source} must not advertise nRF DFU in a USB-only cut")
-    return build
-
-
 def require_ota_packable_version(version: str, source: str) -> str:
     """Require one version spelling the board and both apps interpret identically.
 
