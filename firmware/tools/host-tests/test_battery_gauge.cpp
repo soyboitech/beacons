@@ -173,6 +173,18 @@ int main() {
         check("one low reading at power-on does not turn the board off", !off);
     }
 
+    {
+        // A faulty board with no cell, 2026-12: it read about 5120 mV and showed as full and charging.
+        Board b;
+        check("5120 mV is a fault: no percent, charging or not",
+              b.tick(5120, true) == -1 && b.tick(5120, false) == -1);
+        AcabBatteryGauge g;
+        const bool real = acabBatteryGaugeStep(g, 4110, true, now) == 99;
+        const bool fault = acabBatteryGaugeStep(g, 4301, true, now) == -1;
+        check("the top of a real charge is not, and comes back after one",
+              real && fault && acabBatteryGaugeStep(g, 4110, true, now) == 99);
+    }
+
     check("0% means under 3.1 V", acabBatteryCurve(3100) == 1 && acabBatteryCurve(3099) == 0);
     bool falls = true;
     for (int mv = 2900; mv < 4300; mv++) if (acabBatteryCurve(mv + 1) < acabBatteryCurve(mv)) falls = false;

@@ -1650,9 +1650,10 @@ internal fun DeviceScreen(
                 }
             }
             // Eco: battery boards only (the board reports "bat" only with the sense divider), and
-            // only while Wi-Fi is on. Duty-cycles the Wi-Fi RX to stretch runtime; Bluetooth is
-            // untouched. Honest tradeoff line under the segments.
-            if (wifiOn && status?.battery != null) {
+            // only while Wi-Fi is on. A board already in eco keeps it, or a failed battery sense
+            // would leave no way to turn eco off. Duty-cycles the Wi-Fi RX to stretch runtime;
+            // Bluetooth is untouched. Honest tradeoff line under the segments.
+            if (wifiOn && (status?.battery != null || (status?.wifiEco ?: 0) > 0)) {
                 HorizontalDivider(color = Acab.line)
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

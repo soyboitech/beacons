@@ -2721,9 +2721,10 @@ struct DeviceView: View {
                 }
             }
             // Eco: only on battery boards (the board reports "bat" only when it has the sense
-            // divider), and only meaningful while Wi-Fi is on. Duty-cycles the Wi-Fi RX to stretch
-            // runtime; Bluetooth is untouched. Honest about the tradeoff right below the control.
-            if wifiOn, ble.status?.battery != nil {
+            // divider), and only meaningful while Wi-Fi is on. A board already in eco keeps it, or a
+            // failed battery sense would leave no way to turn eco off. Duty-cycles the Wi-Fi RX to
+            // stretch runtime; Bluetooth is untouched. Honest about the tradeoff right below the control.
+            if wifiOn, let s = ble.status, s.battery != nil || s.wifiEco > 0 {
                 Divider().overlay(ACABTheme.line)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
