@@ -100,6 +100,11 @@ final class CarPlayTests: XCTestCase {
         XCTAssertEqual(title(noData: true, notPublished: true), "camera data not published yet")
         XCTAssertEqual(title(noData: true), "camera data not loaded")
         XCTAssertEqual(title(hasCenter: false), "waiting for location")
+        // No fix will come, and sample pins must not pass for real ones.
+        XCTAssertEqual(CarPlayCopy.nearbyTitle(enabled: true, loading: false, noData: false, notPublished: false,
+                                               hasCenter: false, found: 0, locationOff: true), "Location is off")
+        XCTAssertEqual(CarPlayCopy.nearbyTitle(enabled: true, loading: false, noData: false, notPublished: false,
+                                               hasCenter: true, found: 3, heard: true, sample: true), "sample data")
         XCTAssertEqual(title(found: 0), "no mapped cameras within 200 km")
         XCTAssertEqual(CarPlayCopy.nearbyTitle(enabled: true, loading: false, noData: false, notPublished: false,
                                                hasCenter: true, found: 3, heard: true), "Heard and mapped")
@@ -113,7 +118,7 @@ final class CarPlayTests: XCTestCase {
         func on(_ type: DeviceType, ago: TimeInterval? = 60, history: Bool = false, all: Bool = false,
                 demo: Bool = false) throws -> Bool {
             CarPlayCopy.onMap(try detection(type, history: history), lastSeen: ago.map { now - $0 }, basis: .exact,
-                              now: now, isDemoMode: demo, allTypes: all)
+                              now: now, isDemoMode: demo, allTypes: all, refiled: false)
         }
         XCTAssertTrue(try on(.flockCamera))
         XCTAssertFalse(try on(.axonBodyCam))
@@ -235,6 +240,37 @@ final class CarPlayTests: XCTestCase {
         XCTAssertFalse(CarPlayCopy.inRecent(try detection(.tracker)))
         XCTAssertFalse(CarPlayCopy.inRecent(try detection(.nearbyDevice)))
         XCTAssertFalse(CarPlayCopy.inRecent(try detection(.flockCamera, history: true)))
+        let replayed = try detection(.flockCamera, history: true)
+        XCTAssertEqual(CarPlayCopy.recentRows([replayed], refiled: { _ in true }).map(\.id), [replayed.id])
+        XCTAssertTrue(CarPlayCopy.onMap(replayed, lastSeen: Date() - 60, basis: .exact, now: Date(),
+                                        isDemoMode: false, allTypes: false, refiled: true))
+        XCTAssertFalse(CarPlayCopy.inRecent(try detection(.nearbyDevice, history: true), refiled: true))
+    }
+
+    /// FAILS IF the camera the driver was alerted to leaves the car once the board replays a newer
+    /// sighting of it, or a camera only ever heard offline gets in.
+    func testAReplayDoesNotTakeALiveCameraOffTheCar() throws {
+        let ble = BLEManager(defaults: isolatedDefaults())
+        func camera(_ mac: String, replayedAt: Int? = nil) throws -> Detection {
+            var json: [String: Any] = ["t": DeviceType.flockCamera.rawValue, "s": 0, "meth": 1, "c": 90,
+                                       "mac": mac, "rssi": -60, "n": 1]
+            if let replayedAt { json["hist"] = true; json["seq"] = replayedAt % 1000; json["at"] = replayedAt; json["boot"] = 3 }
+            return try Detection.decodeWireJSON(JSONSerialization.data(withJSONObject: json))
+        }
+        let at = 1_790_000_000, liveAt = Date(timeIntervalSince1970: TimeInterval(at))
+        func live(_ mac: String) throws { ble.testSeedContributionDetection(try camera(mac), firstSeen: liveAt, lastSeen: liveAt) }
+        func replay(_ mac: String, _ t: Int) throws { ble.testIngestHistory(try camera(mac, replayedAt: t)) }
+        func kept(_ mac: String) throws -> Bool { ble.replayRefiledLiveRow(try XCTUnwrap(ble.detection(for: camera(mac).id))) }
+
+        let first = "aa:bb:cc:dd:ee:01", offline = "aa:bb:cc:dd:ee:02", both = "aa:bb:cc:dd:ee:03"
+        try live(first); try replay(first, at + 180)
+        XCTAssertTrue(try kept(first))
+        try replay(offline, at + 180)
+        XCTAssertFalse(try kept(offline), "only ever heard offline")
+        // Logged offline before it was heard live, so its first-seen is the board's, not exact.
+        try live(both); try replay(both, at - 120); try replay(both, at + 180)
+        XCTAssertNotEqual(ble.timeBasis(for: try camera(both).id), .exact)
+        XCTAssertTrue(try kept(both))
     }
 
     func testAlertTitleHedgesBelowAStrongMatch() {
@@ -286,6 +322,12 @@ final class CarPlayTests: XCTestCase {
         }
         XCTAssertEqual(word(), "connected \u{00B7} sound on")
         XCTAssertEqual(word(sound: false), "connected \u{00B7} sound off")
+        func silent(sound: Bool) -> String {
+            CarPlayCopy.beaconWord(awaitingUnlock: false, chip: "CONNECTED", scanning: true, alprOn: true,
+                                   sound: sound, volume: 0)
+        }
+        XCTAssertEqual(silent(sound: true), "connected \u{00B7} volume 0")
+        XCTAssertEqual(silent(sound: false), "connected \u{00B7} sound off")
         XCTAssertEqual(word(sound: nil), "connected")                       // mesh board, or no report yet
         XCTAssertEqual(word(scanning: false), "connected \u{00B7} radios off")
         XCTAssertEqual(word(alpr: false), "connected \u{00B7} ALPR off")
@@ -308,16 +350,17 @@ final class CarPlayTests: XCTestCase {
     /// stops being newest first, or a weak match loses its hedge.
     func testRecentKeepsRoomForALPRCameras() throws {
         func mac(_ n: Int) -> String { String(format: "aa:bb:cc:dd:ee:%02x", n) }
+        let never: (Detection) -> Bool = { _ in false }
         let others = try (0..<20).map { try detection(.drone, mac: mac($0)) }
         let alpr = try detection(.flockCamera, mac: mac(99), confidence: 79)
-        let rows = CarPlayCopy.recentRows(others + [alpr])          // newest first: the camera is oldest
+        let rows = CarPlayCopy.recentRows(others + [alpr], refiled: never)          // newest first: the camera is oldest
         XCTAssertEqual(rows.count, CarPlayCopy.recentLimit)
         XCTAssertEqual(rows.last?.id, alpr.id)
         XCTAssertEqual(rows.dropLast().map(\.id), others.prefix(11).map(\.id))
         let cameras = try (0..<20).map { try detection(.flockCamera, mac: mac(100 + $0), confidence: 90) }
-        XCTAssertEqual(CarPlayCopy.recentRows(others + cameras).filter { $0.type == .flockCamera }.count, 6)
-        XCTAssertEqual(CarPlayCopy.recentRows(cameras).count, 12)
-        XCTAssertEqual(CarPlayCopy.recentRows(try [detection(.tracker), detection(.flockCamera, history: true)]).count, 0)
+        XCTAssertEqual(CarPlayCopy.recentRows(others + cameras, refiled: never).filter { $0.type == .flockCamera }.count, 6)
+        XCTAssertEqual(CarPlayCopy.recentRows(cameras, refiled: never).count, 12)
+        XCTAssertEqual(CarPlayCopy.recentRows(try [detection(.tracker), detection(.flockCamera, history: true)], refiled: never).count, 0)
         XCTAssertEqual(CarPlayCopy.rowName(alpr), "Possible ALPR camera")
         XCTAssertEqual(CarPlayCopy.rowName(cameras[0]), "ALPR camera")
         XCTAssertEqual(CarPlayCopy.rowName(others[0]), "Other device")

@@ -61,7 +61,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         tabs.delegate = self
         interfaceController.setRootTemplate(tabs, animated: false) { _, _ in }
         timer = Timer.scheduledTimer(withTimeInterval: CarPlayCopy.dataRefresh, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated {
+                guard let self, self.scene?.activationState != .background else { return }
+                self.refresh()
+            }
         }
         ble.onLiveALPR = { [weak self] d in MainActor.assumeIsolated { self?.alert(for: d) } }
         ble.carPlayOnScreen = true
@@ -79,8 +82,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     /// The scene stays connected while another app has the car screen, so location follows the
     /// screen, not the connection: Nearby needs it only while it can be seen.
+    /// Nearby waits for the next tick: location has only just started again, and pins drawn from
+    /// the fix of an earlier stop would hold the right ones back for Apple's minute.
     func sceneWillEnterForeground(_ scene: UIScene) {
         ble.carPlayOnScreen = true
+        refreshAlerts(now: Date())
+        timer?.fireDate = Date() + CarPlayCopy.dataRefresh
     }
 
     /// An alert left up while another app had the car screen would greet the driver later as if
@@ -104,7 +111,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     // MARK: - Screens
 
     private func refresh(now: Date = Date()) {
-        let picked = CarPlayCopy.recentRows(ble.detections)
+        refreshAlerts(now: now)
+        refreshNearby(now: now)
+    }
+
+    /// Detector and Recent.
+    private func refreshAlerts(now: Date) {
+        let picked = CarPlayCopy.recentRows(ble.detections, refiled: ble.replayRefiledLiveRow)
         func ago(_ d: Detection) -> String { CarPlayCopy.heardAgo(ble.lastSeenDate(for: d.id), now: now) }
         let rows = picked.map { (d: $0, name: CarPlayCopy.rowName($0), ago: ago($0)) }
         let rowText = rows.map { "\($0.name) \u{00B7} \($0.ago)" }
@@ -112,12 +125,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         // is not yet "no alerts".
         let empty = CarPlayCopy.recentEmpty(awaitingUnlock: ble.awaitingUnlock, loading: ble.historyLoading)
 
-        if let recent, [empty] + rowText != recentShown {
-            recentShown = [empty] + rowText
+        let sample = ble.demoMode ? CarPlayCopy.sampleData : nil
+        if let recent, [empty, sample ?? ""] + rowText != recentShown {
+            recentShown = [empty, sample ?? ""] + rowText
             recent.emptyViewTitleVariants = [empty]
             let items = rows.map { CPListItem(text: $0.name, detailText: $0.ago,
                                               image: $0.d.type == .flockCamera ? rowPins.alpr : rowPins.other) }
-            recent.updateSections(items.isEmpty ? [] : [CPListSection(items: items)])
+            recent.updateSections(items.isEmpty ? [] : [CPListSection(items: items, header: sample, sectionIndexTitle: nil)])
         }
 
         if let detector {
@@ -131,7 +145,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 empty: empty,
                 beacon: CarPlayCopy.beaconWord(awaitingUnlock: ble.awaitingUnlock, chip: radio.chipLabel,
                                                scanning: radio.isScanning, alprOn: status?.flock ?? true,
-                                               sound: sound),
+                                               sound: sound, volume: status?.volume),
                 battery: CarPlayCopy.batteryLine(status?.battery, charging: status?.charging == true,
                                                  advice: ble.batteryAdvice))
             // An action, not a state, so it never reads as the Beacon row's "sound on".
@@ -148,7 +162,6 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                 } ?? []
             }
         }
-        refreshNearby(now: now)
     }
 
     /// Devices the board heard in the phone map's Recent window (CarPlayCopy.onMap), then the
@@ -166,7 +179,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let candidates: [CarPlayCopy.HeardPin] = ble.detections.compactMap { d in
             let seen = ble.lastSeenDate(for: d.id)
             guard CarPlayCopy.onMap(d, lastSeen: seen, basis: ble.timeBasis(for: d.id, stamp: seen), now: now,
-                                    isDemoMode: ble.demoMode, allTypes: allTypes),
+                                    isDemoMode: ble.demoMode, allTypes: allTypes, refiled: ble.replayRefiledLiveRow(d)),
                   let coord = ble.mapCoordinate(for: d) else { return nil }
             return (d: d, coord: coord, firstSeen: ble.firstSeenDate(for: d.id))
         }
@@ -174,7 +187,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let title = CarPlayCopy.nearbyTitle(
             enabled: alpr.enabled, loading: alpr.loading || alpr.lastOutcome == nil, noData: alpr.nodes.isEmpty,
             notPublished: alpr.lastOutcome == .notPublished, hasCenter: center != nil, found: cameras.count,
-            heard: !heard.isEmpty)
+            heard: !heard.isEmpty, locationOff: !ble.locationAuthorized, sample: ble.demoMode)
         // How far each camera is, as the row will say it. Part of what counts as a change, so the
         // distances follow the car, under the same once-a-minute limit as new pins. Only from a
         // fix that says where the car is now (freshCoord): Precise Location off gives fixes about
@@ -318,8 +331,8 @@ enum CarPlayCopy {
 
     /// Recent's 12 rows, newest first, with at least half for ALPR cameras when there are that
     /// many, so a busy street of other devices cannot push the one that matters off the list.
-    static func recentRows(_ all: [Detection]) -> [Detection] {
-        let rows = all.filter(inRecent)
+    static func recentRows(_ all: [Detection], refiled: (Detection) -> Bool) -> [Detection] {
+        let rows = all.filter { inRecent($0, refiled: refiled($0)) }
         let alpr = rows.filter { $0.type == .flockCamera }
         let other = rows.filter { $0.type != .flockCamera }.prefix(recentLimit - min(alpr.count, recentLimit / 2))
         let keep = Set((other + alpr.prefix(recentLimit - other.count)).map(\.id))
@@ -336,8 +349,8 @@ enum CarPlayCopy {
     /// minutes, a clock-read stamp, nothing ahead of the clock; every row in sample data). Its
     /// location is the caller's check.
     static func onMap(_ d: Detection, lastSeen: Date?, basis: TimeBasis, now: Date, isDemoMode: Bool,
-                      allTypes: Bool) -> Bool {
-        inRecent(d) && (allTypes || d.type == .flockCamera)
+                      allTypes: Bool, refiled: Bool) -> Bool {
+        inRecent(d, refiled: refiled) && (allTypes || d.type == .flockCamera)
             && mapScopeIncludes(lastSeen: lastSeen, basis: basis, scope: .recent, now: now, isDemoMode: isDemoMode)
     }
 
@@ -379,9 +392,10 @@ enum CarPlayCopy {
     static let heardSummary = "about where it was heard"
 
     /// Recent lists what can sound: never a tracker (the board stays quiet for them), a Desert-mode
-    /// ambient device, or an offline replay.
-    static func inRecent(_ d: Detection) -> Bool {
-        !d.isHistory && d.type != .tracker && d.type != .nearbyDevice
+    /// ambient device, or an offline replay, unless the row was heard live before it
+    /// (`refiled`, BLEManager.replayRefiledLiveRow).
+    static func inRecent(_ d: Detection, refiled: Bool = false) -> Bool {
+        (!d.isHistory || refiled) && d.type != .tracker && d.type != .nearbyDevice
     }
 
     /// A partial match is a maybe (a laptop can match at 72), so only a strong one is "heard".
@@ -400,7 +414,7 @@ enum CarPlayCopy {
     static func connectionWord(awaitingUnlock: Bool, chip: String) -> String {
         if awaitingUnlock { return waitingForUnlock }
         switch chip {
-        case LinkChip.sampleLabel: return "sample data"
+        case LinkChip.sampleLabel: return sampleData
         case "BT OFF":             return "Bluetooth off"
         case "BT PERMISSION":      return "Bluetooth permission needed"
         default:                   return chip.lowercased()
@@ -411,12 +425,15 @@ enum CarPlayCopy {
 
     /// The Beacon row: whether the board is listening and will sound. A board connected with its
     /// radios or its ALPR detector off says so, not a bare "connected" a driver reads as watching.
-    /// `sound` nil: no buzzer (a mesh board), or no report yet.
-    static func beaconWord(awaitingUnlock: Bool, chip: String, scanning: Bool, alprOn: Bool, sound: Bool?) -> String {
+    /// `sound` nil: no buzzer (a mesh board), or no report yet. At volume 0 a sound that is on is
+    /// still silent, so the row says that, as the phone's Alerts row does.
+    static func beaconWord(awaitingUnlock: Bool, chip: String, scanning: Bool, alprOn: Bool, sound: Bool?,
+                           volume: Int? = nil) -> String {
         let word = connectionWord(awaitingUnlock: awaitingUnlock, chip: chip)
         guard word == "connected" else { return word == "radio fault" ? "connected \u{00B7} radio fault" : word }
         if !scanning { return "connected \u{00B7} radios off" }
         if !alprOn { return "connected \u{00B7} ALPR off" }
+        if sound == true, volume == 0 { return "connected \u{00B7} volume 0" }
         return sound.map { "connected \u{00B7} sound \($0 ? "on" : "off")" } ?? word
     }
 
@@ -441,14 +458,17 @@ enum CarPlayCopy {
 
     /// `heard`: some pins are devices the board heard, so the list is no longer only mapped cameras.
     static func nearbyTitle(enabled: Bool, loading: Bool, noData: Bool, notPublished: Bool,
-                            hasCenter: Bool, found: Int, heard: Bool = false) -> String {
+                            hasCenter: Bool, found: Int, heard: Bool = false,
+                            locationOff: Bool = false, sample: Bool = false) -> String {
+        if sample { return sampleData }   // its made-up pins sit among the real cameras
         if !enabled { return "mapped cameras are off" }
         if noData { return loading ? "loading camera data" : notPublished ? "camera data not published yet" : "camera data not loaded" }
-        if !hasCenter { return "waiting for location" }
+        if !hasCenter { return locationOff ? "Location is off" : "waiting for location" }
         if found == 0 { return "no mapped cameras within 200 km" }
         return heard ? "Heard and mapped" : "Mapped cameras"
     }
 
+    static let sampleData = "sample data"
     static let noAlerts = "no alerts yet"
 
     /// New pins wait out Apple's minute. Pins that only move the distances also wait a minute
