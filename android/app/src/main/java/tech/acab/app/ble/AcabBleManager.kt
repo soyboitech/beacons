@@ -7833,9 +7833,6 @@ class AcabBleManager(private val context: Context) {
      *  Takes storeLock like its siblings, because the BLE thread writes the map under it. */
     fun lastCrumbAt(id: String): Long? = synchronized(storeLock) { lastCrumbAt[id] }
 
-    /** The phone's last known coordinate (centers a no-GPS RSSI ring). */
-    fun selfCoord(): Pair<Double, Double>? = lastLat?.let { la -> lastLon?.let { lo -> la to lo } }
-
     /** A freshness- and accuracy-checked coordinate for the 50 m HERE action. A current but coarse
      * fix can still geotag evidence honestly; it cannot make a binary inside/outside claim. */
     fun currentSelfCoord(): Pair<Double, Double>? = freshSelfFix()?.asMutePosition()
@@ -8016,9 +8013,10 @@ class AcabBleManager(private val context: Context) {
                 locationOwnershipGeneration++
                 fixCacheAt = 0L
                 fixCache = null
-                // selfCoord intentionally survives for map centering. Evaluation-only HERE rules may
-                // keep using lastMuteFix while it remains fresh and accurate; new HERE rules still
-                // require foreground ownership. Republish because the applicable fix source changed.
+                // lastLat/lastLon survive on purpose: the sample tour places its rows around them
+                // (seedDemoData). Evaluation-only HERE rules may keep using lastMuteFix while it
+                // remains fresh and accurate; new HERE rules still require foreground ownership.
+                // Republish because the applicable fix source changed.
                 republish = _ignored.value.any { it.isPlaceRule }
             } else if (!locationUpdatesRegistered) {
                 var registered = false
@@ -9104,18 +9102,10 @@ class AcabBleManager(private val context: Context) {
         prefs.edit().putBoolean("seenWatermarkSeeded", true).apply()
     }
 
-    /** True when this detection was first heard after the "mark all seen" watermark. */
-    fun isNewSinceWatermark(d: Detection): Boolean {
-        val fs = synchronized(storeLock) { firstSeenAt[d.id] } ?: return true
-        // Two axes, two directions: the live one ascends with the wall clock, the pseudo one
-        // descends with seq (see approxWatermark).
-        return if (fs <= HIST_PSEUDO_BASE) fs < approxWatermark else fs > _seenWatermark.value
-    }
-
     /** Which of [dets] were first heard after the "mark all seen" watermark, in ONE storeLock
-     *  take. The per-row isNewSinceWatermark is fine for the visible viewport, but calling it
-     *  for a whole feed (the Log's tallies + NewOnly filter) is thousands of main-thread lock
-     *  acquisitions per publish, each able to stall behind a long BLE-thread hold. */
+     *  take. One take per row of a whole feed (the Log's tallies + NewOnly filter) would be
+     *  thousands of main-thread lock acquisitions per publish, each able to stall behind a long
+     *  BLE-thread hold. */
     fun newIdSet(dets: List<Detection>): Set<String> {
         val firstSeen = synchronized(storeLock) { HashMap(firstSeenAt) }
         val seenWm = _seenWatermark.value
@@ -9123,6 +9113,8 @@ class AcabBleManager(private val context: Context) {
         val out = HashSet<String>()
         for (d in dets) {
             val fs = firstSeen[d.id]
+            // Two axes, two directions: the live one ascends with the wall clock, the pseudo one
+            // descends with seq (see approxWatermark).
             val isNew = fs == null || if (fs <= HIST_PSEUDO_BASE) fs < approxWm else fs > seenWm
             if (isNew) out.add(d.id)
         }

@@ -4913,7 +4913,7 @@ final class BLEManager: NSObject, ObservableObject {
     func isUnseen(_ d: Detection) -> Bool {
         guard let mark = seenWatermark else { return true }
         guard let first = firstSeenAt[d.id] else { return true }
-        // Two axes, two baselines (mirrors Android's isNewSinceWatermark). Live stamps ascend
+        // Two axes, two baselines (mirrors Android's newIdSet). Live stamps ascend
         // with the wall clock and compare against the date watermark. Pseudo-band stamps are
         // renumbered ordering keys (see resolveBracketedHistory), so recency there is judged on
         // the buffer seq underneath them: only a record buffered AFTER the mark reads as New.
