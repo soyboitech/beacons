@@ -143,6 +143,9 @@ struct Preferences {
         uintStore()[k(key)] = v; return sizeof(v);
     }
 
+    int32_t getInt(const char* key, int32_t dflt = 0) { return (int32_t)getUInt(key, (uint32_t)dflt); }
+    size_t putInt(const char* key, int32_t v) { return putUInt(key, (uint32_t)v); }
+
     uint8_t getUChar(const char* key, uint8_t dflt = 0) {
         if (!opened) return dflt;
         auto it = uintStore().find(k(key));

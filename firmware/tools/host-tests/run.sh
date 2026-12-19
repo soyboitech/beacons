@@ -26,6 +26,13 @@ if [ "${1:-}" = "--sanitize" ]; then
     san="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g -O1"
     export ASAN_OPTIONS=detect_leaks=0
 fi
+# Print acab_scanner.cpp from the line starting with $1 up to the line starting with $2, or fail.
+cut_scanner() {
+    awk -v from="$1" -v to="$2" 'index($0, from) == 1 { on = 1 }
+        on && index($0, to) == 1 { found = 1; exit }
+        on { print }
+        END { exit !found }' "${CORE}/acab_scanner.cpp"
+}
 for t in test_*.cpp; do
     stem="${t#test_}"; stem="${stem%.cpp}"
     src="${CORE}/${stem}_detect.cpp"
@@ -35,6 +42,17 @@ for t in test_*.cpp; do
         # Preferences, crypto, BLE, and FreeRTOS stubs let us compile its real source.
         src="${CORE}/det_log.cpp"
         extra_flags="-DACAB_HOST_TEST -pthread"
+    fi
+    if [ "$stem" = "acab_scanner" ]; then
+        # The scanner needs the radios, so this suite compiles only its dedup, gate, sink and
+        # owner-session text, cut from the live source here: never a committed copy.
+        src="${CORE}/det_log.cpp"
+        extra_flags="-DACAB_HOST_TEST -pthread -Wno-unused -I$out"
+        if ! { cut_scanner 'static AcabScannerConfig  gCfg;' 'static const char* const SELF_BLE_NAMES[]' &&
+               cut_scanner 'bool acabScannerBlockCaptureForOwnerSession() {' 'static SemaphoreHandle_t gCmdSinkMux'
+             } > "$out/acab_scanner_cut.inc"; then
+            echo "!! $t: a marker cut_scanner cuts by is gone from acab_scanner.cpp"; fail=1; continue
+        fi
     fi
     if [ "$stem" = "link_action_lease" ]; then
         # Deterministically blocks a simulated disconnect boundary behind an in-flight physical

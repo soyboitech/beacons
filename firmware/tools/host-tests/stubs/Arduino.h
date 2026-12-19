@@ -123,7 +123,7 @@ inline void portEXIT_CRITICAL(portMUX_TYPE*)       {}
 //
 // No String or WiFi. Serial is only the printf/println sink above. The 802.11 unwrapping
 // (wifi_promiscuous_pkt_t -> payload
-// pointer + rssi) happens in acab_scanner.cpp, which the harness never compiles. Every WiFi-side
+// pointer + rssi) happens in the part of acab_scanner.cpp the harness never compiles. Every WiFi-side
 // classifier takes a plain (const uint8_t* frame, size_t len, int rssi) instead, so a host test
 // hands it a hand-built byte array and no 802.11 driver type is ever required. If that signature
 // ever changes, this comment is the thing that should be revisited.

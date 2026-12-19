@@ -55,6 +55,17 @@ class MuteAndNearbyPolicyTest {
         assertEquals(0, activeBoundary(LongArray(0), now))
     }
 
+    /** Connecting in Desert mode must not buzz for every device the board already knew. Every other
+     *  category, network cameras included, buzzes on a repeat sighting too: the cooldown is its gate.
+     *  TWIN: iOS MuteAndNearbyPolicyTests.testANearbyDeviceTheBoardAlreadyKnewDoesNotBuzz. */
+    @Test
+    fun aNearbyDeviceTheBoardAlreadyKnewDoesNotBuzz() {
+        assertFalse(sightingMayBuzzPhone(DeviceType.NEARBY_DEVICE, isNew = false))
+        assertTrue(sightingMayBuzzPhone(DeviceType.NEARBY_DEVICE, isNew = true))
+        assertTrue(sightingMayBuzzPhone(DeviceType.NETWORK_CAMERA, isNew = false))
+        assertTrue(sightingMayBuzzPhone(DeviceType.WATCHED, isNew = false))
+    }
+
     @Test
     fun placeMuteRequiresFreshFixAndDistinguishesOutside() {
         val here = base.copy(latitude = 37.0, longitude = -122.0, radiusMeters = 50.0)

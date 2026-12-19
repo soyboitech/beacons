@@ -70,6 +70,10 @@ inline BaseType_t xQueueReceive(QueueHandle_t queue, void* out, TickType_t) {
     return pdTRUE;
 }
 
+inline UBaseType_t uxQueueSpacesAvailable(QueueHandle_t queue) {
+    return (UBaseType_t)(queue->capacity - queue->items.size());
+}
+
 // Test-side view. Use xQueueReceive to consume; this is for "and nothing else was queued".
 inline size_t acabHostQueueDepth(QueueHandle_t queue) {
     return queue ? queue->items.size() : 0;

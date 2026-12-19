@@ -156,17 +156,22 @@ forget the beacon before pairing again inside a fresh window. The serial line sa
 
 ## Detections (notify)
 
-One compact-JSON object per sighting. For every category except nearby devices and network
-cameras, that means one notify per decoded frame that reaches the sink, on every sighting, inside
-or outside the dedup window. `new` marks only the first sighting and each re-sighting after the
-60 s dedup window; it does not gate delivery. The two per-frame firehose sources are the exception,
+One compact-JSON object per delivered sighting. For every category except nearby devices and network
+cameras, that means one notify per decoded frame that reaches the sink, on every sighting, inside or
+outside the dedup window. `new` marks only the first sighting and each re-sighting after the 60 s
+dedup window; it does not gate delivery. The two per-frame firehose sources are the exception,
 because a single streaming device could otherwise produce one notify per frame: an
-`ACAB_NEARBY_DEVICE` row under Desert mode and an `ACAB_NETCAM` row are dropped from the notify
-path when they are repeat sightings inside the dedup window, and new ones are capped at
-`ACAB_DESERT_MAX_NOTIFY_PER_SEC` (20 per second, one shared bucket). Offline buffering is not
-gated by that cap. See `desertNotifyAllowed` and the `deliver` flag in `acab_scanner.cpp`. From
-2.2.4 the app's finder can lift the repeat drop for ONE MAC at a time, capped at 4 rows per second:
-see *Finder focus* below.
+`ACAB_NEARBY_DEVICE` row under Desert mode and an `ACAB_NETCAM` row are dropped from the notify path
+when they are repeat sightings inside the dedup window, and new ones are capped at
+`ACAB_DESERT_MAX_NOTIFY_PER_SEC` (20 per second, one shared bucket). In firmware after 2.3.0 a row
+the cap holds back is not lost: the device's next sighting goes out as the `new` one. Each `sync`
+write also makes the board send every firehose device it already knows once more, on that device's
+next sighting, under the same cap and as a `new:false` row, so the board stays silent. An app can
+therefore see an address for the first time with `new:false` and must list it. Through 2.3.0 a
+device that was capped, or first heard while no app was listening, never arrived for as long as it
+kept transmitting. Offline buffering is not gated by that cap. See `desertNotifyAllowed` and the
+`deliver` flag in `acab_scanner.cpp`. From 2.2.4 the app's finder can lift the repeat drop for ONE
+MAC at a time, capped at 4 rows per second: see *Finder focus* below.
 
 ```json
 {"t":1,"s":0,"meth":2,"c":80,"mac":"aa:bb:cc:dd:ee:ff","rssi":-67,
@@ -419,11 +424,12 @@ offline-buffer write, and nothing else.
 
 ### Finder focus
 
-The apps' full-screen finder shows one device's live signal so the user can walk it down. A
-tracker needs nothing from the board for that: trackers are delivered on every sighting. The two
-per-frame firehoses are not. A network camera (`t:10`) or a Desert nearby device (`t:7`) reaches
-the app only on its `new` edge: its first sighting, then again only after 60 s unheard. A camera
-that keeps streaming therefore arrives once, and the finder's number would freeze. From 2.2.4:
+The apps' full-screen finder shows one device's live signal so the user can walk it down. A tracker
+needs nothing from the board for that: trackers are delivered on every sighting. The two per-frame
+firehoses are not. A network camera (`t:10`) or a Desert nearby device (`t:7`) reaches the app only
+on its `new` edge (its first sighting, then again only after 60 s unheard) and once after each
+`sync`. A camera that keeps streaming therefore arrives once, and the finder's number would freeze.
+From 2.2.4:
 
 - **`{"focus":"<mac>"}` names the device.** Its repeat sightings then pass the firehose gate, at
   most one per 250 ms (`ACAB_FOCUS_MIN_GAP_US` in `focus_gate.h`, so at most 4 rows per second).
@@ -651,7 +657,8 @@ After subscribing to Detections, the app writes to Config, in order:
   that the current bonded phone owns it. If Status reports `keymis:true`, preserve the notice and
   require explicit user confirmation before sending `clearlog:true` plus the replacement key.
 - `epoch` current unix time. The board anchors this boot to it (and persists the anchor), which is what lets it reconstruct absolute times on replay. It does not stamp records at capture; nothing absolute is ever written to flash.
-- `sync` the highest `seq` the app has durably filed (`0` on the first ever sync).
+- `sync` the highest `seq` the app has durably filed (`0` on the first ever sync). It also tells the
+  board that the app is listening, see *Detections (notify)*.
 - `syncgen` the nonzero uint32 generation token that gives `sync` its meaning (`0` when
   unknown). The app persists the two as one logical tuple, only after the corresponding
   detection-store checkpoint succeeds. Older apps omit this field; the board treats an absent

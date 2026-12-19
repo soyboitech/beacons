@@ -151,8 +151,8 @@ int main() {
         chk("a row with no id costs one list lookup, not two", asked == 1, true);
     }
 
-    // acab_scanner.cpp is not host-compiled, so the statement that applies the rule is pinned in
-    // its source text (line comments stripped, whitespace collapsed), the same way
+    // No suite runs handleDetection with a filled ignore list, so the statement that applies the rule
+    // is pinned in its source text (line comments stripped, whitespace collapsed), the same way
     // test_sink_claim.cpp pins its wiring. The whole statement, so an added `&&` term fails it.
     printf("\n=== acab_scanner.cpp wiring (source pin) ===\n");
     {

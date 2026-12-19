@@ -12,7 +12,8 @@
  * De-dupes by (type, dedup key) and calls the firmware-supplied sink on EVERY sighting of
  * every category except the two per-frame firehoses (nearby device under Desert, netcam),
  * which are dropped inside the dedup window and rate-capped when new (the finder's focused MAC,
- * acabScannerSetFocus, is let through at a capped rate); `isNew` marks only the
+ * acabScannerSetFocus, is let through at a capped rate, and a phone that starts listening is owed
+ * each one once, acabScannerOweFirehoseRows); `isNew` marks only the
  * first sighting and each re-sighting after the dedup window, it does not gate delivery. See
  * desertNotifyAllowed and the `deliver` flag in acab_scanner.cpp. The key is the MAC for
  * everything except a Remote ID drone that broadcasts a UAS ID: drones rotate MACs across
@@ -60,8 +61,8 @@ void acabScannerBegin(const AcabScannerConfig& cfg, AcabDetectionSink sink);
 // drone ODID id from injecting control bytes that would make the detection JSON
 // invalid (iOS silently drops invalid JSON, suppressing the live alert). Shared so
 // every ingest path sanitizes identically. Defined inline HERE, not in acab_scanner.cpp,
-// so each host test compiles this definition with its classifier (tools/host-tests/run.sh
-// never compiles acab_scanner.cpp). Never give a test its own copy: a non-inline copy
+// so each host test compiles this definition with its classifier (no classifier suite
+// compiles acab_scanner.cpp). Never give a test its own copy: a non-inline copy
 // links without an error and can replace this one in that suite.
 inline void acabSanitizeAscii(char* dst, const uint8_t* src, size_t n, size_t cap) {
     if (!dst || cap == 0) return;
@@ -148,6 +149,11 @@ uint32_t acabScannerWatchCount();
 void acabScannerSetFocus(const uint8_t mac[6]);
 // A focus is set and has not timed out (status "focus").
 bool acabScannerFocusActive();
+
+// A phone has started listening ({"sync"} over config). Every firehose device already in the dedup
+// table goes out on its next sighting as a repeat row (isNew false, so no sound, light, serial line
+// or mesh), under the same per-second cap as new ones.
+void acabScannerOweFirehoseRows();
 
 // Total detections emitted this session (for status/heartbeat reporting).
 uint32_t acabScannerTotalDetections();
