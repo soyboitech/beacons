@@ -1600,9 +1600,9 @@ private fun CoprocUpdatingBanner(reduceMotion: Boolean) {
 private fun SyncingBanner(count: Int, total: Int, reduceMotion: Boolean) {
     AcabBanner(
         when {
-            total > 0 -> "syncing offline log, $count of $total"
-            count > 0 -> "syncing offline log, $count so far"
-            else -> "syncing offline log…"
+            total > 0 -> "syncing beacon bits, $count of $total"
+            count > 0 -> "syncing beacon bits, $count so far"
+            else -> "syncing beacon bits…"
         },
         Modifier.fillMaxWidth(),
         icon = if (reduceMotion) Icons.Filled.Sync else null,

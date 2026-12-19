@@ -2714,7 +2714,7 @@ final class BLEManager: NSObject, ObservableObject {
     @Published private(set) var motorolaSupported = false
 
     // Reconnect replay UX. True from the moment we ask the board to replay (on reconnect)
-    // until the end sentinel arrives; feeds the subtle "syncing offline log" indicator.
+    // until the end sentinel arrives; feeds the subtle "syncing beacon bits" indicator.
     // offlineSyncCount is the running tally filed this drain, for the optional live count.
     @Published private(set) var syncingOfflineLog = false
     @Published private(set) var offlineSyncCount = 0
