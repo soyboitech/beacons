@@ -102,6 +102,10 @@ It also applies when the release notes promise something only a newer app can do
 its notes say the newest app can make the beacon play a loud sound, and the 2.3.1 apps cannot. For
 2.3.0: both apps that carry Find beacon live first, then `release.sh` and the soyboi.tech push.
 
+And when an older app handles the new traffic badly. 2.3.1 is the case: at every connect it sends
+the nearby devices it already knows, and the 2.3.2 apps, with Desert mode and vibrate on, buzz for
+each one. For 2.3.1: both 2.3.3 apps live first.
+
 ## OTA key rotation
 
 The board pins one OTA trust root, `firmware/lib/acab_core/ota_pubkey.h`, and accepts only an

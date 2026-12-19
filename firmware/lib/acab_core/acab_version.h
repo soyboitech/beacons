@@ -27,6 +27,20 @@
 // field above 1023 is therefore un-shippable over the air: the apps compare unclamped, would keep offering
 // the update, and the board would refuse it forever. Bump the MINOR when the patch field runs out.
 //
+// 2.3.1: no device stays hidden or silent because a phone was not ready. A Desert nearby device and a
+//        network camera go out on their first sighting only, and that row could be lost: to the 20 a
+//        second cap, or because no phone was listening yet. A capped or refused row now goes out on
+//        the next sighting. When an app writes {"sync"}, the board owes it every such device it
+//        already knows: each goes out once, on its next sighting, as a new:false row, so without
+//        sound or light. A camera, drone or body cam first heard while a phone connects or
+//        disconnects had its row dropped and its beep with it; its next sighting beeps now.
+//        A battery reading above 4300 mV is a fault, not a cell: the board reports no percent and
+//        no charging, and prints one line on the serial console.
+//        RELEASE ORDER: apps 2.3.3 first. In Desert mode with the phone on vibrate, older apps
+//        buzz for each device the board sends again at a connect.
+//        No partition, fw label, OTA receiver, signing key, BLE proto, RING_FORMAT, wire-key or
+//        NVS-key change. nRF app unchanged (v3). The C5 builds move to pioarduino 55.03.313.
+//        beacon-board: RAM 78860 bytes (same as 2.3.0), flash 1037889 bytes (+392).
 // 2.3.0: battery sounds, longer uptime and Desert labels. A beacon with a battery plays a soft two-note
 //        chime when it reaches 10% and again at 5%, and at 0% a longer chime, then turns itself off
 //        (battery_cue.h has the rules; the app keeps trying to reconnect); charging it does not turn it back
@@ -389,7 +403,7 @@
 // 2.0.0: the Colonel Panic builds pick up the full v2 detection set the beacon board ships
 // with (offline buffer, watchlist/custom category, ignore list, refreshed OUIs, glasses).
 #ifndef ACAB_FW_VERSION
-#define ACAB_FW_VERSION "2.3.0"
+#define ACAB_FW_VERSION "2.3.1"
 #endif
 
 #endif // ACAB_VERSION_H

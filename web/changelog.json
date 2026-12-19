@@ -1,6 +1,23 @@
 {
   "changes": [
     {
+      "version": "2.3.1",
+      "notes": [
+        {
+          "text": "network cameras, and nearby devices in Desert mode, could stay missing from the app if the beacon heard them before your phone connected, or heard too many at once. now they show up."
+        },
+        {
+          "text": "the beacon could stay silent about a camera, drone or body cam it first heard while your phone was connecting or disconnecting. now it alerts you."
+        },
+        {
+          "text": "a faulty battery reading no longer shows as a full battery. the battery level is hidden instead.",
+          "builds": [
+            "beacon board rev-B"
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.3.0",
       "notes": [
         {
