@@ -34,6 +34,9 @@ static constexpr int      kAcabBatNotFullMv      = 3980;   // a charging rail be
 // 4004 a minute after the cable came out. A rev-A board on a wall charger needs this. It takes the
 // charger letting go for an unplug, so its charging flag goes off in the very tick that means "full".
 static constexpr int      kAcabBatHeldMv         = 4020;
+// No cell gets here: one is full at about 4200 mV, and the recorded charge peaked at 4106. A faulty
+// board with no cell read about 5120 and showed as full and charging.
+static constexpr int      kAcabBatFaultMv        = 4300;
 
 struct AcabBatteryGauge {
     bool     full   = false;   // the charger has finished; the caller may carry it over a restart
@@ -57,8 +60,10 @@ inline int acabBatteryCurve(int mv) {
     return 0;
 }
 
-// One 5 s status tick: the smoothed cell voltage in, the percent to report out.
+// One 5 s status tick: the smoothed cell voltage in, the percent to report out, or -1 for a reading
+// that is a fault and not a cell.
 inline int acabBatteryGaugeStep(AcabBatteryGauge& g, int mv, bool charging, uint32_t nowMs) {
+    if (mv > kAcabBatFaultMv) return -1;
     if (mv < (charging ? kAcabBatNotFullMv : kAcabBatHeldMv)) {
         g.full = false;
         g.peakMv = mv;

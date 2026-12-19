@@ -1292,6 +1292,13 @@ static int readBatteryPct() {
     static AcabBatteryGauge gauge;
     if (gauge.shown < 0) gauge.full = fullKept == kFullMagic;
     const int shown = acabBatteryGaugeStep(gauge, mv, gBatCharging, millis());
+    if (shown < 0) {
+        gBatCharging = false;
+        static bool told = false;
+        if (!told) Serial.printf("[bat] FAULT: battery sense reads %d mV, too high for a cell."
+                                 " No battery level is reported.\n", mv);
+        told = true;
+    }
     fullKept = gauge.full ? kFullMagic : 0;
     return shown;
 }
