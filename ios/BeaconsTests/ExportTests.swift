@@ -345,6 +345,83 @@ final class ExportTests: XCTestCase {
         XCTAssertEqual(cell("sightings"), "9", "the replay is still the row")
     }
 
+    /// The startup race, live half: three saved devices are heard again before the saved log lands.
+    /// The row and its last-seen are today's, but the saved first-seen and its basis stay, as they do
+    /// for a device heard after the load. Skipping them with the row dates all three to today.
+    func testSavedFirstSeenSurvivesHearingTheDeviceBeforeTheLogLands() throws {
+        let manager = makeManager()
+        let savedAt = Date(timeIntervalSince1970: 1_780_000_000)
+        let today = savedAt.addingTimeInterval(30 * 86_400)
+        func heard(_ mac: String, _ more: String = "") throws -> Detection {
+            try decode(#"{"t":7,"s":0,"meth":0,"c":0,"mac":"\#(mac)","rssi":-70,"n":1\#(more)}"#)
+        }
+        let live = "02:aa:bb:cc:ee:01", dated = "02:aa:bb:cc:ee:02", undated = "02:aa:bb:cc:ee:03"
+        manager.testSeedContributionDetection(try heard(live, #","k":2"#), firstSeen: savedAt, lastSeen: savedAt)
+        manager.testIngestHistory(try heard(dated, #","hist":true,"seq":8,"at":1780000600,"boot":3"#))
+        manager.testIngestHistory(try heard(undated, #","hist":true,"seq":9,"boot":4"#))
+        let ids = try [live, dated, undated].map { try heard($0).id }
+        let savedFirst = ids.map { manager.firstSeenDate(for: $0) }, savedBasis = ids.map { manager.timeBasis(for: $0) }
+        guard case .exact = savedBasis[0], case .reconstructed = savedBasis[1], case .unknown = savedBasis[2]
+        else { return XCTFail("fixture: \(savedBasis)") }
+
+        let again = try [live, dated, undated].map { try heard($0) }
+        try manager.testRelaunchRoundTrip(heardBeforeLoad: {
+            for d in again { manager.testSeedContributionDetection(d, firstSeen: today, lastSeen: today) }
+        })
+
+        XCTAssertEqual(ids.map { manager.firstSeenDate(for: $0) }, savedFirst)
+        XCTAssertEqual(ids.map { manager.timeBasis(for: $0) }, savedBasis, "the basis moves with its stamp")
+        let snapshot = manager.detectionExportSnapshot()
+        XCTAssertEqual(ids.map { snapshot.lastSeen(for: $0) }, [today, today, today])
+        XCTAssertTrue(snapshot.rows.allSatisfy { !$0.d.isHistory }, "the live frame is the row")
+        XCTAssertEqual(snapshot.rows.first { $0.d.id == ids[0] }?.d.desertKind, 2)
+    }
+
+    /// The startup race, replay half: the board's replay can also beat the saved log. Filing a record
+    /// before the load must end as filing it after the load does, for every pair of saved row and
+    /// record, and again after the next relaunch, which reads the basis the checkpoint wrote. The
+    /// undated record over a live row is the one that put the 1969 ordering stamp in the file.
+    func testAReplayBeforeTheLogLandsEndsAsOneAfterIt() throws {
+        func record(_ more: String) throws -> Detection {
+            try decode(#"{"t":10,"s":1,"meth":1,"c":65,"mac":"44:19:b6:22:0a:5c","rssi":-70,"n":1\#(more)}"#)
+        }
+        let savedAt = Date(timeIntervalSince1970: 1_780_000_000)
+        let live = try record(#","det":"Hikvision on wifi","ch":149"#)
+        let saved: [(String, (BLEManager) throws -> Void)] = [
+            ("live", { $0.testSeedContributionDetection(live, firstSeen: savedAt, lastSeen: savedAt) }),
+            ("dated", { $0.testIngestHistory(try record(#","hist":true,"seq":8,"at":1780000600,"boot":3"#)) }),
+            ("undated", { $0.testIngestHistory(try record(#","hist":true,"seq":8,"boot":3"#)) }),
+        ]
+        let early = [("older", #","hist":true,"seq":5,"at":1779990000,"boot":2"#),
+                     ("newer", #","hist":true,"seq":20,"at":1780090000,"boot":5"#),
+                     ("undated", #","hist":true,"seq":21,"boot":6"#)]
+        func state(_ manager: BLEManager) -> [String] {
+            let snapshot = manager.detectionExportSnapshot()
+            return [BLEManager.buildCSV(snapshot.rows), "\(String(describing: snapshot.lastSeen(for: live.id)))",
+                    "\(snapshot.rows.map { $0.lastSeenBasis })"]
+        }
+        for (savedName, seed) in saved {
+            for (earlyName, json) in early {
+                for drainEnded in [false, true] {
+                    let d = try record(json), before = makeManager(), after = makeManager()
+                    func replay(_ manager: BLEManager) {
+                        manager.testIngestHistory(d)
+                        if drainEnded { manager.testEndHistory(syncStartedAt: savedAt.addingTimeInterval(86_400 * 30)) }
+                    }
+                    let name = "\(earlyName) record over a \(savedName) row, drain ended: \(drainEnded)"
+                    try seed(before)
+                    try before.testRelaunchRoundTrip(heardBeforeLoad: { replay(before) })
+                    try seed(after)
+                    try after.testRelaunchRoundTrip(heardAfterLoad: { replay(after) })
+                    XCTAssertEqual(state(before), state(after), name)
+                    try before.testRelaunchRoundTrip()
+                    try after.testRelaunchRoundTrip()
+                    XCTAssertEqual(state(before), state(after), "\(name), next launch")
+                }
+            }
+        }
+    }
+
     func testLoneCarriageReturnInUasIdCannotBypassRealEmitterRedaction() throws {
         // A lone CR is a CSV record separator just like LF/CRLF. uas_id precedes every drone and
         // operator location column, so leaving it unquoted lets the apparent row break before the

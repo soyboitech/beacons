@@ -6964,9 +6964,10 @@ final class BLEManager: NSObject, ObservableObject {
     /// history re-key (rekey). `savedStoreRevision` is the revision the last write that LANDED
     /// snapshotted, so equal values mean the file already holds this store and a checkpoint skips
     /// the whole-store encode. What it does not count, a reload recomputes: the load itself (the
-    /// store then IS the file), the cap eviction publishDetections repeats after any load, and the
-    /// basis applyLoadedRows derives for a pre-basis row (re-derived at the next load, no
-    /// narrower, until the next real change writes it).
+    /// store then IS the file, but for rows heard before it landed, and their ingest counted), the
+    /// cap eviction publishDetections repeats after any load, and the basis applyLoadedRows derives
+    /// for a pre-basis row (re-derived at the next load, no narrower, until the next real change
+    /// writes it).
     private var storeRevision: UInt64 = 0
     private var savedStoreRevision: UInt64 = 0
     /// The load (launch, or exitDemo's reload) still on its way to applyLoadedRows: its gate token,
@@ -6976,6 +6977,8 @@ final class BLEManager: NSObject, ObservableObject {
     private var persistedLoadPendingToken: UInt64?
     /// A checkpoint the load barrier refused; the load's landing runs one checkpoint for it.
     private var checkpointRefusedDuringLoad = false
+    /// A drain ended while the load was pending; the load's landing dates its rows.
+    private var historyResolveHeldForLoad = false
     /// Writes enqueued on persistQueue that have not reported back. The completion always
     /// decrements, landed or not, so a failed write cannot wedge the skips that read it.
     private var persistWritesInFlight = 0
@@ -7294,11 +7297,17 @@ final class BLEManager: NSObject, ObservableObject {
         }
     }
 
-    /// Lift the load barrier `token` raised (a no-op when a newer load owns it), then run the one
-    /// checkpoint it refused, against the now-complete store. MAIN THREAD.
+    /// Lift the load barrier `token` raised (a no-op when a newer load owns it), then run what it
+    /// held back, against the now-complete store: dating a finished drain, then the one checkpoint
+    /// it refused. MAIN THREAD.
     private func finishPersistedLoad(_ token: UInt64) {
         guard persistedLoadPendingToken == token else { return }
         persistedLoadPendingToken = nil
+        if historyResolveHeldForLoad {
+            historyResolveHeldForLoad = false
+            resolveBracketedHistory()
+            publishDetections()
+        }
         guard checkpointRefusedDuringLoad else { return }
         checkpointRefusedDuringLoad = false
         checkpointLive()
@@ -7339,21 +7348,17 @@ final class BLEManager: NSObject, ObservableObject {
         guard !demoMode else { return }
         for r in newest {
             let d = r.detection
-            // Fresh live ingest (a connect inside the ~1s load window) wins for the ROW and its
-            // timestamps. The persisted observer-coordinate/RSSI pair still competes below: it
-            // can be the only location we have, or stronger than the packet that won this race.
-            // Skipping that pair with the row lost strongest-across-relaunch exactly when startup
-            // happened to be fast enough to hear the board before disk decode finished.
-            if store[d.id] != nil {
-                restoreObserverPin(from: r)
-                continue
-            }
+            // A device heard inside the ~1s load window was filed as new. The saved row goes in
+            // first and that one is filed over it below: both orders must end the same, or the next
+            // checkpoint writes today's date over a long-known device's.
+            let (earlyRow, earlyLastSeen, earlyBasis) = (store[d.id], lastSeen[d.id], histBasis[d.id])
             store[d.id] = d
             // Clamped, not raw: see sanitizedStoredDate. A poisoned stamp is dropped entirely,
             // which degrades the row to "time unknown" instead of a crash-on-open.
             let rowFirstSeen = Self.sanitizedStoredDate(r.firstSeen)
-            if let f = rowFirstSeen { firstSeenAt[d.id] = f }
-            if let l = Self.sanitizedStoredDate(r.lastSeen) { lastSeen[d.id] = l }
+            firstSeenAt[d.id] = rowFirstSeen
+            lastSeen[d.id] = Self.sanitizedStoredDate(r.lastSeen)
+            histBasis[d.id] = nil
             if let b = r.timeBasis, let s = Self.sanitizedStoredDate(r.basisStamp) {
                 // .exact is only ever written to keep the branch below off a live first-seen
                 // (checkpointRow); a live stamp has no entry, so it gets none here either.
@@ -7387,7 +7392,21 @@ final class BLEManager: NSObject, ObservableObject {
                 histAnchoredBoots[boot] = (min: min(span?.min ?? h.stamp, h.stamp),
                                            max: max(span?.max ?? h.stamp, h.stamp))
             }
-            restoreObserverPin(from: r)
+            restoreObserverPin(from: r)   // its own contest: what was heard above already holds its pin
+            guard var row = earlyRow, let earlyLastSeen else { continue }
+            // Only a replay (it has a basis) may move a known device's first-seen, as in ingestHistory.
+            if let earlyBasis, predatesFirstSeen(earlyBasis.stamp, of: d.id) {
+                firstSeenAt[d.id] = earlyBasis.stamp
+                histBasis[d.id] = earlyBasis
+            }
+            if row.isHistory {
+                guard replayReplacesRow(stamp: earlyLastSeen, rowLastSeen: lastSeen[d.id]) else { continue }
+                row = replayKeepingLiveDetail(row, over: d)
+            } else {
+                row.desertKind = row.desertKind ?? d.desertKind   // as ingestDetection
+            }
+            store[d.id] = row
+            lastSeen[d.id] = earlyLastSeen
         }
         publishDetections()
     }
@@ -7446,12 +7465,27 @@ final class BLEManager: NSObject, ObservableObject {
     }
 
     /// What a relaunch does to the store, without the disk: every row through checkpointRow and
-    /// JSON, then applyLoadedRows into emptied tables.
-    func testRelaunchRoundTrip() throws {
+    /// JSON, then applyLoadedRows into emptied tables. The closures file what the new process hears
+    /// before and after the saved log lands. The launch load's barrier is put back at the end, and
+    /// no refused checkpoint runs: a test must not write the host app's log.
+    func testRelaunchRoundTrip(heardBeforeLoad: () -> Void = {}, heardAfterLoad: () -> Void = {}) throws {
         let data = try JSONEncoder().encode(store.values.map { checkpointRow(for: $0) })
         let rows = try JSONDecoder().decode([LenientStoredRow].self, from: data).compactMap(\.row)
         store.removeAll(); firstSeenAt.removeAll(); lastSeen.removeAll(); histBasis.removeAll()
+        let launchLoad = persistedLoadPendingToken
+        persistedLoadPendingToken = .max
+        heardBeforeLoad()
         applyLoadedRows(rows)
+        checkpointRefusedDuringLoad = false
+        finishPersistedLoad(.max)
+        heardAfterLoad()
+        persistedLoadPendingToken = launchLoad
+    }
+
+    /// The end of a drain that began at `syncStartedAt`, minus its checkpoint.
+    func testEndHistory(syncStartedAt: Date) {
+        self.syncStartedAt = syncStartedAt
+        resolveBracketedHistory()
     }
 
     func testConsiderObserverPin(for id: String, coordinate: CLLocationCoordinate2D, rssi: Int) {
@@ -7806,9 +7840,9 @@ final class BLEManager: NSObject, ObservableObject {
             // would be a BUG: an unanchored record is stamped histPseudoBase - tick, which sorts
             // below every real capture by construction, so without the guard a pseudo-time would
             // always beat a real first-seen and replace a measured time with a synthetic one.
-            // Only compare stamps on the same axis. Mirrors Android's rule in AcabBleManager.
-            let prevFirst = firstSeenAt[d.id]
-            if prevFirst == nil || (isApproxTime(prevFirst) == isApproxTime(stamp) && stamp < prevFirst!) {
+            // Only compare stamps on the same axis (predatesFirstSeen). Mirrors Android's rule in
+            // AcabBleManager.
+            if predatesFirstSeen(stamp, of: d.id) {
                 firstSeenAt[d.id] = stamp
                 noteHistoryBasis(d, stamp: stamp, basis: basis)
             }
@@ -7834,6 +7868,13 @@ final class BLEManager: NSObject, ObservableObject {
         }
 
         recordHistoryProgress(d)
+    }
+
+    /// May `stamp` become this row's first-seen? When it has none, or when `stamp` is earlier on
+    /// the same time axis (ingestHistory says why the axis matters).
+    private func predatesFirstSeen(_ stamp: Date, of id: String) -> Bool {
+        guard let held = firstSeenAt[id] else { return true }
+        return isApproxTime(held) == isApproxTime(stamp) && stamp < held
     }
 
     private func noteHistoryBasis(_ d: Detection, stamp: Date, basis: TimeBasis) {
@@ -7876,6 +7917,9 @@ final class BLEManager: NSObject, ObservableObject {
     /// this drain's anchors just as soundly as against its own, so a later sync can tighten a row
     /// that was undateable when it first arrived.
     private func resolveBracketedHistory() {
+        // Before the saved log is in, a sort time made up here would pass for a clock reading in
+        // applyLoadedRows and replace a saved one. finishPersistedLoad runs this once it has landed.
+        guard persistedLoadPendingToken == nil else { historyResolveHeldForLoad = true; return }
         let anchoredBoots = histAnchoredBoots.keys.sorted()
         // Group the still-unknown rows by the boot that captured them, then walk each group in
         // seq order so the ordering keys we hand out below stay in capture order.
