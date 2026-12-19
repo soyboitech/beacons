@@ -427,9 +427,9 @@ struct DashboardView: View {
     /// to a live "so far" count, then a bare spinner label before any record lands.
     private var syncingLabel: String {
         let n = ble.offlineSyncCount, total = ble.offlineSyncTotal
-        if total > 0 { return "syncing offline log, \(n) of \(total)" }
-        if n > 0     { return "syncing offline log, \(n) so far" }
-        return "syncing offline log\u{2026}"
+        if total > 0 { return "syncing beacon bits, \(n) of \(total)" }
+        if n > 0     { return "syncing beacon bits, \(n) so far" }
+        return "syncing beacon bits\u{2026}"
     }
 
     // MARK: Radar chrome
