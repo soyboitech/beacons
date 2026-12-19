@@ -352,12 +352,12 @@ int main() {
     // -----------------------------------------------------------------------
     // BLE Remote ID: the primary path, confidence 99.
     // -----------------------------------------------------------------------
-    { std::vector<uint8_t> a; mkBasicID(msg, "1581F3YT7MC5003T0Z10"); addOdid(a, msg, sizeof(msg));
+    { std::vector<uint8_t> a; mkBasicID(msg, "1581FTESTSERIAL00001"); addOdid(a, msg, sizeof(msg));
       hit = runBLE(macDji, a, &d);
       chk("BasicID over BLE service data 0xFFFA", hit, true, d.confidence, 99, d.detail);
       ok("  ... method M_REMOTE_ID, source SRC_REMOTEID",
          d.method == M_REMOTE_ID && d.src == SRC_REMOTEID && d.type == ACAB_DRONE);
-      ok("  ... UAS ID decoded (the 2026-07-23 serial)", strcmp(d.id, "1581F3YT7MC5003T0Z10") == 0); }
+      ok("  ... UAS ID decoded", strcmp(d.id, "1581FTESTSERIAL00001") == 0); }
 
     // The AD walk must not assume the ODID block is first. BT5 extended adverts routinely open with
     // a Flags structure; if this regresses, every BT5 drone goes silent while BT4 ones still work,
