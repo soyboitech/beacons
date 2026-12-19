@@ -1060,7 +1060,10 @@ struct DetectionsView: View {
                     // An untitled section (the Active segment, decision L6) draws no header.
                     ForEach(snap.sections, id: \.title) { section in
                         Section {
-                            ForEach(section.rows) { d in row(d).listRowBackground(ACABTheme.bg2) }
+                            // The VStack: row(_:) starts with an if/else, and without one container per
+                            // row the List builds every row in the log on each update, not just the
+                            // visible ones.
+                            ForEach(section.rows) { d in VStack { row(d) }.listRowBackground(ACABTheme.bg2) }
                         } header: {
                             if let title = section.title {
                                 Kicker(title).accessibilityAddTraits(.isHeader)
@@ -1071,7 +1074,7 @@ struct DetectionsView: View {
                     }
                 } else {
                     Section {
-                        ForEach(snap.shown) { d in row(d).listRowBackground(ACABTheme.bg2) }
+                        ForEach(snap.shown) { d in VStack { row(d) }.listRowBackground(ACABTheme.bg2) }
                     } footer: {
                         logLensSummary(snap)
                     }
