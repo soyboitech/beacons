@@ -245,6 +245,13 @@ internal fun autoReconnectsAfterDrop(
 ): Boolean = sessionWasReady || (handshakeFromAutoReconnect &&
     (gattStatus == GATT_CONN_TIMEOUT || gattStatus == GATT_CONN_FAIL_ESTABLISH))
 
+/** Must the reconnect loop after an update (AcabBleManager.reconnectAfterOta) leave its client alone?
+ *  Yes once the link is up: closing it mid-handshake or mid-pairing drops the reply it waits for.
+ *  CONNECTING alone cannot say so, because it also covers a client still looking for the board. */
+internal fun otaReconnectKeepsClient(
+    state: ConnState, secureReadyArmed: Boolean, sessionWasReady: Boolean,
+): Boolean = secureReadyArmed || sessionWasReady || state == ConnState.BONDING
+
 internal data class BufferHandshakeTransition(
     val next: BufferHandshakeWrite? = null,
     val complete: Boolean = false,
@@ -3801,6 +3808,16 @@ class AcabBleManager(private val context: Context) {
         dispatchGatt()
     }
 
+    /** Forget every queued and in-flight op. None outlives its link: a closed client's callback is
+     *  dropped, so an op left in flight would hold the slot against the next link for good. */
+    @Synchronized
+    private fun resetGattQueue() {
+        gattQueue.clear()
+        gattBusy = false
+        configWriteInFlight = null
+        bufferHandshakeCompletion = null
+    }
+
     // ---- scanning ----
 
     // Explicitly typed: onScanFailed's retry references scanCb from inside the initializer.
@@ -4546,13 +4563,7 @@ class AcabBleManager(private val context: Context) {
         runCatching { gatt?.close() }
         gatt = null
         target = null
-        // Drop any in-flight GATT ops; the slot is meaningless without a connection.
-        synchronized(this) {
-            gattQueue.clear()
-            gattBusy = false
-            configWriteInFlight = null
-            bufferHandshakeCompletion = null
-        }
+        resetGattQueue()
         sessionWasReady = false
         linkFromAutoReconnect = false
         startupHandshakeStarted = false
@@ -4811,8 +4822,9 @@ class AcabBleManager(private val context: Context) {
                 // Every link starts at the ATT default. onMtuChanged only ever raises this, so a
                 // link whose MTU request is refused must not cut OTA chunks to the last link's size.
                 negotiatedMtu = 23
-                // Every link starts its own buffer handshake, even one whose predecessor was closed
-                // without cleanup() (connect(), the watchdog, the bond-retry receiver).
+                // Every link starts its own op queue and buffer handshake, even one whose predecessor
+                // was closed without cleanup() (connect(), the watchdog, the bond-retry receiver).
+                resetGattQueue()
                 startupHandshakeStarted = false
                 // A new link never inherits an app-set alert mode (see appHeldAlertModeThisLink), and
                 // decides its own stored-Buzzer mirror (storedModeMirrorsThisLink).
@@ -5314,7 +5326,7 @@ class AcabBleManager(private val context: Context) {
             if (session != otaSessionId || !otaAwaitingConfirm) return@launch
             otaAwaitingConfirm = false
             setOtaPhase(OtaPhase.FAILED,
-                message = "The board came back but didn't report the new version, so rollback was left armed for safety. Reconnect to check its firmware.")
+                message = OTA_BACK_WITHOUT_VERSION_MESSAGE)
             clearOtaStreamState()
         }
     }
@@ -5533,11 +5545,18 @@ class AcabBleManager(private val context: Context) {
                 // The old 8 x 4 s loop gave up at ~35 s and reported "didn't come back" on
                 // boards that were seconds from confirming.
                 val deadline = SystemClock.elapsedRealtime() + REBOOT_GIVE_UP_MS
+                var linkCameUp = false
                 while (session == otaSessionId && otaAwaitingConfirm &&
                        SystemClock.elapsedRealtime() < deadline) {
                     withContext(Dispatchers.Main) {
                         if (!hasConnectPermission()) {
                             teardownForBluetoothPermissionRevocation()
+                            return@withContext
+                        }
+                        // The link is up, so let it finish. One that hangs is ended by its own timeout
+                        // (armSecureReadyTimeout, armBondTimeout), and the next pass tries again.
+                        if (otaReconnectKeepsClient(_state.value, secureReadyArmed, sessionWasReady)) {
+                            linkCameUp = true
                             return@withContext
                         }
                         // The board is already bonded, so onConnectionStateChange goes straight to
@@ -5561,21 +5580,21 @@ class AcabBleManager(private val context: Context) {
                     if (_state.value == ConnState.READY || !otaAwaitingConfirm) return@launch
                 }
                 if (session == otaSessionId && otaAwaitingConfirm) {
-                    // Never came back inside the window. The board arms rollback on flash, so it
-                    // should usually boot the previous firmware; tell the user it didn't reconnect.
+                    // Never READY inside the window. The board arms rollback on flash, so it should
+                    // usually boot the previous firmware; say whether it was heard from at all.
                     otaAwaitingConfirm = false
+                    val linkIsUp = otaReconnectKeepsClient(_state.value, secureReadyArmed, sessionWasReady)
                     setOtaPhase(OtaPhase.FAILED,
-                        message = "The board didn't come back after the update. Power-cycle it and check its firmware; if the new image won't boot it usually recovers to the previous version, and if not you can re-flash it over USB.")
+                        message = if (linkCameUp || linkIsUp) OTA_BACK_WITHOUT_VERSION_MESSAGE
+                        else "The board didn't come back after the update. Power-cycle it and check its firmware; if the new image won't boot it usually recovers to the previous version, and if not you can re-flash it over USB.")
                     clearOtaStreamState()
                     // The last attempt left _state at CONNECTING with a dead (or null, on a
                     // toggled-off radio) client that may never fire a callback; once FAILED
                     // releases the OtaWaitScreen gate that renders as an endless no-cancel
-                    // spinner. Land back on a recoverable resting state. CONNECTING-guarded so
-                    // a connection that landed inside the last 4 s window (mid-bond/discovery,
-                    // otaAwaitingConfirm still true) isn't killed; main thread to match every
-                    // other gatt mutation.
+                    // spinner. Land back on a recoverable resting state. A link that is up is
+                    // left to finish or time out; main thread to match every other gatt mutation.
                     withContext(Dispatchers.Main) {
-                        if (_state.value == ConnState.CONNECTING) {
+                        if (_state.value == ConnState.CONNECTING && !linkIsUp) {
                             runCatching { gatt?.close() }
                             gatt = null
                             target = null
@@ -5830,7 +5849,7 @@ class AcabBleManager(private val context: Context) {
             OtaPostRebootDecision.UNKNOWN -> {
                 // Came back but didn't report a version we can trust; leave rollback armed.
                 setOtaPhase(OtaPhase.FAILED,
-                    message = "The board came back but didn't report the new version, so rollback was left armed for safety. Reconnect to check its firmware.")
+                    message = OTA_BACK_WITHOUT_VERSION_MESSAGE)
                 clearOtaStreamState()
             }
         }
@@ -10189,6 +10208,8 @@ class AcabBleManager(private val context: Context) {
         // (the version report checkPostRebootConfirm needs) before reporting the indeterminate
         // outcome. 30 s on both platforms; see armPostRebootStatusCap.
         private const val POST_REBOOT_STATUS_CAP_MS = 30_000L
+        private const val OTA_BACK_WITHOUT_VERSION_MESSAGE =
+            "The board came back but didn't report the new version, so rollback was left armed for safety. Reconnect to check its firmware."
         // Fresh firmware normally satisfies its product-health gate at 20 s. Keep retrying long
         // enough for that durable acknowledgement, but never synthesize success without "ok".
         private const val CONFIRM_RETRY_MS = 2_000L
