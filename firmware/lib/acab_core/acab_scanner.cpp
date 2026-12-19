@@ -102,10 +102,11 @@ struct DedupEntry {
     uint32_t      firstSeen;
     uint32_t      lastSeen;
     uint16_t      count;
+    bool          owed;        // the phone has not had this firehose row (acabScannerOweFirehoseRows)
     uint32_t      loggedGen;   // capture generation this entry last buffered in (0 = never)
     uint32_t      logClaim;    // token of the claim that set loggedGen (see sink_claim.h)
     bool          alerted;     // tracker capture debounce: has the post-debounce `new` edge fired
-    bool          pendingNew;  // a sighting carrying isNew failed to enqueue: the next one re-fires the edge
+    bool          pendingNew;  // a sighting's isNew never reached the sink: the next one re-fires the edge
     int16_t       hnext;       // next entry index in this slot's hash bucket chain (-1 = end)
 };
 // NOT sized to hold every device Desert mode sees, and it cannot be: entries are only ever
@@ -322,18 +323,19 @@ static bool rollbackBufferClaim(const AcabSinkClaim& claim) {
     return restored;
 }
 
-// A sighting that carried isNew failed to reach the sink. Re-arm the edge on the entry it came
-// from, so the device's NEXT sighting goes out as new instead of reading as a repeat for
-// DEDUP_WINDOW_MS: that was a lost first-sighting alert (buzzer, wire `new`) for a camera, drone or
-// body cam heard once. dedupLookup, never dedupFind: recovery must not create or evict. One bit is
-// the smaller of the two race-safe options (rolling lastSeen/count/firstSeen back would need its own
-// token, like logClaim). If the slot was evicted meanwhile the lookup misses and nothing is needed:
-// a re-created entry starts at count 0 and reads as new anyway. If the same device was evicted and
-// re-admitted inside the window, the bit lands on its new entry and the worst case is one duplicate
-// `new` edge, which is the right failure direction. The next sighting consumes it under this lock.
-static void rearmNewEdge(AcabDeviceType type, const uint8_t key[6], uint32_t bucket) {
+// A sighting that carried isNew (or an owed row, see DedupEntry) failed to reach the sink. Re-arm it
+// on the entry it came from, so the device's NEXT sighting goes out as new instead of reading as a
+// repeat for DEDUP_WINDOW_MS: that was a lost first-sighting alert (buzzer, wire `new`) for a camera,
+// drone or body cam heard once. dedupLookup, never dedupFind: recovery must not create or evict. One
+// bit is the smaller of the two race-safe options (rolling lastSeen/count/firstSeen back would need
+// its own token, like logClaim). If the slot was evicted meanwhile the lookup misses and nothing is
+// needed: a re-created entry starts at count 0 and reads as new anyway. If the same device was
+// evicted and re-admitted inside the window, the bit lands on its new entry and the worst case is one
+// duplicate `new` edge, which is the right failure direction. The next sighting consumes it under
+// this lock. A sighting that was both re-arms only the edge: the next `new` row is the owed one too.
+static void rearmEdge(AcabDeviceType type, const uint8_t key[6], uint32_t bucket, bool isNew) {
     portENTER_CRITICAL(&gDedupMux);
-    if (DedupEntry* e = dedupLookup(type, key, bucket)) e->pendingNew = true;
+    if (DedupEntry* e = dedupLookup(type, key, bucket)) (isNew ? e->pendingNew : e->owed) = true;
     portEXIT_CRITICAL(&gDedupMux);
 }
 
@@ -396,6 +398,7 @@ static DedupEntry* dedupFind(AcabDeviceType type, const uint8_t mac[6], uint32_t
     slot->loggedGen = 0;   // a reused slot re-arms capture for the new device
     slot->alerted = false; // and re-arms the tracker dwell gate
     slot->pendingNew = false;   // count 0 already reads as new; a stale re-arm must not carry over
+    slot->owed = false;
     slot->hnext = gDedupBucket[bucket];                 // link at the head of its bucket
     gDedupBucket[bucket] = (int16_t)idx;
     return slot;
@@ -528,14 +531,15 @@ static void sinkTask(void*) {
 // them saturates the single BLE link and starves the inbound config-write path,
 // so the app can't even turn the mode back off and the board looks locked up.
 // Let a nearby device through only on its isNew edge (first sighting or a
-// dedup-window refresh) and cap the burst rate, leaving the link headroom for
-// commands. Real detections (Flock/drone/Axon/...) are rare and never gated.
+// dedup-window refresh) or when the phone is owed it (acabScannerOweFirehoseRows),
+// and cap the burst rate, leaving the link headroom for commands. Real detections
+// (Flock/drone/Axon/...) are rare and never gated.
 #define ACAB_DESERT_MAX_NOTIFY_PER_SEC 20
 static portMUX_TYPE gDesertMux = portMUX_INITIALIZER_UNLOCKED;
 // Shared notify token bucket for the per-frame firehoses (Desert's every-advert path and the
-// netcam opt-in's every-data-frame path). Repeat sightings never notify; new ones are capped.
-static bool desertNotifyAllowed(bool isNew, uint32_t now) {
-    if (!isNew) return false;   // repeat sighting inside the dedup window: don't stream it
+// netcam opt-in's every-data-frame path). `due` = new or owed: those are capped, the rest dropped.
+static bool desertNotifyAllowed(bool due, uint32_t now) {
+    if (!due) return false;   // repeat sighting inside the dedup window: don't stream it
     static uint32_t windowStart = 0;
     static uint16_t inWindow = 0;
     bool allow;
@@ -617,10 +621,12 @@ static void handleDetection(AcabDetection& d) {
 
     portENTER_CRITICAL(&gDedupMux);
     DedupEntry* e = dedupFind(d.type, key, bucket, now);
-    // pendingNew: an earlier sighting's `new` edge never reached the sink (rearmNewEdge), so this
+    // pendingNew: an earlier sighting's `new` edge never reached the sink (rearmEdge), so this
     // sighting carries it. Consumed here, under the lock, whatever the tracker gate below decides.
     isNew = (e->count == 0) || (now - e->lastSeen > DEDUP_WINDOW_MS) || e->pendingNew;
     e->pendingNew = false;
+    const bool owed = e->owed;   // consumed and re-armed alike, but never sets isNew, so it is silent
+    e->owed = false;
     if (e->count == 0) e->firstSeen = now;
     e->lastSeen = now;
     if (e->count < 0xFFFF) e->count++;
@@ -770,9 +776,10 @@ static void handleDetection(AcabDetection& d) {
     // filter to DATA frames and classifies EVERY delivered one, so a single streaming IP camera
     // produced one detection + one BLE notify per frame, orders of magnitude more than any
     // advert-based source. desertNotifyAllowed is the right gate for both: it drops repeat
-    // sightings inside the dedup window outright and caps new ones at ACAB_DESERT_MAX_NOTIFY_PER_SEC.
-    // A netcam loses nothing by it, since its OUI and vendor label are identical on every frame,
-    // and the dedup window still lets it refresh (so the closest-approach pin keeps improving).
+    // sightings inside the dedup window outright and caps the rest at ACAB_DESERT_MAX_NOTIFY_PER_SEC.
+    // A device that never goes quiet never leaves the dedup window, so its one row must not be
+    // wasted: a capped or refused row is re-armed below, and the whole table is owed to a phone that
+    // starts listening (acabScannerOweFirehoseRows).
     // Buffering is deliberately NOT gated: a throttled netcam still records to the offline log.
     // The one exception is the finder's focused MAC ({"focus"}, focus_gate.h): its repeats get
     // through at ACAB_FOCUS_MIN_GAP_US, as new:false rows, so they stay silent (alertsSignal), print
@@ -781,22 +788,23 @@ static void handleDetection(AcabDetection& d) {
     // one also feeds the focus's channel pin.
     bool firehose = (d.type == ACAB_NEARBY_DEVICE || d.type == ACAB_NETCAM);
     const bool focused = firehose && focusNotifyAllowed(d);
-    bool deliver = !firehose || desertNotifyAllowed(isNew, now) || focused;
+    bool deliver = !firehose || desertNotifyAllowed(isNew || owed, now) || focused;
 
     // Hand off to the sink task: it (not this radio path) does the det_log flash write
     // (PERF-2) and calls the firmware sink. Only queue when there is something to do.
+    bool sent = false;
     if (gSinkQ && (deliver || shouldBuffer)) {
         SinkItem it{d, isNew, deliver, shouldBuffer, bufGps, claim};
         // ZERO WAIT, for every item. This runs on the Wi-Fi driver task, the NimBLE host task or
         // the loop task (file header), and buffer-bearing items used to block here for 10 ms while
         // the sink was mid flash-erase: 802.11 RX buffers dropped and GATT writes waited on a
         // flash erase. A drop is cheap instead: the claim rolls back (so the device buffers on its
-        // next sighting) and the `new` edge re-arms (so a first-sighting alert is not spent on a
-        // notify that never left). The two firehoses are admitted only while the queue keeps
+        // next sighting) and the `new` edge re-arms below (so a first-sighting alert is not spent on
+        // a notify that never left). The two firehoses are admitted only while the queue keeps
         // ACAB_SINK_Q_RESERVE slots free, so a Desert or netcam burst cannot fill the queue under
         // a Flock, drone or body cam.
         const bool admit = !firehose || acabSinkAdmitsFirehose(uxQueueSpacesAvailable(gSinkQ));
-        const bool sent  = admit && xQueueSend(gSinkQ, &it, 0) == pdTRUE;
+        sent = admit && xQueueSend(gSinkQ, &it, 0) == pdTRUE;
         if (!sent) {
             (firehose ? gSinkDropFirehose : gSinkDropSignature)++;
             // Undo the claim so this device buffers again later in this same capture generation,
@@ -806,9 +814,10 @@ static void handleDetection(AcabDetection& d) {
             // time; there is no AcabDetection in its scope, so reaching for d.mac (the shipped
             // bug, which made the rollback a no-op for every Remote ID drone) is a compile error.
             if (shouldBuffer) rollbackBufferClaim(claim);
-            if (isNew) rearmNewEdge(d.type, key, bucket);
         }
     }
+    // Held back by the cap or refused by the queue: the next sighting tries again.
+    if ((isNew || owed) && !(deliver && sent)) rearmEdge(d.type, key, bucket, isNew);
 }
 
 // ---------------------------------------------------------------------------
@@ -2015,6 +2024,12 @@ bool acabScannerReArmCapture(volatile bool* ownerCaptureBlocked) {
     }
     portEXIT_CRITICAL(&gDedupMux);
     return published;
+}
+
+void acabScannerOweFirehoseRows() {
+    portENTER_CRITICAL(&gDedupMux);   // one store per entry, less than dedupFind's scan for a new device
+    for (DedupEntry& e : gDedup) e.owed = true;   // the other types ignore it: every sighting delivers
+    portEXIT_CRITICAL(&gDedupMux);
 }
 
 // Single-writer discipline for the co-processor UART line stream. gCmdSink lines are emitted

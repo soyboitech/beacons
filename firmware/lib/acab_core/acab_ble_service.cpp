@@ -1353,6 +1353,11 @@ class CfgCb : public NimBLECharacteristicCallbacks {
         }
         if (doc["epoch"].is<uint32_t>()) detLogSetEpoch(doc["epoch"].as<uint32_t>());
         if (doc["sync"].is<uint32_t>()) {
+            // The app is listening by now: both apps write sync only after their Detections subscribe
+            // succeeds. Authentication is too early, and so is onSubscribe: NimBLE restores a bonded
+            // phone's CCCD as the link encrypts, then reports nothing when the app writes the same
+            // value.
+            acabScannerOweFirehoseRows();
             // seq values restart after a clear. Missing/invalid syncgen therefore means legacy or
             // unknown state and intentionally requests the full retained window; only an exact
             // durable generation match is allowed to resume at the supplied cursor.

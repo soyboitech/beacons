@@ -270,10 +270,10 @@ int main() {
     chk("the reserve keeps 8 of the 32 slots for signature types", ACAB_SINK_Q_RESERVE == 8, true);
 
     // ---- acab_scanner.cpp wiring (source pins) ------------------------------------------------
-    // acab_scanner.cpp is not host-compiled, so the statements that wire these decisions in are
-    // pinned in its source text, line comments stripped and whitespace collapsed. A pin is the
-    // WHOLE statement, not a substring of it: a substring pin passed with the type term commented
-    // out or with an `|| ...` added beside it.
+    // test_acab_scanner.cpp runs handleDetection and sinkTask for the rows they lose or repeat. The
+    // other statements that wire these decisions in are pinned in the source text, line comments
+    // stripped and whitespace collapsed. A pin is the WHOLE statement, not a substring of it: a
+    // substring pin passed with the type term commented out or with an `|| ...` added beside it.
     printf("\n  -- acab_scanner.cpp wiring (source pins) --\n");
     {
         std::string src;
@@ -319,17 +319,19 @@ int main() {
                 "const bool admit = !firehose || acabSinkAdmitsFirehose(uxQueueSpacesAvailable(gSinkQ));",
             true);
         chk("the sink send never waits (timeout 0 on every item)",
-            stmt("const bool sent =") == "const bool sent = admit && xQueueSend(gSinkQ, &it, 0) == pdTRUE;",
+            stmt("sent = admit") == "sent = admit && xQueueSend(gSinkQ, &it, 0) == pdTRUE;",
             true);
         chk("a refused item is counted, releases its claim and re-arms its new edge",
             has("if (!sent) { (firehose ? gSinkDropFirehose : gSinkDropSignature)++; "
-                "if (shouldBuffer) rollbackBufferClaim(claim); if (isNew) rearmNewEdge(d.type, key, bucket); }"),
+                "if (shouldBuffer) rollbackBufferClaim(claim); } } "
+                "if ((isNew || owed) && !(deliver && sent)) rearmEdge(d.type, key, bucket, isNew); }"),
             true);
         chk("a re-armed new edge fires on the next sighting and is consumed there",
             has("isNew = (e->count == 0) || (now - e->lastSeen > DEDUP_WINDOW_MS) || e->pendingNew; "
                 "e->pendingNew = false;"), true);
         chk("a reused dedup slot does not inherit a pending new edge",
-            has("slot->alerted = false; slot->pendingNew = false; slot->hnext = gDedupBucket[bucket];"), true);
+            has("slot->alerted = false; slot->pendingNew = false; slot->owed = false; "
+                "slot->hnext = gDedupBucket[bucket];"), true);
 
         // Eviction order is acabDedupEvictRank (dedup_evict.h, its own suite); this pins that
         // dedupFind compares the rank first and elapsed age second.

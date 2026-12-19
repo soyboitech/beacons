@@ -1,8 +1,7 @@
 // Host regression test for the dedup eviction tenure tiers (dedup_evict.h).
 //
-// dedupFind in acab_scanner.cpp is never host-compiled, so the ORDER is pinned here: nearby devices
-// leave the table first, then trackers, then (by age alone) everything that carries a signature. The
-// bug this guards is the old flat LRU, under which a crowd of rotating tracker keys evicted a real
+// No suite fills dedupFind's table, so the ORDER is pinned here: nearby devices leave the table
+// first, then trackers, then (by age alone) everything that carries a signature. The bug this guards is the old flat LRU, under which a crowd of rotating tracker keys evicted a real
 // camera between its sightings and re-admitted every tracker before its 60 s dwell completed.
 // test_sink_claim.cpp pins that dedupFind actually compares acabDedupEvictRank.
 #include "../../lib/acab_core/dedup_evict.h"

@@ -433,6 +433,11 @@ func placeRuleSuppressesAlerts(_ status: MuteRuleStatus) -> Bool {
     status == .active || status == .currentLocationRequired
 }
 
+/// May this sighting buzz the phone in the vibrate alert mode? Not a nearby device the board already
+/// knew: at every connect the board sends each of those once, as a `new:false` row, and a phone in
+/// Desert mode buzzed for all of them. TWIN: sightingMayBuzzPhone in AcabBleManager.kt.
+func sightingMayBuzzPhone(type: DeviceType, isNew: Bool) -> Bool { type != .nearbyDevice || isNew }
+
 /// "Heard recently enough to count as nearby now": the ONE iOS owner of that window. It is the
 /// default for lastSeenIsNearby (Live Mode, through liveRowIsNearby), lastSeenIsStale (Status, in
 /// DashboardPresentation) and BLEManager.isStale(for:olderThan:asOf:) (the dossier's SIGNAL
@@ -7699,7 +7704,8 @@ final class BLEManager: NSObject, ObservableObject {
         // The same rule as the gate above, over the alert set: a current star outranks it.
         let alertsHeld = !activeProjectionIncludes(d, watched: watchedMacSet,
                                                    activeIgnored: alertSuppressedMacSet)
-        if !d.isHistory, !alertsHeld, alertMode == .vibrate, hapticDue(d.alertKey) { alertHaptic(for: d.type) }
+        if !d.isHistory, !alertsHeld, alertMode == .vibrate, sightingMayBuzzPhone(type: d.type, isNew: d.isNew),
+           hapticDue(d.alertKey) { alertHaptic(for: d.type) }
         // Phone notification, per category, opt-in. Deliberately INDEPENDENT of alertMode: that
         // governs the board's buzzer, and choosing a silent board is not the same as choosing a
         // silent phone. Ignored devices never reach here (dropped above), so one cannot notify,

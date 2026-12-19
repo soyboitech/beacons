@@ -147,7 +147,7 @@ int main() {
             scanner.find("const bool focused = firehose && focusNotifyAllowed(d);") != std::string::npos,
             true);
         chk("handleDetection's deliver line takes the focus verdict",
-            scanner.find("bool deliver = !firehose || desertNotifyAllowed(isNew, now) || focused;")
+            scanner.find("bool deliver = !firehose || desertNotifyAllowed(isNew || owed, now) || focused;")
                 != std::string::npos, true);
         const size_t hop = scanner.find("static void wifiHopTask(void*)");
         const size_t pin = hop == std::string::npos ? hop

@@ -140,6 +140,16 @@ final class MuteAndNearbyPolicyTests: XCTestCase {
             home, now: now, here: CLLocation(latitude: 37.01, longitude: -122.0))))
     }
 
+    /// Connecting in Desert mode must not buzz for every device the board already knew. Every other
+    /// category, network cameras included, buzzes on a repeat sighting too: the cooldown is its gate.
+    /// TWIN: android MuteAndNearbyPolicyTest.aNearbyDeviceTheBoardAlreadyKnewDoesNotBuzz.
+    func testANearbyDeviceTheBoardAlreadyKnewDoesNotBuzz() {
+        XCTAssertFalse(sightingMayBuzzPhone(type: .nearbyDevice, isNew: false))
+        XCTAssertTrue(sightingMayBuzzPhone(type: .nearbyDevice, isNew: true))
+        XCTAssertTrue(sightingMayBuzzPhone(type: .networkCamera, isNew: false))
+        XCTAssertTrue(sightingMayBuzzPhone(type: .watched, isNew: false))
+    }
+
     func testBoardListReconcilesFailedNonemptyWritesWithoutAuthorizingEmptyPhone() {
         XCTAssertEqual(boardListSyncAction(
             localCount: 2, boardCount: 1, clearPending: false), .pushList)

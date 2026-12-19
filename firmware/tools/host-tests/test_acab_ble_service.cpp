@@ -790,6 +790,11 @@ int main() {
                std::string::npos &&
            flat.find("AcabLinkActionSlot::nrfDfu, nrfDfuStillAuthorized, action, context);") !=
                std::string::npos);
+        // The rest of this rule runs in test_acab_scanner.cpp; only its trigger lives here.
+        ok("a phone's sync, and nothing earlier, marks the firehose rows it is owed",
+           flat.find("if (doc[\"sync\"].is<uint32_t>()) { acabScannerOweFirehoseRows();") !=
+               std::string::npos &&
+           countOf(flat, "acabScannerOweFirehoseRows(") == 1);
         // A warm reboot (OTA, panic, watchdog) must leave the window closed, so each main opens it
         // exactly once and only in its physical-start branch, decided by acabPhysicalStart. The same
         // decision, minus the bench override, is what det_log counts toward the seizure auto-wipe.

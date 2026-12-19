@@ -2,9 +2,10 @@
  * ACAB - finder focus gate (pure, no platform deps).
  *
  * The two per-frame firehoses (a Desert nearby device, a network camera) reach the app only on
- * their `new` edge: desertNotifyAllowed (acab_scanner.cpp) drops every repeat inside the 60 s dedup
- * window. That is right for a crowd and wrong for the one device a user is walking down with the
- * app's full-screen finder, whose live number would freeze on the first sighting.
+ * their `new` edge and once after each {"sync"}: desertNotifyAllowed (acab_scanner.cpp) drops every
+ * other repeat inside the 60 s dedup window. That is right for a crowd and wrong for the one device
+ * a user is walking down with the app's full-screen finder, whose live number would freeze on the
+ * first sighting.
  *
  * {"focus":"<mac>"} names that one device. Its repeat sightings then pass the gate, at most one per
  * ACAB_FOCUS_MIN_GAP_US, until {"focus":""}, a disconnect, or ACAB_FOCUS_TIMEOUT_US with no

@@ -94,8 +94,7 @@ struct AcabSinkClaim {
 };
 
 /// The dedup table, injected. Production passes the real table; the host tests pass a fake, which
-/// is the only way to drive the claim -> enqueue -> failed-enqueue -> rollback sequence off-target
-/// (acab_scanner.cpp needs Arduino, NimBLE, WiFi and FreeRTOS and cannot be host-compiled).
+/// is how they drive the claim -> enqueue -> failed-enqueue -> rollback sequence off-target.
 struct AcabClaimTable {
     /// Look up by (type, key, bucket). LOOKUP ONLY - it must not create or evict, or a failure
     /// path would mutate the table just by looking. Returns false on a miss.

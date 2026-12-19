@@ -1689,6 +1689,12 @@ enum class MuteRuleStatus {
 internal fun placeRuleSuppressesAlerts(status: MuteRuleStatus): Boolean =
     status == MuteRuleStatus.ACTIVE || status == MuteRuleStatus.CURRENT_LOCATION_REQUIRED
 
+/** May this sighting buzz the phone in the vibrate alert mode? Not a nearby device the board already
+ *  knew: at every connect the board sends each of those once, as a `new:false` row, and a phone in
+ *  Desert mode buzzed for all of them. TWIN: sightingMayBuzzPhone in BLEManager.swift. */
+internal fun sightingMayBuzzPhone(type: DeviceType, isNew: Boolean): Boolean =
+    type != DeviceType.NEARBY_DEVICE || isNew
+
 /** Why [AcabBleManager.ignoreDevice] refused, in its own guard order, so the mute sheet can say
  *  the one sentence that helps. Shared with iOS (MuteRefusal in BLEManager.swift), plus
  *  SAVE_FAILED, Android only: commitManagedLists can refuse (lists still loading, or a sealed write
@@ -6395,7 +6401,8 @@ class AcabBleManager(private val context: Context) {
         // buzz suppressed by DND must not start the cooldown that suppressed it.
         // A device with a saved place rule stays quiet on this phone while that rule is active OR
         // waiting on a qualifying fix (placeRuleSuppressesAlerts); its row still files and shows.
-        if (_alertMode.value == AlertMode.VIBRATE && !focusSuppressed() && !placeRuleMutesAlerts(d) &&
+        if (_alertMode.value == AlertMode.VIBRATE && sightingMayBuzzPhone(d.type, d.isNew) &&
+            !focusSuppressed() && !placeRuleMutesAlerts(d) &&
             hapticDue(d.alertKey)) alertHaptic(d.type)   // buzz past the per-device cooldown, unless DND/Focus is on
         // Phone notification, per category, opt-in. INDEPENDENT of alertMode: that governs the
         // board buzzer, and a silent board is not a silent phone. Ignored devices are dropped
