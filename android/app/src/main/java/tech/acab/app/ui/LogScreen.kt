@@ -772,8 +772,7 @@ fun LogScreen(
     }
 
     // Built off the LIVE store (iOS parity): while paused only the ROWS freeze. newIdSet reads the
-    // watermark, so it keys here; the per-row isNewSinceWatermark would take storeLock once per
-    // row, newIdSet is ONE take.
+    // watermark, so it keys here.
     val tallies = remember(detections, watermark, watchedMacs) {
         LogTallies(newIds = ble.newIdSet(detections), watchedCount = watchedDetectionCount(detections, watchedMacs))
     }
