@@ -115,7 +115,7 @@
         {
           "id": "q-desertcap",
           "q": "Does desert mode cap how much it logs?",
-          "a": "yes. the app keeps up to 5,000 detections, the same limit as in normal mode. export anything you need to keep before a long session.\n\nwhen the Log is full, new detections replace older ones. desert mode's nearby devices go first, then the oldest detections, and watched devices last. in a sudden flood of detections, some of the new ones go before your older ones, to protect what you already recorded.\n\nthe offline buffer doesn't record desert mode's nearby devices, and it can't bring back rows the Log has removed."
+          "a": "yes. the app keeps up to 10,000 detections, the same limit as in normal mode. export anything you need to keep before a long session.\n\nwhen the Log is full, new detections replace older ones. desert mode's nearby devices go first, then the oldest detections, and watched devices last. in a sudden flood of detections, some of the new ones go before your older ones, to protect what you already recorded.\n\nthe offline buffer doesn't record desert mode's nearby devices, and it can't bring back rows the Log has removed."
         },
         {
           "id": "q-log-tools",

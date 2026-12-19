@@ -935,7 +935,7 @@ func liveRowIsNearby(_ lastSeen: Date?, now: Date, isDemoMode: Bool) -> Bool {
 /// time, not a permanent bypass. Only the current watchlist outranks a current mute.
 /// Both tests are Detection.isListed(in:), so a row with an id is judged by that id as well as by
 /// its address. publishDetections, recomputeLiveCounts and the widget summary run this up to the
-/// 5,000-row cap on main: it reads only strings Detection stored at decode and allocates nothing.
+/// liveFeedCap rows on main: it reads only strings Detection stored at decode and allocates nothing.
 /// TWIN: activeProjectionIncludes in AcabBleManager.kt.
 func activeProjectionIncludes(_ d: Detection, watched: ListEntries,
                               activeIgnored: ListEntries) -> Bool {
@@ -2847,7 +2847,7 @@ final class BLEManager: NSObject, ObservableObject {
     // Live-feed performance. A Desert-mode firehose can fire detection notifies far
     // faster than SwiftUI can diff a list, so we (1) cap the published array at the
     // most-recent `liveFeedCap` rows and (2) coalesce republishes to a few Hz.
-    private let liveFeedCap = 5000                 // most-recent rows kept (map + list + backing store). High enough to just keep logging through any real session (~5MB); still bounded so a marathon Desert firehose can't exhaust memory. Past the cap, rows leave by storeEvictionVictims.
+    private let liveFeedCap = 10_000               // most-recent rows kept (map + list + backing store). High enough to just keep logging through any real session (~4MB); TWIN: Android STORE_CAP and FEED_CAP, and the Help text states the number. Still bounded so a marathon Desert firehose can't exhaust memory. Past the cap, rows leave by storeEvictionVictims.
     private var publishTimer: Timer?               // pending coalesced republish
     private var muteExpiryTimer: Timer?
     /// O(1) lookup used by every incoming detection and every rendered log row. Rebuilt only when
@@ -2888,7 +2888,9 @@ final class BLEManager: NSObject, ObservableObject {
     private var protectedLoadRetryTimer: Timer?
     #endif
     private var lastPublish = Date.distantPast     // when we last pushed to @Published
-    private let publishInterval: TimeInterval = 0.3   // ~3 Hz ceiling on UI updates
+    // ~3 Hz ceiling on UI updates. Above 5,000 rows half that: each pass costs about twice as much
+    // (measured on an iPhone 17 Pro). TWIN: schedulePublish in AcabBleManager.kt.
+    private var publishInterval: TimeInterval { store.count > 5_000 ? 0.6 : 0.3 }
     // Backgrounded, nothing is on screen, yet every publish still re-renders the mounted SwiftUI
     // tabs (Log sections, Dashboard snapshot, Map annotations). At the Desert-mode store cap that
     // held the main thread at 82-96% CPU, and iOS killed the app five times on 2026-11-14
@@ -4226,7 +4228,7 @@ final class BLEManager: NSObject, ObservableObject {
     private let widgetReloadMinGap: TimeInterval = 30
     // Sample cadence for the recompute itself, which is a separate problem from the reload budget
     // above. publishDetections used to call it at the ~3 Hz publish ceiling (publishInterval 0.3 s),
-    // so a store at the liveFeedCap of 5000 rows paid the whole today-walk three times a second on
+    // so a store of 5,000 rows (the cap then) paid the whole today-walk three times a second on
     // main for a glance that reloads at most twice a minute. Android samples its own recompute the
     // same way and at the same 2 s (WIDGET_SAMPLE_MS, driving the collector in
     // AcabBleManager.startWidgetFeed) so a Desert-mode firehose cannot thrash cross-process
@@ -5750,7 +5752,7 @@ final class BLEManager: NSObject, ObservableObject {
 
     /// Build the log CSV and write it to a temp file for the share sheet, then hand the
     /// URL (nil on failure) to `completion` on the main thread. Snapshot on main,
-    /// format + write off-main: string-formatting up to 5000 rows synchronously in the
+    /// format + write off-main: string-formatting up to liveFeedCap rows synchronously in the
     /// button action froze the UI for hundreds of ms right at the export tap, the same
     /// stall persistDetections() already had fixed for the checkpoint path.
     /// Export formats. CSV is the evidence file; GPX is for a mapping app (see buildGPX for the
@@ -7228,7 +7230,7 @@ final class BLEManager: NSObject, ObservableObject {
         let loadToken = persistedDetectionLoadGate.beginLoad()
         persistedLoadPendingToken = loadToken   // checkpoints wait for this load (persistDetections)
         // Decode + sort OFF the main thread, then populate the store back ON it. The file holds about
-        // liveFeedCap (5000) rows / ~5MB (a checkpoint can overshoot until the next publish; see
+        // liveFeedCap rows / ~4MB (a checkpoint can overshoot until the next publish; see
         // NO CAP HERE below), so doing this inline in init() on the main thread is a
         // launch-watchdog (0x8badf00d) risk on a full log - Android already runs it off-main. CB is
         // created queue: nil (every callback lands on main), so applying the rows back on main keeps
@@ -8046,7 +8048,7 @@ final class BLEManager: NSObject, ObservableObject {
             if lastGoodSeq < .max, s == lastGoodSeq + 1 { lastGoodSeq = s }
             if s > histHighestSeq { histHighestSeq = s }
         }
-        // Batch the disk write: persisting the whole (up to 5000-row) store on EVERY replayed record
+        // Batch the disk write: persisting the whole (up to liveFeedCap-row) store on EVERY replayed record
         // jams the main thread on a big drain. Checkpoint every ~200 instead; handleHistEnd does the
         // final persist, and a re-drained record is idempotent by id, so a crash mid-drain loses nothing.
         // The persisted resume cursor rides the SAME checkpoint (see checkpointHistory) so it can

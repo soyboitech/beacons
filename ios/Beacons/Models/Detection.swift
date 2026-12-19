@@ -383,7 +383,7 @@ struct Detection: Identifiable, Equatable {
 
     /// `mac` lowercased, STORED for the same reason as `id`. The watchlist and mute sets are keyed
     /// on lowercased MACs, so every projection test needs this form: publishDetections and
-    /// recomputeLiveCounts both walk up to the 5,000-row cap at the ~3 Hz publish cadence (and the
+    /// recomputeLiveCounts both walk up to liveFeedCap rows on every publish (and the
     /// widget summary walks today's rows on its own sample), and each was allocating its own
     /// throwaway String per row per pass. Computed once in init(from:); derived from `mac`, so it
     /// is not a wire key and not encoded.

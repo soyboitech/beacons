@@ -530,6 +530,28 @@ def _battery_advice_rows():
 
 SHARED_CONSTANTS = (
     {
+        "what": "most rows the log keeps",
+        "kind": "string",
+        "why": "both phones and the Help text (one shared file, checked above) promise one number",
+        "ios": (IOS_BLE_MANAGER, r"private\s+let\s+liveFeedCap\s*=\s*([\d_]+)"),
+        "android": (AND_BLE_MANAGER, r"private\s+const\s+val\s+STORE_CAP\s*=\s*([\d_]+)"),
+    },
+    {
+        "what": "most rows the Android screens show",
+        "kind": "string",
+        "why": "a screen limit below the stored one would hide rows the Help text says are kept",
+        "ios": (IOS_BLE_MANAGER, r"private\s+let\s+liveFeedCap\s*=\s*([\d_]+)"),
+        "android": (AND_BLE_MANAGER, r"private\s+const\s+val\s+FEED_CAP\s*=\s*([\d_]+)"),
+    },
+    {
+        "what": "log limit in the Help text",
+        "kind": "string",
+        "why": "the Help answer states the limit as a number",
+        "ios": (IOS_BLE_MANAGER, r"private\s+let\s+liveFeedCap\s*=\s*([\d_]+)"),
+        "android": (AND_FAQ, r"keeps up to ([\d,]+) detections"),
+        "scale": {"ios": 1, "android": 1},
+    },
+    {
         "what": "detection CSV columns",
         "kind": "list",
         "why": "the redaction policy names these columns as STRINGS, so a rename on one platform"
@@ -2290,11 +2312,11 @@ def _pinned_constant(rel, pattern, kind):
 
 
 def _scaled(value, factor):
-    """`value` as written (digits, an optional point, `_` separators) times `factor`, as an exact
+    """`value` as written (digits, an optional point, `_` or `,` separators) times `factor`, as an exact
     number string, or None when it is not a plain number."""
-    if not re.fullmatch(r"[0-9][0-9_]*(?:\.[0-9_]+)?", value):
+    if not re.fullmatch(r"[0-9][0-9_,]*(?:\.[0-9_]+)?", value):
         return None
-    return str(fractions.Fraction(value.replace("_", "")) * factor)
+    return str(fractions.Fraction(value.replace("_", "").replace(",", "")) * factor)
 
 
 def check_shared_constants():
