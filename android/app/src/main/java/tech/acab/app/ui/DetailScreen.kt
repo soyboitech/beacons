@@ -235,9 +235,9 @@ fun DetailScreen(
     val timeRev by ble.timeBasisRev.collectAsState()
     val timeBasis = remember(d.id, timeRev) { ble.timeBasis(d.id) }
     // The reconstructed / bracketed / unknown line, or null when the stamp is a plain clock
-    // reading and the existing relative age is the honest thing to show.
+    // reading and the clock time with its relative age is the honest thing to show.
     val firstSeenText = timeBasis.primaryText()
-        ?: if (approxFirst) APPROX_TIME else relativeAgo(firstSeen, nowMs)
+        ?: if (approxFirst) APPROX_TIME else clockAndAgo(firstSeen, relativeAgo(firstSeen, nowMs), nowMs)
     val watchedList by ble.watched.collectAsState()
     val isWatched = watchedList.any { it.covers(d) }
     val ignoredList by ble.ignored.collectAsState()
@@ -585,8 +585,8 @@ fun DetailScreen(
                         when {
                             ble.isApproxTime(lastSeen) -> APPROX_TIME
                             timeBasis is TimeBasis.Reconstructed && lastSeen == firstSeen ->
-                                "${relativeAgo(lastSeen, nowMs)} · reconstructed"
-                            else -> relativeAgo(lastSeen, nowMs)
+                                "~${clockAndAgo(lastSeen, relativeAgo(lastSeen, nowMs), nowMs)} · reconstructed"
+                            else -> clockAndAgo(lastSeen, relativeAgo(lastSeen, nowMs), nowMs)
                         }
                     })
                     // A probe request names the network it wants, not itself.
@@ -2315,6 +2315,11 @@ private fun nodeName(mac: String): String {
  *  the row itself can never drift apart. (APPROX_TIME and the rest of the time copy live in
  *  Components.kt now, shared with the log rows.) */
 private const val FIRST_SEEN_LABEL = "First seen"
+
+/** "14:32:07 · 4m ago": a measured First or Last seen, its clock time before its age. TWIN: iOS
+ *  DetectionDetailView.timeValue. */
+internal fun clockAndAgo(ms: Long?, ago: String, nowMs: Long): String =
+    if (ms == null) ago else "${instantText(ms, nowMs)} · $ago"
 
 /** Short "ago" string like "now", "12s ago", "4m ago", "1h ago", "3d ago", or a dash if we don't
  *  know the time. Pure in ([ms], [nowMs]): the body reads no clock. Every dossier call passes the

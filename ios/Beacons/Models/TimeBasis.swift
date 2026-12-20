@@ -89,9 +89,11 @@ enum TimeBasisCopy {
         return f
     }
 
-    /// "14:32:07" for a same-week stamp, "Mar 4, 14:32:07" once it's older than that.
-    static func instant(_ date: Date) -> String {
-        fixed(isRecent(date) ? "HH:mm:ss" : "MMM d, HH:mm:ss").string(from: date)
+    /// "14:32:07" today, "Tue 14:32:07" within the last six days, "Mar 4, 14:32:07" past that: a
+    /// bare clock on another day would read as today's. TWIN: Android instantText in Components.kt.
+    static func instant(_ date: Date, now: Date = Date()) -> String {
+        fixed(Calendar.current.isDate(date, inSameDayAs: now) ? "HH:mm:ss"
+              : isRecent(date, now: now) ? "EEE HH:mm:ss" : "MMM d, HH:mm:ss").string(from: date)
     }
 
     /// Bracket endpoints are coarser than an instant on purpose: a bound is not a measurement,
@@ -128,7 +130,7 @@ enum TimeBasisCopy {
     static func value(for basis: TimeBasis, stamp: Date?) -> String {
         switch basis {
         case .exact:
-            return stamp.map(instant) ?? "-"
+            return stamp.map { instant($0) } ?? "-"
         case .reconstructed:
             // The tilde is the dense-list shorthand for "derived"; the note below spells it out.
             return stamp.map { "~\(instant($0))" } ?? "-"
@@ -169,8 +171,8 @@ enum TimeBasisCopy {
 
     /// Within the last six days, a weekday plus a time is unambiguous and much easier to read
     /// than a full date. Past that it isn't, so the date comes back.
-    private static func isRecent(_ date: Date) -> Bool {
-        let age = Date().timeIntervalSince(date)
+    private static func isRecent(_ date: Date, now: Date = Date()) -> Bool {
+        let age = now.timeIntervalSince(date)
         return age >= 0 && age < 6 * 86_400
     }
 }

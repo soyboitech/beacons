@@ -147,6 +147,7 @@ import tech.acab.app.ui.theme.telemetry
 import java.io.File
 import java.text.Normalizer
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -1123,6 +1124,8 @@ fun LogScreen(
                                     isLast = index == shown.lastIndex,
                                     highlighted = selectedId != null && d.id == selectedId,
                                     timeBasis = timeBases[d.id],
+                                    stampMs = stamps[d.id],
+                                    today = today,
                                     muteRevision = muteRevision,
                                     ble = ble,
                                     selectMode = selectMode,
@@ -1156,6 +1159,8 @@ fun LogScreen(
                                         isLast = index == rows.lastIndex,
                                         highlighted = selectedId != null && d.id == selectedId,
                                         timeBasis = timeBases[d.id],
+                                        stampMs = stamps[d.id],
+                                        today = today,
                                         muteRevision = muteRevision,
                                         ble = ble,
                                         selectMode = selectMode,
@@ -1569,6 +1574,8 @@ private fun LogListRow(
     isLast: Boolean,
     highlighted: Boolean,
     timeBasis: TimeBasis?,
+    stampMs: Long?,
+    today: LocalDate,
     muteRevision: Int,
     ble: AcabBleManager,
     selectMode: Boolean,
@@ -1578,8 +1585,10 @@ private fun LogListRow(
 ) {
     val muted = remember(d.id, d.mac, muteRevision) { ble.isMutedForProjection(d) }
     val overline = remember(d.offline, muted, timeBasis) { logRowOverline(d.offline, muted, timeBasis) }
+    // [today] is a key because the line leaves the day out only while it is today's.
+    val time = remember(stampMs, d.offline, timeBasis, today) { logRowTime(stampMs, d.offline, timeBasis) }
     PanelSegment(isFirst, isLast, highlighted) {
-        DetectionRow(d, overline, selectMode, wide, checked, muted, isLast, onClick = { onRowClick(d) })
+        DetectionRow(d, overline, time, selectMode, wide, checked, muted, isLast, onClick = { onRowClick(d) })
     }
 }
 
@@ -1645,6 +1654,7 @@ internal fun logRowStateDescription(selectMode: Boolean, checked: Boolean, muted
 private fun DetectionRow(
     d: Detection,
     overline: String?,
+    time: String?,
     selectMode: Boolean,
     wide: Boolean,
     checked: Boolean,
@@ -1664,7 +1674,7 @@ private fun DetectionRow(
         .semantics { if (stateText != null) stateDescription = stateText }
         .padding(horizontal = 8.dp, vertical = 8.dp)
     if (LocalDensity.current.fontScale >= DETECTION_ROW_STACK_FONT_SCALE) {
-        StackedDetectionRow(d, overline, selectMode, wide, checked, rowModifier)
+        StackedDetectionRow(d, overline, time, selectMode, wide, checked, rowModifier)
         // A stacked row is several lines tall with no card around it, so a rule between rows
         // says where one device ends and the next begins (the compact rows need none: each is
         // one line band). Outside the clickable node, so it is neither tapped nor spoken.
@@ -1691,6 +1701,7 @@ private fun DetectionRow(
             Text(d.titleName, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface)
             DetectionRowSupporting(d)
+            time?.let { DetectionRowTime(it) }
         }
         Spacer(Modifier.size(16.dp))
         DetectionRowSignal(d)
@@ -1710,6 +1721,7 @@ private fun DetectionRow(
 private fun StackedDetectionRow(
     d: Detection,
     overline: String?,
+    time: String?,
     selectMode: Boolean,
     wide: Boolean,
     checked: Boolean,
@@ -1733,7 +1745,29 @@ private fun StackedDetectionRow(
         Text(detectionRowSubtitle(d), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (d.confidence > 0) ConfidenceText(d.confidence)
+        time?.let { DetectionRowTime(it) }
     }
+}
+
+/** The Log row's time line: "last seen 14:32:07", with the day once it is not today, and "~" or a
+ *  range when the board's buffer left the time derived. [basis] is the FIRST-seen one, so it speaks
+ *  for the stamp only on an offline replay: a live row's stamp is this phone's clock (logSections).
+ *  null without a stamp. TWIN: iOS `logRowTime` in DetectionRow.swift. */
+internal fun logRowTime(stampMs: Long?, offline: Boolean, basis: TimeBasis?): String? {
+    if (stampMs == null) return null
+    val b = basis.takeIf { offline } ?: TimeBasis.Exact
+    val text = when {
+        b is TimeBasis.Reconstructed -> reconTimeText(stampMs)
+        b is TimeBasis.Exact && stampMs > AcabBleManager.HIST_PSEUDO_BASE -> instantText(stampMs)
+        else -> b.primaryText() ?: APPROX_TIME
+    }
+    return if (text == APPROX_TIME) text else "last seen $text"
+}
+
+@Composable
+private fun DetectionRowTime(time: String) {
+    Text(keepingMiddleDotsAttached(time), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Select-mode check. Decorative: the row itself is the checkbox and carries the checked state

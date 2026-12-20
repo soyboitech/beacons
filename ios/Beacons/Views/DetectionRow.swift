@@ -12,8 +12,17 @@ func logRowOverline(offline: Bool, muted: Bool, basis: TimeBasis) -> String? {
     return words.isEmpty ? nil : words.joined(separator: " \u{00B7} ")
 }
 
+/// The Log row's time line: "last seen 14:32:07", with the day once it is not today, and "~" or a
+/// range when the board's buffer left the time derived. `basis` is the LAST-seen one. nil without a
+/// stamp. TWIN: Android `logRowTime` in LogScreen.kt.
+func logRowTime(_ stamp: Date?, basis: TimeBasis) -> String? {
+    guard let stamp else { return nil }
+    let value = TimeBasisCopy.value(for: basis, stamp: stamp)
+    return value == TimeBasisCopy.unknownValue ? value : "last seen \(value)"
+}
+
 /// One Log row: category glyph, a provenance overline, the name, how it was seen with its
-/// confidence, and the current signal number. MapTabView's cluster sheet draws it too.
+/// confidence, when it was last seen, and the current signal number. MapTabView's cluster sheet draws it too.
 struct DetectionRow: View {
     let detection: Detection
     /// How honest the row's timestamp is. .exact adds no time word. Every caller passes the row's
@@ -22,6 +31,9 @@ struct DetectionRow: View {
     /// Active mute state is supplied only by the Log. Other call sites keep their active-surface
     /// presentation and default to false.
     var isMuted = false
+    /// logRowTime, supplied only by the Log. Text, not a Date: the day it leaves out is today's, so
+    /// the Log has to rebuild it when the day turns.
+    var time: String?
     private var d: Detection { detection }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -55,6 +67,7 @@ struct DetectionRow: View {
                 overlineText
                 titleText
                 supportingText
+                timeText
             }
             Spacer(minLength: 8)
             signalText
@@ -74,6 +87,7 @@ struct DetectionRow: View {
             titleText
             subtitleText
             confidenceText
+            timeText
             HStack {
                 Spacer()
                 signalText
@@ -138,6 +152,15 @@ struct DetectionRow: View {
                 .foregroundStyle(ACABTheme.dim)
                 .fixedSize()
                 .accessibilityLabel(confidenceSpoken)
+        }
+    }
+
+    @ViewBuilder private var timeText: some View {
+        if let time {
+            Text(verbatim: keepingMiddleDotsAttached(time))
+                .font(ACABTheme.font(.footnote, tabular: true))
+                .foregroundStyle(ACABTheme.dim)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

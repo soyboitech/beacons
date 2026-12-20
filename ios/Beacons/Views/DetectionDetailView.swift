@@ -1175,12 +1175,13 @@ struct DetectionDetailView: View {
                           note: sampleNow ? nil : TimeBasisCopy.note(for: basis))
     }
 
-    /// A live stamp keeps the relative "4m ago" the rest of the screen speaks in. Anything
-    /// derived switches to an absolute reading or a range, because "4m ago" quietly asserts a
+    /// A live stamp reads as its clock time and the relative "4m ago" the rest of the screen speaks
+    /// in. Anything derived has only its own reading or range, because "4m ago" quietly asserts a
     /// precision no reconstruction has.
     private func timeValue(_ basis: TimeBasis, _ date: Date?) -> String {
-        if case .exact = basis { return relativeAgo(date) }
-        return TimeBasisCopy.value(for: basis, stamp: date)
+        let value = TimeBasisCopy.value(for: basis, stamp: date)
+        if case .exact = basis { return "\(value) \u{00B7} \(relativeAgo(date))" }
+        return value
     }
 
     private var whyFlagged: some View {

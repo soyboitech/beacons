@@ -543,18 +543,28 @@ const val APPROX_TIME = "time unknown · offline buffer"
 /** Within the last six days, a weekday or bare clock reading is unambiguous and much easier
  *  to read than a full date. Past that it isn't, so the date comes back. The same window as
  *  iOS TimeBasisCopy.isRecent, so both platforms flip format on the same record. */
-private fun isRecentStamp(atMs: Long): Boolean {
-    val age = System.currentTimeMillis() - atMs
+private fun isRecentStamp(atMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean {
+    val age = nowMs - atMs
     return age >= 0 && age < 6 * 86_400_000L
 }
 
-/** Clock for a reconstructed stamp, e.g. "~14:32:07", or "~Mar 4, 14:32:07" once it's older
- *  than the recency window. The tilde is the dense shorthand for "derived"; the qualifier
- *  line under the value spells it out. Format mirrors iOS TimeBasisCopy.value. Locale.US
- *  pins the month names and 24-hour clock the way iOS's en_US_POSIX formatter does. */
-fun reconTimeText(atMs: Long): String =
-    "~" + DateTimeFormatter.ofPattern(if (isRecentStamp(atMs)) "HH:mm:ss" else "MMM d, HH:mm:ss", Locale.US)
-        .format(Instant.ofEpochMilli(atMs).atZone(ZoneId.systemDefault()))
+/** "14:32:07" today, "Tue 14:32:07" within the last six days, "Mar 4, 14:32:07" past that: a bare
+ *  clock on another day would read as today's. Locale.US pins the month names and 24-hour clock
+ *  the way iOS's en_US_POSIX formatter does. TWIN: iOS TimeBasisCopy.instant. */
+fun instantText(atMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val zone = ZoneId.systemDefault()
+    val at = Instant.ofEpochMilli(atMs).atZone(zone)
+    val pattern = when {
+        at.toLocalDate() == Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate() -> "HH:mm:ss"
+        isRecentStamp(atMs, nowMs) -> "EEE HH:mm:ss"
+        else -> "MMM d, HH:mm:ss"
+    }
+    return DateTimeFormatter.ofPattern(pattern, Locale.US).format(at)
+}
+
+/** [instantText] for a reconstructed stamp, e.g. "~14:32:07". The tilde is the dense shorthand for
+ *  "derived"; the qualifier line under the value spells it out. Mirrors iOS TimeBasisCopy.value. */
+fun reconTimeText(atMs: Long): String = "~" + instantText(atMs)
 
 /** Day + clock at minute resolution for a bracket endpoint, e.g. "Tue 14:00", falling back to
  *  "Mar 4, 14:00" past the recency window (a bare weekday stops being unambiguous). Minutes,
