@@ -3602,7 +3602,7 @@ SHARED_SHAPES = (
                " handed to a reporter or a records request, so it may not sit behind a collapsed"
                " section on either phone",
         # ONE ORDER, both sides pinned joint by joint (Route A C12, contracts 6.1): the hero, Watch
-        # and Mute with any mute rule's rows, MATCH QUALITY, the experimental note, CONFIRM IT,
+        # and Mute with any mute rule's rows, MATCH QUALITY, CONFIRM IT,
         # SIGNAL, the sightings row, the map, Seen with you, Related help, Technical details, then
         # Copy MAC Address last and outside the disclosure. iOS still carries the canonical list in
         # its body; the Android needles pin the same joints in the same sequence, so each joint
@@ -3611,9 +3611,8 @@ SHARED_SHAPES = (
             ("iOS body", IOS_DETECTION_DETAIL, r"var body: some View \{(.*?)\n    \}",
              (("the hero, Watch and Mute, then match quality",
                r"titleBlock" + _KT_ARM_GAP + r"primaryActions" + _KT_ARM_GAP + r"matchQualityPanel"),
-              ("match quality, the experimental note, CONFIRM IT, then signal",
+              ("match quality, CONFIRM IT, then signal",
                r"matchQualityPanel" + _KT_ARM_GAP
-               + r"if d\.type\.isExperimental \{ experimentalNote \}" + _KT_ARM_GAP
                + r"if showConfirmIt \{ confirmItPanel \}" + _KT_ARM_GAP + r"signalPanel"),
               ("signal, the stat grid, location, then follow",
                r"signalPanel" + _KT_ARM_GAP + r"statGrid" + _KT_ARM_GAP
@@ -3646,9 +3645,8 @@ SHARED_SHAPES = (
               ("Watch and Mute, then match quality",
                r"muteRule\?\.let \{ rule ->\s*\n\s*MutedStateRows\("
                r"(?:(?!Panel\()[\s\S])*?MatchQualityPanel\(d\)"),
-              ("match quality, the experimental note, then CONFIRM IT",
+              ("match quality, then CONFIRM IT",
                r"MatchQualityPanel\(d\)" + _KT_ARM_GAP
-               + r"if \(d\.type\.isExperimental\) ExperimentalNote\(d\.type\)" + _KT_ARM_GAP
                + r"if \(d\.isOuiMatch \|\| d\.confidence < 50\) \{\s*\n\s*ConfirmItPanel\("),
               # The signal header's word in the middle is what makes this needle's NAME true.
               # Android's signal section is an inline Column, not a `*Panel(` call, so the panel-gap

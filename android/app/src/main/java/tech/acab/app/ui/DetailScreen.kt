@@ -421,13 +421,10 @@ fun DetailScreen(
             // explainer, and the firmware's own hedge string verbatim at the foot of the section ----
             MatchQualityPanel(d)
 
-            // ---- heads-up that THIS category's signatures aren't field-verified ----
-            if (d.type.isExperimental) ExperimentalNote(d.type)
-
             // ---- weak / chipset-only hits get a field checklist instead of a shrug ----
-            // Directly under match quality and the experimental note: the checklist acts on the
-            // doubt those two raise. Its second question reads the count and span it prints
-            // itself (seenSpan). iOS DetectionDetailView.body runs the same sequence.
+            // Directly under match quality: the checklist acts on the doubt it raises. Its second
+            // question reads the count and span it prints itself (seenSpan). iOS
+            // DetectionDetailView.body runs the same sequence.
             if (d.isOuiMatch || d.confidence < 50) {
                 ConfirmItPanel(d, firstSeen = if (approxFirst) null else firstSeen, nowMs = nowMs,
                     watched = isWatched, onWatch = toggleWatch)
@@ -1212,21 +1209,6 @@ private fun WatchChip(watched: Boolean, onClick: () -> Unit) {
                 tint = Acab.watchTone, modifier = Modifier.size(FilterChipDefaults.IconSize))
         },
     )
-}
-
-/** Amber warning for experimental detectors: this category's signatures are not field-verified. */
-@Composable
-private fun ExperimentalNote(type: DeviceType) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(Icons.Filled.Warning, contentDescription = null,
-            tint = Acab.warn, modifier = Modifier.size(24.dp))
-        Text("Experimental detector. ${type.experimentalNoun} signatures are not field-verified yet, so treat this as a maybe.",
-            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Acab.warn)
-    }
 }
 
 /** Dim footer recapping how the node was matched. */

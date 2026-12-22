@@ -31,6 +31,7 @@
       "q-detectors"
     ],
     "GLASSES": [
+      "q-capabilities",
       "q-match",
       "q-signal",
       "q-range",
@@ -59,7 +60,7 @@
         {
           "id": "q-capabilities",
           "q": "What can it detect, and what can it not?",
-          "a": "it detects known wifi and bluetooth broadcasts from some license plate readers (ALPR), Remote ID drones, body cams, and trackers such as AirTags that are away from their owner. recording glasses are experimental. it can also flag some network camera brands. trackers and network cameras are off until you turn them on. you can also watch one exact device address, even if the beacon doesn't recognize the device.\n\nit can't detect gear that is wired, cellular-only, or not broadcasting. it can't hear gear that uses only 5 GHz wifi, unless you build your own ESP32-C5 board. it can also miss a short broadcast.\n\nan empty screen means nothing it recognizes was heard in range. it doesn't mean nothing is there."
+          "a": "it detects known wifi and bluetooth broadcasts from some license plate readers (ALPR), Remote ID drones, body cams, recording glasses, and trackers such as AirTags that are away from their owner. of the glasses, only Meta's (Ray-Ban and Oakley) are confirmed so far, and a Meta match can also be a Quest headset. glasses broadcast rarely, so the beacon will often miss a pair someone is wearing. it can also flag some network camera brands. trackers and network cameras are off until you turn them on. you can also watch one exact device address, even if the beacon doesn't recognize the device.\n\nit can't detect gear that is wired, cellular-only, or not broadcasting. it can't hear gear that uses only 5 GHz wifi, unless you build your own ESP32-C5 board. it can also miss a short broadcast.\n\nan empty screen means nothing it recognizes was heard in range. it doesn't mean nothing is there."
         },
         {
           "id": "q-detectors",

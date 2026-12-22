@@ -60,7 +60,7 @@ struct GroupedRow<Leading: View>: View {
     var subtitle: String? = nil
     var value: String? = nil
     var chevron: Bool = false
-    /// The subtitle is a telemetry line (a state telegram, "6 ON · 1 EXP · TRACKERS ON"), set in
+    /// The subtitle is a telemetry line (a state telegram, "6 ON · TRACKERS ON"), set in
     /// the instrument face; false for a sentence subtitle, which stays SF.
     var telemetrySubtitle: Bool = false
     private let leading: () -> Leading
@@ -902,20 +902,6 @@ struct DeferredView<Content: View>: View {
     }
 
     var body: some View { content() }
-}
-
-// MARK: - Small reused bits
-
-/// The one EXP tag for experimental detectors: tinted amber, matching on both platforms.
-/// Amber text on an amber 14 % fill, radius 4, no border.
-struct ExpTag: View {
-    var body: some View {
-        Text("EXP")
-            .font(ACABTheme.telemetry(.caption2, weight: .semibold))
-            .foregroundStyle(ACABTheme.warn)
-            .padding(.horizontal, 5).padding(.vertical, 2)
-            .background(ACABTheme.warn.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
-    }
 }
 
 // MARK: - Category tile strips

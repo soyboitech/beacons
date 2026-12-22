@@ -1440,10 +1440,10 @@ struct DeviceView: View {
         let handBuilt = hSize == .regular
         let ownChevron = handBuilt || dynamicTypeSize.isAccessibilitySize
         // The row's state is a telemetry line UNDER the title (2.0.8's shape), not a trailing
-        // value: a trailing value squeezed the title ("Detectors" beside "6 ON \u{00B7} 1 EXP
-        // \u{00B7} TRACKERS ON") and read as a bare settings table. At accessibility sizes it
-        // goes in as the VALUE instead, which GroupedRow's stacked form draws on the same line
-        // under the title but with the chevron at its end, so the title keeps the full width.
+        // value: a trailing value squeezed the title and read as a bare settings table. At
+        // accessibility sizes it goes in as the VALUE instead, which GroupedRow's stacked form
+        // draws on the same line under the title but with the chevron at its end, so the title
+        // keeps the full width.
         let state = value.map(keepingMiddleDotsAttached)
         let big = dynamicTypeSize.isAccessibilitySize
         let row = GroupedRow(title: title, subtitle: big ? nil : state, value: big ? state : nil,
@@ -1916,8 +1916,7 @@ struct DeviceView: View {
 
     private var detectorsKicker: String {
         let onCount = [flockOn, droneOn, bodyCamOn, trackerOn, glassesOn, netcamOn].filter { $0 }.count
-        let expOn = [glassesOn].filter { $0 }.count
-        return "\(onCount) ON \u{00B7} \(expOn) EXP \u{00B7} TRACKERS \(trackerOn ? "ON" : "OFF")"
+        return "\(onCount) ON \u{00B7} TRACKERS \(trackerOn ? "ON" : "OFF")"
     }
 
     /// The Alerts row's value. The Silent arm grows a second segment while the app is holding a
@@ -2819,11 +2818,11 @@ struct DeviceView: View {
                     awaitConfirmation(.tracker); ble.setTrackerEnabled($0)
                 }))
             Divider().overlay(ACABTheme.line)
-            radioToggle("Recording glasses", "Ray-Ban / Oakley Meta \u{00B7} Snap \u{00B7} Vuzix \u{00B7} experimental", isOn: Binding(
+            radioToggle("Recording glasses", "Ray-Ban / Oakley Meta \u{00B7} unconfirmed: Snap, Vuzix \u{00B7} can miss a pair", isOn: Binding(
                 get: { glassesOn }, set: {
                     glassesOn = $0; pending.insert(.glasses)
                     awaitConfirmation(.glasses); ble.setGlassesEnabled($0)
-                }), exp: true)
+                }))
             Divider().overlay(ACABTheme.line)
             // Opt-in, off by default: enabling it turns on the board's 802.11 DATA-frame
             // source-MAC path (added CPU + 2.4GHz load), which is why it is gated. Honest copy:
@@ -3082,19 +3081,16 @@ struct DeviceView: View {
     }
 
     private func radioToggle(_ name: String, _ sub: String,
-                             isOn: Binding<Bool>, exp: Bool = false) -> some View {
+                             isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(name).font(ACABTheme.font(.body, weight: .medium)).foregroundStyle(ACABTheme.text)
-                    if exp { ExpTag() }
-                }
+                Text(name).font(ACABTheme.font(.body, weight: .medium)).foregroundStyle(ACABTheme.text)
                 Text(keepingMiddleDotsAttached(sub)).font(ACABTheme.font(.footnote)).foregroundStyle(ACABTheme.dim)
             }
         }
         .tint(ACABTheme.tint)
         .accessibilityLabel(spokenControlText(name))
-        .accessibilityHint((exp ? "Experimental. " : "") + spokenControlText(sub))
+        .accessibilityHint(spokenControlText(sub))
         #if targetEnvironment(macCatalyst)
         // A Mac checkbox is only as wide as its label, where a switch fills its row. Without
         // this, a stack that centres its rows indents each one by a different amount.
@@ -3239,7 +3235,7 @@ struct DeviceView: View {
                             get: { on },
                             set: { v in
                                 ble.setPhoneNotificationEnabled(v, for: t)
-                            }), exp: t.isExperimental)
+                            }))
                         // A notification for a detector the BOARD is not running can never fire.
                         // Left unsaid, that is the worst kind of dead switch: it reads as coverage.
                         // Only shown once the toggle is on, so the card is not a wall of warnings.

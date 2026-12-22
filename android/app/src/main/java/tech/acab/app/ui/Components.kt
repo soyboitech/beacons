@@ -528,14 +528,6 @@ fun BufferHealthBanner(notice: BufferHealthNotice) {
     )
 }
 
-/** Plain overline marks (C10): no fill, no border, no tracking. The instrument face (R16), as
- *  iOS ExpTag sets it. Built once, not per composition. */
-private val TagStyle = AcabTypography.labelSmall.telemetry()
-
-/** The one EXP tag for experimental detectors: amber text, matching on both platforms. */
-@Composable
-fun ExpTag(modifier: Modifier = Modifier) = Text("EXP", modifier, color = Acab.warn, style = TagStyle)
-
 /** What a buffered row says instead of an age when the board recorded only the order of a
  *  sighting and nothing bounds it. Never fabricate the pseudo-stamp into "24 years ago". */
 const val APPROX_TIME = "time unknown · offline buffer"

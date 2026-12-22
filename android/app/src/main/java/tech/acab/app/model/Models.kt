@@ -184,28 +184,6 @@ enum class DeviceType(val raw: Int) {
             else -> null
         }
 
-    /** Glasses is the last experimental detector. Body cam graduated on 2026-07-19: its
-     *  strongest signature, the Axon "BWCDEVICE" service-data tag at confidence 90, was
-     *  field-validated against a visually confirmed scene. Keep this in step with the EXP
-     *  counter in DeviceScreen and with iOS DeviceType.isExperimental. */
-    val isExperimental: Boolean get() = this == GLASSES
-
-    /** The noun the "experimental detector" banner names, so it can never again describe a
-     *  category other than the one on screen. It hardcoded "Body-cam signatures" and kept
-     *  saying so after body cam graduated and isExperimental moved to GLASSES, putting a
-     *  body-cam warning on every glasses detection (seen in the field 2026-07-31). Mirrors
-     *  iOS DeviceType.experimentalNoun. */
-    val experimentalNoun: String
-        get() = when (this) {
-            GLASSES -> "Recording-glasses"
-            BODY_CAM -> "Body-cam"
-            NETWORK_CAMERA -> "Network-camera"
-            FLOCK_CAMERA, FLOCK_RAVEN -> "ALPR"
-            DRONE -> "Drone"
-            TRACKER -> "Tracker"
-            NEARBY_DEVICE, WATCHED, UNKNOWN -> "These"
-        }
-
     /** First line of the "Confirm it" checklist: what to physically look for to verify THIS
      *  kind of device. Was one hardcoded ALPR string ("pole-mounted camera, solar panel,
      *  small antenna"), which is the wrong instruction on every other category and was

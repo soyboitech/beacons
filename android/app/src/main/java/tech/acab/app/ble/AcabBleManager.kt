@@ -2098,7 +2098,7 @@ internal val DEMO_SAMPLE_ROWS: List<String> = listOf(
     // different Detection id, plus its own rssi and its own spot on the map). iOS also
     // carries "rnd": true here; Android has no `rnd` wire field and derives randomization
     // from the LAA bit instead (Models.kt), and 0x1A has it set, so both read randomized.
-    """{"t":9,"s":0,"meth":3,"c":60,"mac":"1A:2B:3C:4D:5E:6F","rssi":-71,"det":"Meta: possible recording glasses or Quest","cid":1422,"lat":37.7795,"lon":-122.4193,"n":2,"new":true}""",
+    """{"t":9,"s":0,"meth":3,"c":45,"mac":"1A:2B:3C:4D:5E:6F","rssi":-71,"det":"Meta: possible recording glasses or Quest","cid":427,"lat":37.7795,"lon":-122.4193,"n":2,"new":true}""",
     // Branded IP-camera OUI seen on the host WiFi (matched by source MAC), so the NETCAM
     // tile and NETWORK CAM map chip both show up on the tour. The MAC is a real Hikvision
     // block, so this row demonstrates the maker-led title end to end. Wire values are the

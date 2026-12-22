@@ -62,7 +62,7 @@ const val TELEMETRY_SCALE = 0.9f
 val TELEMETRY_TRACKING: TextUnit = 0.8.sp
 
 /** Pure: whether a label is an instrument identifier (the C2 rule: uppercase identifiers are
- *  chrome, anything with a lowercase letter is copy). "6 ON · 1 EXP" is; "radios, detectors,
+ *  chrome, anything with a lowercase letter is copy). "6 ON · TRACKERS ON" is; "radios, detectors,
  *  desert mode" is not. A string with no letters at all (a bare count) is not a label.
  *  TWIN: iOS ACABTheme.isInstrumentLabel, the same two tests. Runs per Kicker composition: one
  *  pass over a short string, no allocation. */

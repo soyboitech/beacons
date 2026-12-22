@@ -1374,14 +1374,14 @@ func demoSampleRows() -> [[String: Any]] {
         ["t": 5, "s": 0, "meth": 3, "c": 85, "mac": "4C:00:12:19:AA:BB", "rssi": -72,
          "det": "Apple Find My (offline)", "cid": 76, "lat": 37.7791, "lon": -122.4196, "n": 3],
         // Ray-Ban / Oakley Meta glasses share Meta's BLE company ID with Quest headsets,
-        // so this one lands at moderate confidence and says so in the detail.
-        ["t": 9, "s": 0, "meth": 3, "c": 60, "mac": "1A:2B:3C:4D:5E:6F", "rssi": -71,
+        // so this one is a weak match and says so in the detail.
+        ["t": 9, "s": 0, "meth": 3, "c": 45, "mac": "1A:2B:3C:4D:5E:6F", "rssi": -71,
         // VERBATIM from glasses_signatures.h. These seeds must carry the firmware's real
         // strings, not a prettified paraphrase: `maker` parses them, so a paraphrase would
         // demo the OLD behaviour (a row reading "Recording glasses") while real hardware
         // shows the new one. This one resolves to "Meta".
          "det": "Meta: possible recording glasses or Quest",
-         "cid": 1422, "lat": 37.7795, "lon": -122.4193, "n": 2, "new": true, "rnd": true],
+         "cid": 427, "lat": 37.7795, "lon": -122.4193, "n": 2, "new": true, "rnd": true],
         // Branded IP-camera OUI seen on the host WiFi (matched by source MAC), so the NETCAM
         // tile and NETWORK CAM map chip both show up on the tour. The MAC is a real Hikvision
         // block, so this row demonstrates the maker-led title end to end. Wire values are the

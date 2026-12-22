@@ -120,7 +120,7 @@ final class TelemetryTypeTests: XCTestCase {
     /// Twin cases: android TelemetryTypeTest.instrumentLabelRule.
     func testInstrumentLabelRule() {
         XCTAssertTrue(ACABTheme.isInstrumentLabel("SIGHTINGS"))
-        XCTAssertTrue(ACABTheme.isInstrumentLabel("6 ON \u{00B7} 1 EXP"))
+        XCTAssertTrue(ACABTheme.isInstrumentLabel("6 ON \u{00B7} TRACKERS ON"))
         XCTAssertTrue(ACABTheme.isInstrumentLabel("WI-FI ECO"))
         XCTAssertFalse(ACABTheme.isInstrumentLabel("radios, detectors, desert mode"))
         XCTAssertFalse(ACABTheme.isInstrumentLabel("v2.0.9 \u{00B7} LATEST KNOWN"), "one lowercase letter is copy")

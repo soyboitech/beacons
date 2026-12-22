@@ -384,7 +384,6 @@ struct DetectionDetailView: View {
             titleBlock
             primaryActions
             matchQualityPanel
-            if d.type.isExperimental { experimentalNote }
             if showConfirmIt { confirmItPanel }
             signalPanel
             statGrid
@@ -673,19 +672,6 @@ struct DetectionDetailView: View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
         }
-    }
-
-    private var experimentalNote: some View {
-        Section {
-            Label {
-                Text("Experimental detector. \(d.type.experimentalNoun) signatures are not field-verified yet, so treat this as a maybe.")
-                    .font(ACABTheme.font(.subheadline)).foregroundStyle(ACABTheme.warn)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(ACABTheme.warn)
-            }
-        }
-        .listRowBackground(ACABTheme.bg2)
     }
 
     // MARK: Match quality (1d / F12)

@@ -130,7 +130,7 @@ class TelemetryTypeTest {
     @Test
     fun instrumentLabelRule() {
         assertTrue(isInstrumentLabel("SIGHTINGS"))
-        assertTrue(isInstrumentLabel("6 ON · 1 EXP"))
+        assertTrue(isInstrumentLabel("6 ON · TRACKERS ON"))
         assertTrue(isInstrumentLabel("WI-FI ECO"))
         assertFalse(isInstrumentLabel("radios, detectors, desert mode"))
         assertFalse("one lowercase letter is copy", isInstrumentLabel("v2.0.9 · LATEST KNOWN"))
