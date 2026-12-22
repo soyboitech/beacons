@@ -194,7 +194,7 @@ class LogExportLensTest {
      *  category's "Axon / Utility / Motorola", which matches "motorola". */
     @Test
     fun watchGuardRowNamesItsOwnMaker() {
-        val wg = row("00:1D:96:11:22:3B", DeviceType.BODY_CAM, detail = "WatchGuard Video OUI")
+        val wg = row("00:1D:96:11:22:33", DeviceType.BODY_CAM, detail = "WatchGuard Video OUI")
         assertEquals(BodyCamSignature.WATCHGUARD, wg.bodyCamSignature)
         assertEquals("WatchGuard Video", wg.vendor)
         assertEquals("WatchGuard Video", wg.maker)

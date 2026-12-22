@@ -229,7 +229,7 @@ int main() {
 
     // ---- key plumbing: the rollback must look up the key the claim used ----------------------
     printf("\n  -- rollback key plumbing --\n");
-    const uint8_t droneMac[6]  = {0x60,0x60,0x1f,0x11,0x22,0x34};
+    const uint8_t droneMac[6]  = {0x60,0x60,0x1f,0x11,0x22,0x33};
     const uint8_t nearbyMac[6] = {0xc2,0x11,0x22,0x33,0x44,0x96};
     AcabDetection drone     = det(ACAB_DRONE, droneMac, "1581F5FKD229C00A1234");
     AcabDetection nearby    = det(ACAB_NEARBY_DEVICE, nearbyMac, nullptr);

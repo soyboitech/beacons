@@ -189,7 +189,7 @@ int main() {
     { const uint8_t m[6] = {0x03, 0x25, 0xdf, 0x11, 0x22, 0x33};   // both bits
       std::vector<uint8_t> a;
       chk("BLE: 03: multicast + LAA -> randomized", runBle(m, a, &d), true, d.detail, "randomized MAC"); }
-    { // A real captured BLE resolvable private address (top two bits 01, 0x02 bit clear). With
+    { // A BLE resolvable private address (top two bits 01, 0x02 bit clear). With
       // the type plumbed from the radio it is labelled correctly; without a type (dual-radio
       // UART path) it is no longer misfiled as hardware, it is reported as unknowable. The
       // former "locked in as-is" assertion here recorded the old misfiling.

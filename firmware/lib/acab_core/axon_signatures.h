@@ -27,13 +27,13 @@
 // registry attributes to them (MA-L, 2010).
 //   src: IEEE OUI registry -> https://maclookup.app/macaddress/0025DF
 // OUI-ONLY GROUND TRUTH on this block (hits with NO BWCDEVICE tag in the packet, one weak packet
-// each at -88 dBm or below, conf 75): xx:xx:xx (2026-09-16) and xx:xx:xx + xx:xx:xx (2026-09-23,
-// Agoura Hills area, two officers on scene, one second apart), ALL THREE OWNER-CONFIRMED as body
-// cams. Recorded from app CSV exports, so which advert each one sent is not known. Every Axon-block
-// BLE advert in the serial logs carries the tag, METROPOLISDEVICE, 0xFE6B or 0x034D (none carries
-// no Axon identifier), and five Axon-block MACs sent 0xFE6B only (docs/signatures.md). It is not a
-// reason to raise the 75, because a dock or other Axon gear on the same block is indistinguishable
-// on the air.
+// each at -88 dBm or below, conf 75): one on 2026-09-16 and two on 2026-09-23 (Agoura Hills area,
+// two officers on scene, one second apart), ALL THREE OWNER-CONFIRMED as body cams. Recorded from
+// app CSV exports, so which advert each one sent is not known. Every Axon-block BLE advert in the
+// serial logs carries the tag, METROPOLISDEVICE, 0xFE6B or 0x034D (none carries no Axon
+// identifier), and five Axon-block MACs sent 0xFE6B only (docs/signatures.md). It is not a reason
+// to raise the 75, because a dock or other Axon gear on the same block is indistinguishable on the
+// air.
 #define AXON_OUI_REGISTERED  { 0x00, 0x25, 0xdf }
 
 // D8:1F:65 - a SECOND block that field capture, not the registry, put in this table. BOTH BLOCKS
@@ -51,17 +51,17 @@
 //
 //   AT ADMISSION (2026-09-19), NINE distinct MACs, zero non-Axon devices seen on the block:
 //     8 carry the AXON_BWC_PAYLOAD tag below (AD 0x21, reversed "AXJANUSBWCDEVICE"):
-//       2026-09-19 a public event - xx:xx:xx, xx:xx:xx, xx:xx:xx, xx:xx:xx,
-//         xx:xx:xx. ALL FIVE OWNER-CONFIRMED BY EYE at the event, the strongest ground truth this
-//         signature has. Recorded in the app CSV export, not a serial log.
-//       2026-08-09 aug-9-flock-o.log - xx:xx:xx, xx:xx:xx, xx:xx:xx, each at conf 90.
+//       2026-09-19 a public event - five, ALL OWNER-CONFIRMED BY EYE at the
+//         event, the strongest ground truth this signature has. Recorded in the app CSV export, not
+//         a serial log.
+//       2026-08-09 aug-9-flock-o.log - three, each at conf 90.
 //     1 carries Axon's own SIG service UUID instead, which is the independent co-signal:
-//       2026-08-09 aug-9-flock-o.log - xx:xx:xx, AD 0x16 service UUID 0xFE6B (TASER
-//         International, the same value VENDOR_BLE_ID tags AXON-SVC in vendor_capture.h),
-//         ASCII "D01ATEST1" in the service data. It is Axon gear that carries no BWCDEVICE tag,
-//         so before this block landed it scored conf 0 "hardware OUI" - a MISSED DETECTION, and
-//         the concrete thing this entry fixes. Non-tagged Axon gear on a public MAC is exactly
-//         what an OUI fallback is for.
+//       2026-08-09 aug-9-flock-o.log - AD 0x16 service UUID 0xFE6B (TASER International, the
+//         same value VENDOR_BLE_ID tags AXON-SVC in vendor_capture.h), an ASCII serial starting
+//         "D01A" in the service data. It is Axon gear that carries no BWCDEVICE tag, so before this
+//         block landed it scored conf 0 "hardware OUI" - a MISSED DETECTION, and the concrete thing
+//         this entry fixes. Non-tagged Axon gear on a public MAC is exactly what an OUI fallback is
+//         for.
 //
 // THE REGISTRANT IS UNKNOWABLE FROM THE REGISTRY, and that is a finished answer, not a pending
 // errand. Checked 2026-09-19 against the IEEE CSV: the row reads exactly
@@ -78,7 +78,7 @@
 // WHAT THIS ENTRY ACTUALLY BUYS, stated plainly so nobody overrates it: NO device in the serial logs
 // since the AXON_SIG_* rule below landed (2026-10-20). Each of the 10 D8:1F:65 devices in those logs
 // carries the tag or Axon's SIG service UUID 0xFE6B, and both match with no OUI at all. When this
-// entry landed it caught one device, xx:xx:xx, which 0xFE6B now catches too. It stays as the fallback
+// entry landed it caught one device, which 0xFE6B now catches too. It stays as the fallback
 // for Axon gear on this block that sends neither value. On WiFi it is the ONLY match for the block
 // (axonClassifyWiFi has no tag or SIG check): two owner-confirmed D8:1F:65 WiFi rows on 2026-10-21
 // reached the app through this entry alone, and one of them was a device no other rule caught
@@ -117,17 +117,17 @@
 //     2026-11-14 (nov142026.log): the "private one" (first bytes 20:70:3A) is NOT one device. Four
 //     different "X705" serials came from it within 40 minutes, each with its own 8 bytes after the
 //     leading 02 01, so it is a fixed address that many units share: six X7 serials on it so far
-//     (X705TEST6 aug-9-drive.log, X705TEST3 sep252026.log, X705TEST1 / X705TEST2 / X705TEST5 /
-//     X705TEST4 nov142026.log). Matching is by service data, never by address, so the rule catches
-//     every one. Off the known blocks the serial now rides in `id` (axon_detect.cpp), which the
-//     board's dedup and both apps key on, so those cams no longer merge into ONE row.
-//   0x034D: 2 distinct devices. One on 00:25:DF (drive_home_9-4.log, an "X8" serial, "X870TEST1"),
+//     (one in aug-9-drive.log, one in sep252026.log, four in nov142026.log). Matching is by service
+//     data, never by address, so the rule catches every one. Off the known blocks the serial now
+//     rides in `id` (axon_detect.cpp), which the board's dedup and both apps key on, so those cams
+//     no longer merge into ONE row.
+//   0x034D: 2 distinct devices. One on 00:25:DF (drive_home_9-4.log, an "X8" serial),
 //     one on an unregistered random-static address (aug-9-drive.log). That second payload is not
 //     serial-shaped: it starts with the device's own address. The only Axon identifier near it was
 //     the 0xFE6B "X7" advert from the private address 147 s later; no tag or Axon OUI was heard in
 //     that log. Since 2026-10-21 it no longer matches (AXON_SIG_CID_SERIAL_LEN below).
-//     2026-11-14 (nov142026.log): three more on 00:25:DF (X870TEST2, X870TEST3, X870TEST4), all
-//     serial-shaped, so the shape gate below holds on 4 of 4 on-block devices.
+//     2026-11-14 (nov142026.log): three more on 00:25:DF, all serial-shaped, so the shape gate
+//     below holds on 4 of 4 on-block devices.
 //   No device on any other public block carried either value.
 // What this buys over the OUI path: the devices off the Axon blocks that still match, the
 // 0xFE6B "X7" units on one shared private address, conf 0 before this rule and not confirmed by eye. Like
@@ -141,13 +141,13 @@
 #define AXON_SIG_COMPANY_ID  0x034D
 
 // 0x034D counts only with the payload shape its one Axon-block sighting carried: the byte 0x02, then
-// a serial of this many uppercase letters and digits ("X870TEST1"). Owner decision 2026-10-21. A
-// company ID is the cheapest thing a non-Axon device can reuse, and the only 0x034D advert without
-// that shape (the off-block aug-9-drive.log device above) would otherwise report as a body cam. The
-// cost: an Axon product with a different 0x034D payload off the Axon blocks stays unmatched until a
-// capture shows its shape; on the blocks the OUI path still reports it at the same 75 ("Axon OUI").
-// 0xFE6B has no such gate: every one of its sightings carries a serial. Checked by axonCidSerial in
-// axon_detect.cpp; test_axon.cpp walks every edge of the shape.
+// a serial of this many uppercase letters and digits (the "X8" serial). Owner decision 2026-10-21.
+// A company ID is the cheapest thing a non-Axon device can reuse, and the only 0x034D advert
+// without that shape (the off-block aug-9-drive.log device above) would otherwise report as a body
+// cam. The cost: an Axon product with a different 0x034D payload off the Axon blocks stays
+// unmatched until a capture shows its shape; on the blocks the OUI path still reports it at the
+// same 75 ("Axon OUI"). 0xFE6B has no such gate: every one of its sightings carries a serial.
+// Checked by axonCidSerial in axon_detect.cpp; test_axon.cpp walks every edge of the shape.
 #define AXON_SIG_CID_SERIAL_LEN  9
 
 // ---------------------------------------------------------------------------

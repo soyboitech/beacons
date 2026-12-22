@@ -115,7 +115,8 @@ static std::vector<uint8_t> beacon(const char* ssid, const uint8_t* mac) {
     return f;
 }
 
-// Table OUIs, each with distinct trailing bytes so a copied MAC is checkable.
+// Table OUIs, each with distinct trailing bytes so a copied MAC is checkable. The trailing bytes are
+// made up, also where a drive heard the block: a real device's full address never goes in here.
 static const uint8_t MAC_HIK[6]    = { 0x18, 0x68, 0xcb, 0x0a, 0x0b, 0x0c };   // Hikvision, registry-only
 static const uint8_t MAC_DAHUA[6]  = { 0x3c, 0xef, 0x8c, 0x11, 0x22, 0x33 };   // Dahua, registry-only
 static const uint8_t MAC_DAHUAV[6] = { 0x4c, 0x11, 0xbf, 0xde, 0xad, 0x01 };   // Dahua, FIELD-VALIDATED
@@ -125,14 +126,14 @@ static const uint8_t MAC_AXIS[6]   = { 0x00, 0x40, 0x8c, 0x77, 0x88, 0x99 };   /
 static const uint8_t MAC_RING[6]   = { 0x00, 0xb4, 0x63, 0x0d, 0x0e, 0x0f };   // Ring (leading 0x00)
 static const uint8_t MAC_WYZE[6]   = { 0x2c, 0xaa, 0x8e, 0x31, 0x32, 0x33 };   // Wyze
 static const uint8_t MAC_ANKER[6]  = { 0xe8, 0xee, 0xcc, 0x5a, 0x5b, 0x5c };   // Anker/eufy
-static const uint8_t MAC_ARLO[6]   = { 0xa4, 0x11, 0x62, 0x11, 0x22, 0x33 };   // Arlo, from our own 2026-07-24 capture
-static const uint8_t MAC_ARLO2[6]  = { 0xfc, 0x9c, 0x98, 0x11, 0x22, 0x33 };   // Arlo, ditto
+static const uint8_t MAC_ARLO[6]   = { 0xa4, 0x11, 0x62, 0x61, 0x62, 0x63 };   // Arlo, block heard in our own 2026-07-24 capture
+static const uint8_t MAC_ARLO2[6]  = { 0xfc, 0x9c, 0x98, 0x64, 0x65, 0x66 };   // Arlo, ditto
 static const uint8_t MAC_ARLO3[6]  = { 0x48, 0x62, 0x64, 0x67, 0x68, 0x69 };   // Arlo, ditto
-// Independently recorded WiFi addresses from camarillo_drive.log. The block was heard,
-// but neither device was visually confirmed as a camera, so both remain at the 65 tier.
+// camarillo_drive.log holds two devices on this Wyze block. Neither was visually confirmed as a
+// camera, so both remain at the 65 tier.
 static const uint8_t MAC_WYZE_CAPTURE1[6] = { 0xa4, 0xda, 0x22, 0x21, 0x22, 0x23 };
 static const uint8_t MAC_WYZE_CAPTURE2[6] = { 0xa4, 0xda, 0x22, 0x2f, 0x2e, 0x2d };
-// Independent capture addresses for the newly covered vendors. Hearing an address does
+// Blocks our captures heard for the newly covered vendors. Hearing a block does
 // not meet the visual-confirmation requirement for the field-validated confidence tier.
 struct VendorCase {
     const char* vendor;
@@ -333,10 +334,10 @@ int main() {
         chkBool(label, netcamVendorOui(randomized) == nullptr);
     }
     { std::vector<uint8_t> f = uplink(MAC_WYZE_CAPTURE1);
-      chk("Camarillo Wyze a4:da:22:21:22:23 -> 65", run(f, true, &d), true,
+      chk("Camarillo Wyze block a4:da:22:2x -> 65", run(f, true, &d), true,
           d.confidence, 65, d.detail, "Wyze on wifi"); }
     { std::vector<uint8_t> f = uplink(MAC_WYZE_CAPTURE2);
-      chk("Camarillo Wyze a4:da:22:2f:2e:2d -> 65", run(f, true, &d), true,
+      chk("Camarillo Wyze block a4:da:22:2x, other tail -> 65", run(f, true, &d), true,
           d.confidence, 65, d.detail, "Wyze on wifi");
       chkStr("helper resolves second Camarillo Wyze", netcamVendorOui(MAC_WYZE_CAPTURE2), "Wyze"); }
 
@@ -448,10 +449,10 @@ int main() {
     { std::vector<uint8_t> f = beacon("ARLO_VMB_0123456789", MAC_PAD);
       chk("beacon SSID ARLO_VMB_ -> base station at the SSID tier", run(f, false, &d), true,
           d.confidence, 88, d.detail, "Arlo base station"); }
-    { std::vector<uint8_t> f = beacon("arlo_vmb_0123456788", MAC_PAD);
+    { std::vector<uint8_t> f = beacon("arlo_vmb_0123456789", MAC_PAD);
       chk("SSID match is case-insensitive", run(f, false, &d), true,
           d.confidence, 88, d.detail, "Arlo base station"); }
-    { std::vector<uint8_t> f = beacon("NTGR_VMB_0123456787", MAC_PAD);
+    { std::vector<uint8_t> f = beacon("NTGR_VMB_0123456789", MAC_PAD);
       chk("legacy NETGEAR-era NTGR_VMB_ form also hits", run(f, false, &d), true,
           d.confidence, 88, d.detail, "Arlo base station"); }
     { std::vector<uint8_t> f = beacon("ARLO_VMB_1", MAC_ARLO);

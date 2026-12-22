@@ -62,8 +62,8 @@ static const uint8_t MAC_MOTO_ALT[6] = { 0x4c, 0xcc, 0x34, 0xaa, 0xbb, 0xcc };  
 static const uint8_t MAC_MALAY[6]    = { 0x10, 0x74, 0x6f, 0x01, 0x02, 0x03 };   // Malaysia entity
 static const uint8_t MAC_OTHER[6]    = { 0x3c, 0x5a, 0xb4, 0x01, 0x02, 0x03 };   // unrelated vendor
 static const uint8_t MAC_AXON[6]     = { 0x00, 0x25, 0xdf, 0x01, 0x02, 0x03 };   // Axon's own OUI
-// WatchGuard Video's block. The tail is the BLE device seen beside an owner marker on 2026-10-01.
-static const uint8_t MAC_WG[6]       = { 0x00, 0x1d, 0x96, 0x11, 0x22, 0x3b };
+// WatchGuard Video's block, made-up tail.
+static const uint8_t MAC_WG[6]       = { 0x00, 0x1d, 0x96, 0x11, 0x22, 0x33 };
 
 static AcabDetection d;
 static bool runBle(const uint8_t mac[6], const uint8_t* adv = nullptr, size_t advLen = 0, int rssi = -70) {
@@ -265,7 +265,7 @@ int main() {
     // row can never be the one that pushes a live notify over its budget.
     chkVal("WatchGuard detail no longer than Motorola's",
            strlen("WatchGuard Video OUI") <= strlen("Motorola Solutions OUI") ? 1 : 0, 1);
-    { uint8_t m[6] = { 0x00, 0x1d, 0x96, 0x11, 0x22, 0x33 };   // one of the 2026-09 WiFi probers
+    { uint8_t m[6] = { 0x00, 0x1d, 0x96, 0xaa, 0xbb, 0xcc };   // same OUI, other tail
       bool got = runBle(m);
       chk("WatchGuard, other tail -> still matches", got, true, d.confidence, 45, d.detail,
           "WatchGuard Video OUI"); }

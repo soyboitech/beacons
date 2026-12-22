@@ -44,7 +44,7 @@ class AcabBleManagerExportTest {
 
     /** A drone with Remote ID: its lat/lon IS the aircraft, and plat/plon is the operator. */
     private val droneJson =
-        """{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,""" +
+        """{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,""" +
         """"lat":32.100030,"lon":-117.200004,"plat":32.100005,"plon":-117.200006,""" +
         """"alt":208,"id":"1581F5FKD229C00A1234","n":15}"""
 

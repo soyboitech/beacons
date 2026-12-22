@@ -29,7 +29,7 @@ final class ExportTests: XCTestCase {
 
     /// A drone with Remote ID: its lat/lon IS the aircraft, and plat/plon is the operator.
     static let droneJSON = """
-    {"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,\
+    {"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,\
     "lat":32.100030,"lon":-117.200004,"plat":32.100005,"plon":-117.200006,\
     "alt":208,"id":"1581F5FKD229C00A1234","n":15}
     """
@@ -237,7 +237,7 @@ final class ExportTests: XCTestCase {
         let live = try decode(Self.nearbyJSON.replacingOccurrences(
             of: "c2:11:22:33:44:96", with: "02:aa:bb:cc:ee:01"))
         let offlineJSON = Self.droneJSON
-            .replacingOccurrences(of: "60:60:1f:11:22:34", with: "02:aa:bb:cc:ee:02")
+            .replacingOccurrences(of: "60:60:1f:11:22:33", with: "02:aa:bb:cc:ee:02")
             .replacingOccurrences(of: "\"n\":15}", with: "\"n\":15,\"hist\":true,\"seq\":8}")
         let offline = try decode(offlineJSON)
         let now = Date(timeIntervalSince1970: 1_780_001_000)
@@ -427,7 +427,7 @@ final class ExportTests: XCTestCase {
         // operator location column, so leaving it unquoted lets the apparent row break before the
         // sensitive fields. Exercise BLEManager's real emitter AND redactor, not merely field().
         let json = """
-        {"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:35","rssi":-70,\
+        {"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-70,\
         "lat":32.100030,"lon":-117.200004,"plat":32.100005,"plon":-117.200006,\
         "alt":208,"id":"UAS\\rSECOND RECORD","n":2}
         """
@@ -461,7 +461,7 @@ final class ExportTests: XCTestCase {
         // hand-picked list of fields that happen to look safe. Every row must remain rectangular,
         // and later location columns must still be found and removed by name.
         let json = Self.droneJSON.replacingOccurrences(
-            of: "60:60:1f:11:22:34", with: "MAC,\\r\\nSECOND LINE")
+            of: "60:60:1f:11:22:33", with: "MAC,\\r\\nSECOND LINE")
         let snapshot = [try row(json)]
         let raw = BLEManager.buildCSV(snapshot)
         let rawRecords = try XCTUnwrap(ContributionCsv.parseDocument(raw)?.records)
@@ -858,8 +858,8 @@ final class ExportTests: XCTestCase {
 
     // MARK: - Body-cam signature column
 
-    /// Row 4 of the 2026-10-21 record in docs/signatures.md (d8:1f:65:11:22:33 in
-    /// acab-detections 6.csv), as 2.2.2 firmware sends it.
+    /// Row 4 of the 2026-10-21 record in docs/signatures.md (acab-detections 6.csv), as 2.2.2
+    /// firmware sends it. The device half of the address is made up.
     static let sigIdJSON = """
     {"t":3,"s":0,"meth":8,"c":75,"mac":"d8:1f:65:11:22:33","rssi":-89,\
     "det":"Axon Bluetooth ID","n":4}
@@ -927,21 +927,21 @@ final class ElidedRecordTests: XCTestCase {
     /// Fully populated drone record, then each elision level applied in the documented order.
     private static let levels: [String] = [
         // 0: nothing elided
-        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"spd":2,"vspd":1,"hdg":336,"hgt":125,"palt":82,"sta":1,"n":15,"new":true}"#,
+        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"spd":2,"vspd":1,"hdg":336,"hgt":125,"palt":82,"sta":1,"n":15,"new":true}"#,
         // 1: palt gone
-        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"spd":2,"vspd":1,"hdg":336,"hgt":125,"sta":1,"n":15,"new":true}"#,
+        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"spd":2,"vspd":1,"hdg":336,"hgt":125,"sta":1,"n":15,"new":true}"#,
         // 2: + hgt
-        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"spd":2,"vspd":1,"hdg":336,"sta":1,"n":15,"new":true}"#,
+        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"spd":2,"vspd":1,"hdg":336,"sta":1,"n":15,"new":true}"#,
         // 3: + vspd
-        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"spd":2,"hdg":336,"sta":1,"n":15,"new":true}"#,
+        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"spd":2,"hdg":336,"sta":1,"n":15,"new":true}"#,
         // 4: + spd
-        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"hdg":336,"sta":1,"n":15,"new":true}"#,
+        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"hdg":336,"sta":1,"n":15,"new":true}"#,
         // 5: + hdg
-        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"sta":1,"n":15,"new":true}"#,
+        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"sta":1,"n":15,"new":true}"#,
         // 6: + sta
-        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"n":15,"new":true}"#,
+        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"plat":32.11,"plon":-117.22,"alt":208,"n":15,"new":true}"#,
         // 7: + plat/plon (maximum elision)
-        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:34","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"alt":208,"n":15,"new":true}"#,
+        #"{"t":4,"s":2,"meth":6,"c":99,"mac":"60:60:1f:11:22:33","rssi":-86,"id":"1581F5FKD229C00A1234","lat":32.12,"lon":-117.21,"alt":208,"n":15,"new":true}"#,
     ]
 
     func testEveryElisionLevelStillDecodes() throws {
@@ -950,7 +950,7 @@ final class ElidedRecordTests: XCTestCase {
             // The mandatory set survives every level, which is the actual promise: the alert still
             // says what it is, how sure, and where.
             XCTAssertEqual(d.type, .drone, "level \(level)")
-            XCTAssertEqual(d.mac, "60:60:1f:11:22:34", "level \(level)")
+            XCTAssertEqual(d.mac, "60:60:1f:11:22:33", "level \(level)")
             XCTAssertEqual(d.rssi, -86, "level \(level)")
             XCTAssertEqual(d.confidence, 99, "level \(level)")
             XCTAssertEqual(d.uasID, "1581F5FKD229C00A1234", "level \(level)")

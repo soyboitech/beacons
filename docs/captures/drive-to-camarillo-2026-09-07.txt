@@ -117,7 +117,7 @@ Consequences:
   L53094  18:32:38..18:39:40  xx:xx:xx:xx:xx:xx  7 raw adv, 3 detections, conf=65
           adv=0201060D16EDFE...0303EDFE -> service data + service UUID 0xFEED
 
-Static public address (not a random one), so repeat sightings are the same physical tag. The
+Fixed random address (it does not rotate), so repeat sightings are the same physical tag. The
 service data payload CHANGED mid-window (0200CB18A76AE4521A4D -> 020099EA393997DF23E9) on the same
 address, which is normal Tile rotation of the payload but not the MAC.
 

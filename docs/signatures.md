@@ -20,6 +20,13 @@ code or curated datasets requires following their respective licenses; see
 
 Bulk-OUI mirrors: macaddress.io, maclookup.app, github.com/Ringmast4r/OUI-Master-Database.
 
+**How real devices are written here.** The maker half of an address is evidence; the other half
+points at one unit, so it is blanked (`4C:CC:34:xx:xx:xx`), and so are serial numbers and unit
+numbers (`nnnn`). A fixed random address (first byte `C0` or higher, no IEEE owner) has no maker
+half, so all of it is blanked. Names that street cameras broadcast stay. Keep it that way when you
+add a capture, and give tests and comments made-up addresses, names and positions.
+`firmware/tools/check-signature-drift.py` fails on a full address here.
+
 ---
 
 ## Flock Safety (ALPR camera)
@@ -267,11 +274,11 @@ Re-proposing these needs a captured BSSID from a marked vehicle, and a per-row v
 
 - Cradlepoint radios do transmit on Cradlepoint's own block. `drive_home_9-4.log` (own capture,
   gitignored with the other raw logs in `firmware/tools/detection logs`) holds 67 distinct
-  `00:30:44` BSSIDs, among them `00:30:44:xx:xx:xx` advertising the fleet-style SSID `OPD nnnn`.
+  `00:30:44` BSSIDs, among them one advertising the fleet-style SSID `OPD nnnn`.
   So the BSSID carries the vendor block, not a module maker's.
 - That volume is also why point 2 holds. On the 2026-09-27 drive, Desert mode ran for 38 minutes
   on US-101 between Agoura Hills and Oxnard and logged 21 distinct `00:30:44` BSSIDs, about one
-  every two minutes. On 2026-09-30, `00:30:44:xx:xx:xx` appeared 25 s after two Axon hits beside
+  every two minutes. On 2026-09-30, one appeared 25 s after two Axon hits beside
   patrol cars (owner-confirmed; see the body cam section). Desert ran for only 53 s there, and one
   router in 53 s is the freeway base rate, so the co-location is not evidence.
 - The SSID is the only field that could tell a patrol install from a bus, and each fleet names
@@ -280,13 +287,13 @@ Re-proposing these needs a captured BSSID from a marked vehicle, and a per-row v
 
 **Update 2026-10-01: a second agency SSID, and the reason it still is not a pattern.**
 
-- `oct012026.log` (own capture, gitignored like the other raw logs): `00:30:44:xx:xx:xx` beaconed
+- `oct012026.log` (own capture, gitignored like the other raw logs): a `00:30:44` router beaconed
   the SSID `VCSO nnnn` at 08:42:27 PDT, one frame at -88 dBm, 89 s after an owner ground-truth
   marker for law enforcement on scene (08:40:57). `VCSO` reads as the Ventura County Sheriff's
   Office, which fits the place (a Camarillo SSID is in the same window). It has the same form as
   `OPD nnnn`: agency letters, a space, a unit number.
 - The same scene has a second tie to that agency. At 08:40:59, 2 s after the marker, a client with
-  a randomized MAC (`0E:D0:97:xx:xx:xx`, so no vendor block) sent a probe request for the SSID
+  a randomized MAC (so no vendor block) sent a probe request for the SSID
   `VCSO-Radio`. On 2026-09-27 a Motorola unit probed for the same SSID; see the Motorola road
   ground truth below.
 - Why this still does not make a rule: across all the raw logs in `firmware/tools/detection logs`,
@@ -296,15 +303,15 @@ Re-proposing these needs a captured BSSID from a marked vehicle, and a per-row v
 - Point 2 again: this one log holds 154 distinct `00:30:44` BSSIDs in about 4 h 20 min, and 54
   never showed an SSID. The Cradlepoints near the owner's other markers that morning had no SSID,
   so they name no agency (the 2026-10-21 update below shows what the close ones do mark). A fleet
-  with bare-number SSIDs (four digits each) on
-  `00:30:44:xx` was beside the afternoon body cam scene, but the `aug-9-drive*.log` captures show
-  the same block with a dozen other numbers, so it is a common fleet and not evidence.
+  with bare-number SSIDs (mostly four digits) on one narrow range of `00:30:44` was beside the
+  afternoon body cam scene, but the `aug-9-drive*.log` captures show the same range with a dozen
+  other numbers, so it is a common fleet and not evidence.
 - Point 1 changed in 2.1.0. `police_detect.cpp` now takes the detail string from the table that
   matched, and WatchGuard Video has its own table and label (see the WatchGuard Video subsection
   under body cams). The same route could name a Cradlepoint honestly, at the cost of a new table
   and a wire string both apps must learn. Point 2 still decides it: a patrol install and a bus
   install look the same on the air.
-- `OPD nnnn` is always the same BSSID, `00:30:44:xx:xx:xx`, on four drives (2026-09-04, 09-13,
+- `OPD nnnn` is always the same BSSID on four drives (2026-09-04, 09-13,
   09-27 and 10-01). It is a router at one fixed place, not a car that follows the
   owner. The WatchGuard Video section below has two sightings from that same stretch of road.
 
@@ -323,7 +330,7 @@ adverts. Still no rule.**
   control none. The same `04:F0:21` block (Compex, a WiFi-module maker) also carries the
   `lafdwifi` fleet's radios (14 MACs in the logs), so `MDC` cannot separate a patrol car from a
   fire rig. An observation, not a rule.
-- `CP3N`. One Sierra Wireless router, `50:13:9D:xx:xx:xx`, beaconed `CP3N` in `913.log` 30 s after
+- `CP3N`. One Sierra Wireless router (`50:13:9D:xx:xx:xx`) beaconed `CP3N` in `913.log` 30 s after
   two WatchGuard Video units probed for it. It is the only `CP3N` beacon in the logs, so most
   likely an in-car router and camera system on one network (see the WatchGuard Video section).
 
@@ -367,10 +374,10 @@ src: IEEE OUI registry -> https://maclookup.app/macaddress/4CCC34
 law-enforcement gear.** The 2026-07-23 airport result measured fixed equipment. Every Motorola
 road hit the owner has confirmed since then was law-enforcement gear on scene. Hits is the app
 CSV's `sightings` column; the 2026-09 rows come from app CSV exports that are not kept in the
-repo. Three other road hits stayed unconfirmed; the owner did not check them either way:
-`4C:CC:34:xx:xx:xx` on a residential block (`santabarbara.log`, 2026-09-02, one frame at -94),
-`4C:CC:34:xx:xx:xx` probing for the SSID `LACAPX`, which reads as an APX radio (`913.log`,
-2026-09-13), and `4C:CC:34:xx:xx:xx` next to a hotel (`los_angeles.log`, 2026-09-19, one frame).
+repo. Three other road hits stayed unconfirmed; the owner did not check them either way. All
+three are on `4C:CC:34`: one on a residential block (`santabarbara.log`, 2026-09-02, one frame at
+-94), one probing for the SSID `LACAPX`, which reads as an APX radio (`913.log`, 2026-09-13), and
+one next to a hotel (`los_angeles.log`, 2026-09-19, one frame).
 
 | Date | Where | MAC | Hits | What the owner saw |
 |---|---|---|---|---|
@@ -389,23 +396,23 @@ What this shows, and what it does not:
   unit was more likely a radio or in-car video. Conf 45, the amber "verify" treatment and the
   opt-in default all stay: fixed equipment, the airport failure mode, is still where the match
   goes wrong.
-- **Moving vs fixed, measured once.** `10:74:6F:xx:xx:xx` was first heard at 12:14:28 PDT, and
-  its strongest reading came about 700 m further down the road, so it traveled with the
-  observer. The airport's fixed unit logged 20 sightings from effectively one spot (see the
+- **Moving vs fixed, measured once.** The 2026-09-30 unit with 66 hits was first heard at
+  12:14:28 PDT, and its strongest reading came about 700 m further down the road, so it traveled
+  with the observer. The airport's fixed unit logged 20 sightings from effectively one spot (see the
   ground-truth note in `bodycam_vendor_signatures.h`). The raw count does not separate the two;
   sightings spread over distance moved does. That header asks for exactly this worn-vs-mounted
   discriminator before any default change. It is an observation, not a shipped rule.
-- The two Camarillo MACs four days apart, `10:74:6F:xx:xx:xx` and `10:74:6F:xx:xx:xx`, are 4,000
+- The 2026-09-27 and 2026-09-30 Camarillo MACs (the rows with 3 and 66 hits) are 4,000
   addresses apart: one production run, probably one local fleet's model.
 - **The 2026-09-27 Camarillo unit was looking for a radio network.** In the raw log
-  (`sep272026.log`, 21:32:20 to 21:32:21 PDT, -90 to -92 dBm), all three frames from
-  `10:74:6F:xx:xx:xx` are probe requests for the SSID `VCSO-Radio`. A device that asks for a radio
+  (`sep272026.log`, 21:32:20 to 21:32:21 PDT, -90 to -92 dBm), all three of its
+  frames are probe requests for the SSID `VCSO-Radio`. A device that asks for a radio
   network reads as a radio, the same as `LACAPX` above, so this unit was probably not a body cam.
   On 2026-10-01 a client with a randomized MAC probed for the same SSID 2 s after an owner marker
   for law enforcement on scene (see the Cradlepoint update above).
 - **Two more radio-network probers, at the 2026-10-01 downtown San Diego Axon scene**
-  (`oct012026.log`). `4C:CC:34:xx:xx:xx` probed for `Fps_Radioxxxxxx` at 12:21:14 PDT (-77), 13 s
-  after a tagged Axon cam. `10:74:6F:xx:xx:xx` probed for `APXWiFi03` and `APXWiFi02` at 12:23:40
+  (`oct012026.log`). A `4C:CC:34` device probed for `Fps_Radioxxxxxx` at 12:21:14 PDT (-77), 13 s
+  after a tagged Axon cam. A `10:74:6F` device probed for `APXWiFi03` and `APXWiFi02` at 12:23:40
   (-79), 12 s before an owner marker and about half a minute before more tagged cams. Both read as
   radios on that scene; nothing ties either one to a person or to a car. Of the 10 Motorola probers in the serial logs, 4 asked for a
   radio network (`LACAPX`, `VCSO-Radio`, `APXWiFi03`, `Fps_Radioxxxxxx`), 4 sent only wildcard
@@ -414,8 +421,8 @@ What this shows, and what it does not:
   2026-07-25, and the first whose app export is kept.** The confirmation covers the scene, not which device on a person sent one
   frame. The app CSV keeps no SSID or frame type and the serial capture was asleep at that minute,
   so the frame cannot be checked for a radio-network probe; every other row on that walk was Axon.
-  Its address is 17,278 above `4C:CC:34:xx:xx:xx`, so the shared `B1` byte means nothing. One hit
-  does not move the 45, the opt-in default or the amber treatment.
+  Its address is 17,278 above that of the `Fps_Radioxxxxxx` prober, so the fourth byte they share
+  means nothing. One hit does not move the 45, the opt-in default or the amber treatment.
 
 > **Own toggle, opt-in on every board.** The Motorola OUI match
 > is a SUB-TOGGLE of the body-cam category (`{"motorola":bool}` on the wire, `moto` in
@@ -567,11 +574,10 @@ search stays in place. A three-byte comparison of an MA-M entry would include fi
 neighboring blocks outside the vendor's assignment.
 
 All five entries keep `validated=0` and the existing confidence of 65. The local
-`firmware/tools/detection logs/camarillo_drive.log` contains two addresses in the Wyze assignment:
-`A4:DA:22:xx:xx:xx` and `A4:DA:22:xx:xx:xx`. These establish that the block was heard;
-neither was visually confirmed as a camera. A vendor match can also identify a hub,
-recorder, or another product from that company. The detector remains opt-in and reports
-the existing `<Vendor> on wifi` detail.
+`firmware/tools/detection logs/camarillo_drive.log` contains two addresses in the Wyze assignment
+(`A4:DA:22:2x:xx:xx`). These establish that the block was heard; neither was visually
+confirmed as a camera. A vendor match can also identify a hub, recorder, or another product from
+that company. The detector remains opt-in and reports the existing `<Vendor> on wifi` detail.
 
 ### Captured vendor additions (2026-09-01)
 
@@ -596,9 +602,9 @@ collection; they are observed addresses, not physical-device counts or visual co
 
 | Vendor | Distinct WiFi addresses | Product evidence and limits |
 |---|---:|---|
-| Blink | 7 | [Blink documents](https://support.blinkforhome.com/wi-fi-or-network-issues/what-is-the-blink-wifi-connection) temporary `BLINK-XXXX` networks from both Sync Modules and cameras. Captures include `BLINK-xxxx`. |
-| Night Owl | 14 | [Night Owl documents](https://nightowlsp.com/pages/fwip2-series-camera-features-and-specifications) 2.4 GHz cameras and compatible recorders. Captured names include `NVR542b57xxxxxx`, so a hit may identify a recorder. |
-| SkyBell | 1 | [SkyBell's network requirements](https://support.skybell.com/hc/en-us/articles/360003105312-Network-Requirements) cover both doorbells and the SkyBell Chime. The capture includes `SkybellHD_xxxxxxxxxx`; the OUI alone does not establish a model. |
+| Blink | 7 | [Blink documents](https://support.blinkforhome.com/wi-fi-or-network-issues/what-is-the-blink-wifi-connection) temporary `BLINK-XXXX` networks from both Sync Modules and cameras. Captures include one of these names. |
+| Night Owl | 14 | [Night Owl documents](https://nightowlsp.com/pages/fwip2-series-camera-features-and-specifications) 2.4 GHz cameras and compatible recorders. Captured names include `NVR542b57xxxxxx` (`NVR` and the recorder's own address), so a hit may identify a recorder. |
+| SkyBell | 1 | [SkyBell's network requirements](https://support.skybell.com/hc/en-us/articles/360003105312-Network-Requirements) cover both doorbells and the SkyBell Chime. The capture includes `SkybellHD_` and ten digits; the OUI alone does not establish a model. |
 | Juan OEM | 64 | [Juan's catalogue](https://www.juancloud.com/products/) includes WiFi cameras, NVRs, and DVRs. Captured names include `NVR083a2fxxxxxx`. The label names the manufacturer, not a retail brand or camera model. |
 | WUUK | 3 | [WUUK documents](https://support.wuuklabs.com/hc/en-us/articles/7702681660185-Introducing-WUUK-Base-Station) a base station that creates a 2.4 GHz network for cameras and doorbells, so the transmitting device may be the base station. |
 
@@ -631,7 +637,7 @@ Counts below deduplicate full WiFi MAC addresses across `firmware/tools/detectio
 
 | Vendor | Distinct WiFi addresses | Product evidence and limits |
 |---|---:|---|
-| SkyBell (new blocks) | 3 | Both blocks broadcast SkyBell-named SSIDs: `68:F0:D0:xx:xx:xx` sent `Skybell_xxxxxxxxxx` (`drive_home_9-4.log`) and `9C:54:DA:xx:xx:xx` sent `Skybell_xxxxxxxxx` (`los_angeles.log`). That ties "SkyBell Technologies Inc." to the same doorbell company as `SKYBELL, INC`. The third address, `9C:54:DA:xx:xx:xx`, sent only probe requests (`913.log`). |
+| SkyBell (new blocks) | 3 | Both blocks broadcast SkyBell-named SSIDs, `Skybell_` and a serial: one device on `68:F0:D0` (`drive_home_9-4.log`) and one on `9C:54:DA` (`los_angeles.log`). That ties "SkyBell Technologies Inc." to the same doorbell company as `SKYBELL, INC`. The third address, also on `9C:54:DA`, sent only probe requests (`913.log`). |
 | Canary | 1 | [Canary sells three cameras](https://www.security.org/security-cameras/canary/): Pro, View, and Flex. The Pro adds a siren and air-quality sensors but is still a camera. `D8:42:E2:xx:xx:xx` sent one probe request (`sep202026.log`). |
 
 All 4 entries keep `validated=0` and `NETCAM_OUI_CONFIDENCE` (65). The Canary MA-M row lives
@@ -804,8 +810,8 @@ names Axon for the first and names nobody for the second:
 
 - **At admission (2026-09-19): nine distinct MACs, zero non-Axon devices seen on the block.** Eight carry the `BWCDEVICE`
   tag (five at a public event, 2026-09-19, **all five owner-confirmed by eye**;
-  three in `aug-9-flock-o.log`, 2026-08-09). The ninth, `D8:1F:65:xx:xx:xx`, carries Axon's own SIG
-  service UUID `0xFE6B` (AD 0x16, ASCII `D01ATEST1`) and no `BWCDEVICE` tag, so before this block
+  three in `aug-9-flock-o.log`, 2026-08-09). The ninth carries Axon's own SIG service UUID
+  `0xFE6B` (AD 0x16, an ASCII serial starting `D01A`) and no `BWCDEVICE` tag, so before this block
   landed it scored conf 0 "hardware OUI" - a missed detection, and the case the entry exists for.
 - Two independent vendor identifiers on one block clears the "two independent vendor co-signals"
   rung of the confidence ladder, which is why this is not a bare-OUI add.
@@ -815,7 +821,7 @@ names Axon for the first and names nobody for the second:
   MA-S subdivision, so the full 24-bit prefix has one holder and a bare 24-bit entry is correct.
   The module-maker risk can therefore only ever be closed by more field ground truth: if a non-Axon
   device appears on this block, it is the Liteon trap and the entry must come out.
-- **What it bought was one device**, `D8:1F:65:xx:xx:xx`. The other eight already fire at conf 90
+- **What it bought was one device**, that ninth one. The other eight already fire at conf 90
   on the MAC-independent tag. Since the SIG-number rule below (2026-10-20) it buys **no** device in
   the serial logs: each of the 10 `D8:1F:65` devices there carries the tag or `0xFE6B`. It stays as
   the fallback for Axon gear on this block that sends neither. On WiFi it is the only match on
@@ -831,59 +837,55 @@ names Axon for the first and names nobody for the second:
 
 - **The registered block's OUI-only path has its own ground truth.** Three `00:25:DF` BLE hits that
   carried NO `BWCDEVICE` tag (one weak packet each, -88 dBm or below, conf 75 "OUI match") were
-  owner-confirmed as body cams worn by officers: `00:25:DF:xx:xx:xx` (2026-09-16) and
-  `00:25:DF:xx:xx:xx` + `00:25:DF:xx:xx:xx` (2026-09-23, Agoura Hills area, two officers on scene,
-  one second apart). All three come from app CSV exports, not serial logs, so which advert each
-  one sent is not known. The serial logs say it was probably not "an untagged advert at the edge
-  of range". Recounted 2026-10-21, every BLE advert on either Axon block in the serial logs (39
-  adverts) is one of four forms: the `BWCDEVICE` tag, the `METROPOLISDEVICE` tag (below), `0xFE6B`
-  service data with a `D01A` serial, or `0x034D` with an `X8` serial. None carries no Axon
-  identifier. A 2.2.1
-  board reports the last three as "Axon OUI" 75 (2.2.2 reports the two SIG numbers as "Axon
-  Bluetooth ID" 75), so an OUI-only row was one of those three forms. Five MACs on the Axon blocks
-  sent `0xFE6B` only.
-  At least one tagged cam also alternates its two faces: one `D8:1F:65` MAC sent a `BWCDEVICE`
-  advert and an `0xFE6B` advert 0.7 s apart (`oct012026.log`). The nRF forwards a MAC again only
-  when its forward window (`DEDUP_WINDOW_MS`, 20 s) runs out or the signal jumps by
-  `PEAK_JUMP_DB` (6 dB) (`firmware/nrf-ble-scan/src/main.cpp`; the table lives in
-  `nrf_dedup.h`), so for a whole window such a cam shows only its `0xFE6B` face. That alternation
-  is rare: the other 12 tagged MACs in the serial logs sent 26 forwarded adverts between them,
-  every one tagged. Row 4 of the 2026-10-21 record below is an owner-confirmed cam that reached
-  the phone only through `0xFE6B` (four sightings, none at 90); whether it also sends the tag is
-  not known. The OUI tier stays: 3 of 3 confirmed, no non-cam Axon device seen
-  on the block yet. It is NOT a reason to raise the 75; a dock or other Axon gear on the same
-  block would look identical on the air.
+  owner-confirmed as body cams worn by officers: one on 2026-09-16 and two on 2026-09-23 (Agoura
+  Hills area, two officers on scene, one second apart). All three come from app CSV exports, not
+  serial logs, so which advert each one sent is not known. The serial logs say it was probably not
+  "an untagged advert at the edge of range". Recounted 2026-10-21, every BLE advert on either Axon
+  block in the serial logs (39 adverts) is one of four forms: the `BWCDEVICE` tag, the
+  `METROPOLISDEVICE` tag (below), `0xFE6B` service data with a `D01A` serial, or `0x034D` with an
+  `X8` serial. None carries no Axon identifier. A 2.2.1 board reports the last three as "Axon OUI"
+  75 (2.2.2 reports the two SIG numbers as "Axon Bluetooth ID" 75), so an OUI-only row was one of
+  those three forms. Five MACs on the Axon blocks sent `0xFE6B` only. At least one tagged cam also
+  alternates its two faces: one `D8:1F:65` MAC sent a `BWCDEVICE` advert and an `0xFE6B` advert 0.7
+  s apart (`oct012026.log`). The nRF forwards a MAC again only when its forward window
+  (`DEDUP_WINDOW_MS`, 20 s) runs out or the signal jumps by `PEAK_JUMP_DB` (6 dB)
+  (`firmware/nrf-ble-scan/src/main.cpp`; the table lives in `nrf_dedup.h`), so for a whole window
+  such a cam shows only its `0xFE6B` face. That alternation is rare: the other 12 tagged MACs in the
+  serial logs sent 26 forwarded adverts between them, every one tagged. Row 4 of the 2026-10-21
+  record below is an owner-confirmed cam that reached the phone only through `0xFE6B` (four
+  sightings, none at 90); whether it also sends the tag is not known. The OUI tier stays: 3 of 3
+  confirmed, no non-cam Axon device seen on the block yet. It is NOT a reason to raise the 75; a
+  dock or other Axon gear on the same block would look identical on the air.
 - **Two more OUI-only hits came from traffic, with law enforcement confirmed on scene but no
-  camera seen on a person.** `00:25:DF:xx:xx:xx` (2026-09-30, Camarillo; its strongest reading
-  came one second after that of the tagged cam `00:25:DF:xx:xx:xx`, conf 90, while the owner drove
-  beside patrol cars) and `00:25:DF:xx:xx:xx` (2026-09-27, I-5 at Camp Pendleton, the BLE side of
-  the WiFi device in the next bullet). Both come from app CSV exports. They count as Axon gear
-  present, not as confirmed worn cams: worn cams stay at 3 of 3, and Axon gear on scene is 5 of 5.
-  The serial capture beside the second one (`sep272026.log`) shows its advert was not untagged: it
-  carried the `METROPOLISDEVICE` tag, which no rule matches, so the app could only say "Axon OUI".
-  An OUI-only `00:25:DF` hit from a car can also be in-car or other Axon equipment.
+  camera seen on a person.** One was on 2026-09-30 in Camarillo (its strongest reading came one
+  second after that of a tagged cam, also on `00:25:DF`, conf 90, while the owner drove beside
+  patrol cars) and one on 2026-09-27, on I-5 at Camp Pendleton (the BLE side of the WiFi device in
+  the next bullet). Both come from app CSV exports. They count as Axon gear present, not as
+  confirmed worn cams: worn cams stay at 3 of 3, and Axon gear on scene is 5 of 5. The serial
+  capture beside the second one (`sep272026.log`) shows its advert was not untagged: it carried the
+  `METROPOLISDEVICE` tag, which no rule matches, so the app could only say "Axon OUI". An OUI-only
+  `00:25:DF` hit from a car can also be in-car or other Axon equipment.
 - **The WiFi path (`axonClassifyWiFi`, conf 65) now has eight field hits, and wherever a hit's
   BLE side was heard too, the two were one device (on `D8:1F:65` probably: two pairs).** On `00:25:DF` the WiFi address is one below
-  the BLE address. 2026-08-03 (own capture lvt-2026-08-03, not published): WiFi
-  `00:25:DF:xx:xx:xx` four seconds after BLE `00:25:DF:xx:xx:xx`, whose advert carried the
-  `BWCDEVICE` tag, so that WiFi transmitter was a body cam's. 2026-09-27, I-5 at Camp Pendleton
-  (app CSV export): WiFi `00:25:DF:xx:xx:xx`, 22 hits at -72 dBm, and at the same spot BLE
-  `00:25:DF:xx:xx:xx`, one packet, which the serial capture shows carried the `METROPOLISDEVICE`
-  tag; the owner confirmed law enforcement on scene. 2026-10-04, downtown San Diego (app CSV
-  export): three WiFi hits the owner confirmed as body cams, `00:25:DF:xx:xx:xx`,
-  `00:25:DF:xx:xx:xx` and `00:25:DF:xx:xx:xx`, no BLE side heard. 2026-10-21: three more, in the
-  record below. Count a pair once.
+  the BLE address. 2026-08-03 (own capture lvt-2026-08-03, not published): a WiFi address four
+  seconds after the BLE address one above it, whose advert carried the `BWCDEVICE` tag, so that WiFi
+  transmitter was a body cam's. 2026-09-27, I-5 at Camp Pendleton (app CSV export): a WiFi address,
+  22 hits at -72 dBm, and at the same spot the BLE address one above it, one packet, which the
+  serial capture shows carried the `METROPOLISDEVICE` tag; the owner confirmed law enforcement on
+  scene. 2026-10-04, downtown San Diego (app CSV export): three `00:25:DF` WiFi hits the owner
+  confirmed as body cams, no BLE side heard. 2026-10-21: three more, in the record below. Count a
+  pair once.
 - **On `D8:1F:65` the pair form is different, and it rests on two pairs (provisional).** On
-  2026-10-21, BLE `D8:1F:65:xx:xx:xx` (tag, conf 90) and WiFi `D8:1F:65:xx:xx:xx` (conf 65) were
-  pinned 10 m and 12 minutes apart. WiFi = (BLE - 1) + 0x800000: the same one-below step as on
-  `00:25:DF`, plus the top bit of the device part. The block's structure fits it. All 20
-  `D8:1F:65` BLE addresses seen so far are odd and below `D8:1F:65:06:00:00`, and both WiFi
+  2026-10-21, a BLE address (row 1 of the record below, tag, conf 90) and a WiFi one (row 7,
+  conf 65) were pinned 10 m and 12 minutes apart. WiFi = (BLE - 1) + 0x800000: the same one-below
+  step as on `00:25:DF`, plus the top bit of the device part. The block's structure fits it. All 20
+  `D8:1F:65` BLE addresses seen so far are odd with a fourth byte below `06`, and both WiFi
   addresses are even with that top bit set. Of 40 WiFi x BLE combinations on the block, only this
   pair lines up, against about 0.002 expected by chance. On 2026-11-14 (`nov142026.log`) a second
-  pair lined up the same way: BLE `D8:1F:65:xx:xx:xx` (tag, conf 90, 13:12 to 13:38) and WiFi
-  `D8:1F:65:xx:xx:xx` (conf 65, 13:16 to 13:31), heard over the same quarter hour. Both fit the
-  block pattern: an odd BLE address below `06:00:00`, an even WiFi address with the top bit set.
-  Count each as probably one device until a capture ties both sides to one unit.
+  pair lined up the same way: one BLE address (tag, conf 90, 13:12 to 13:38) and one WiFi address
+  (conf 65, 13:16 to 13:31), heard over the same quarter hour. Both fit the block pattern: an odd
+  BLE address with a fourth byte below `06`, an even WiFi address with the top bit set. Count each
+  as probably one device until a capture ties both sides to one unit.
 - In every pair so far the WiFi side's best reading was stronger than its BLE twin's (by 10, 22,
   22 and 14 dB; the first `D8:1F:65` pair's two readings were 12 minutes apart), which fits WiFi-only hits
   (2026-10-04, two of 2026-10-21) being common. So WiFi is not only docks,
@@ -933,10 +935,10 @@ serial logs, byte for byte the same:
 is the `BWCDEVICE` layout (flags, AD `0x21` of length 0x12, payload `0x01`) plus an AD `0x12`
 peripheral connection-interval range (200 ms to 1 s).
 
-- Sightings: `00:25:DF:xx:xx:xx` (`sep252026.log`, 10:46:20 PDT, -84, while driving) and
-  `00:25:DF:xx:xx:xx` (`sep272026.log`, 19:26:46 PDT, -87, I-5 at Camp Pendleton). Within one
-  second the second one's WiFi side `00:25:DF:xx:xx:xx` probed `AMO_Cisco`, `AMO_CradlePoint`,
-  `AMO_Agile`, `AMO_Dejero`, `Cradlepoint_Niagara`, `Agile_Niagara` and `EnGo-xxxxxxx`:
+- Sightings: two `00:25:DF` units, one in `sep252026.log` (10:46:20 PDT, -84, while driving) and
+  one in `sep272026.log` (19:26:46 PDT, -87, I-5 at Camp Pendleton). Within one second the
+  second one's WiFi side (the address one below) probed `AMO_Cisco`, `AMO_CradlePoint`,
+  `AMO_Agile`, `AMO_Dejero`, `Cradlepoint_Niagara`, `Agile_Niagara` and `EnGo-nnnnnnn`:
   vehicle-router network names that appear in no other log. Zero sightings in the 2026-10-18
   downtown control and in the 2026-10-21 logs.
 - What the rules do today: the tag rule searches for `BWCDEVICE`, so it never fires on this tag.
@@ -1024,18 +1026,18 @@ and `AXON_SIG_COMPANY_ID` in `axon_signatures.h`; matched in `axonClassifyBLE`.
   `aug-9-drive.log`, `aug-9-flock-o.log`, `sep252026.log` and `oct012026.log`; 5 on `D8:1F:65`, 1
   on `00:25:DF`, 1 on one fixed address whose top bits mark a BLE non-resolvable private address.
   Each payload holds serial-shaped ASCII: a `D01A` form on the six on Axon blocks, and an `X7` form
-  on the private address, which sent two different serials about seven weeks apart (`X705TEST6` in
-  `aug-9-drive.log`, `X705TEST3` in `sep252026.log`). `0x034D`: 2 distinct devices. One is on
-  `00:25:DF` (`drive_home_9-4.log`, the `X8` serial `X870TEST1`, one second before a tagged cam).
+  on the private address, which sent two different serials about seven weeks apart (in
+  `aug-9-drive.log` and `sep252026.log`). `0x034D`: 2 distinct devices. One is on `00:25:DF`
+  (`drive_home_9-4.log`, an `X8` serial, one second before a tagged cam).
   The other is on an unregistered random-static address (`aug-9-drive.log`), and its payload is not
   serial-shaped: it starts with the device's own address. No device on any other public block
   carried either value.
 - **The private address is shared, not one device (2026-11-14, `nov142026.log`).** Four more `X7`
-  serials came from `20:70:3A:xx:xx:xx` within 40 minutes (`X705TEST1`, `X705TEST2`, `X705TEST5`,
-  `X705TEST4`), interleaved, each with its own 8 bytes after the leading `02 01`. So the address is
-  a fixed one that many units send from, not one device changing its serial: six `X7` serials on it
-  so far. The rule matches the service data, never the address, so it catches every unit, but
-  anything keyed by MAC (the app's Log, its CSV export) shows them all as one row: four cams on
+  serials came from the same address (`20:70:3A:xx:xx:xx`) within 40 minutes, interleaved, each
+  with its own 8 bytes after the leading `02 01`. So the address is a fixed one that many units send
+  from, not one device changing its serial: six `X7` serials on it so far. The rule matches the
+  service data, never the address, so it catches every unit, but anything keyed by MAC (the app's
+  Log, its CSV export) shows them all as one row: four cams on
   2026-11-14 became one Body Camera row with 19 sightings. Fixed in the firmware after 2.2.3 and
   the matching apps: off the known blocks the board sends the serial in `id` (ble-protocol.md), its
   dedup keys on it, and both apps key the row on it as they do a drone's UAS ID, so each cam gets
@@ -1043,7 +1045,7 @@ and `AXON_SIG_COMPANY_ID` in `axon_signatures.h`; matched in `axonClassifyBLE`.
   the MAC stays the key, because a cam there can alternate a tagged advert with no serial. Ceiling:
   the dual-radio board's nRF still forwards that shared address once per window (`nrf_dedup.h`),
   so a cam whose advert loses the window to another's is missed until the next one. The same capture adds three on-block
-  `0x034D` devices on `00:25:DF:xx:xx` (`X870TEST2`, `X870TEST3`, `X870TEST4`), all serial-shaped.
+  `0x034D` devices on `00:25:DF`, within 6,000 addresses of each other, all serial-shaped.
 - **It is on body cams.** One `D8:1F:65` device in `oct012026.log` alternated a `0xFE6B` advert
   with a `BWCDEVICE`-tagged one, which ties the `D01A` form to a body cam. On 2026-10-21 the owner
   confirmed a `D8:1F:65` device that reached the app only through this rule as one of nine body-cam
@@ -1056,7 +1058,7 @@ and `AXON_SIG_COMPANY_ID` in `axon_signatures.h`; matched in `axonClassifyBLE`.
   the Axon blocks was the random-static advert above, whose payload starts with its own address, so
   it may be a reused company ID rather than Axon gear; without a gate it would report as a body cam.
   `0x034D` now counts only when its payload starts with `0x02` and then nine uppercase letters or
-  digits, as in `X870TEST1`. That drops the random-static advert and keeps the `X8` device. The
+  digits, the `X8` serial form. That drops the random-static advert and keeps the `X8` device. The
   cost: an Axon product with a different `0x034D` payload off the Axon blocks stays unmatched until
   a capture shows its shape; on the blocks the OUI path still reports it at the same 75, as "Axon
   OUI". `0xFE6B` has no such gate: every one of its sightings carries a serial. `test_axon.cpp`
@@ -1090,24 +1092,25 @@ MACs on the block:
 | 2026-10-01 | `oct012026.log` | `00:1D:96:xx:xx:xx` | BLE | 2 | -88 to -82 | one 128-bit service UUID, nothing else |
 
 - **The eight WiFi MACs are one fleet with one configuration.** Every frame is a probe request
-  (a client looking for its network, never an access point), every MAC is in the narrow range
-  `00:1D:96:xx:xx:xx` to `00:1D:96:xx:xx:xx`, and every named probe asks for `CPenPD` or `CP3N`.
-  `CPenPD` is not decoded. `CP3N` was beaconed by one router in all the logs, the Sierra Wireless
-  `50:13:9D:xx:xx:xx`, in one 2 s burst in `913.log` (16:18:03 PDT), 30 s after two of these units
-  probed for it (see the Cradlepoint update of 2026-10-21). So this fleet's cameras most likely join
-  an in-car router's network, and those two units and that router were probably one vehicle's
-  system. No owner marker came within 10 minutes of any of them, so none is
-  tied to a scene. Two of them (2026-09-13 at 16:17 and 2026-09-27 at 19:19 PDT) came from the
-  same stretch of road, where the same fixed SSIDs show up both times, including the Cradlepoint
-  `OPD nnnn` (see the Cradlepoint update above).
-- **The BLE device is the first one on this block that is tied to a scene.** It sent two frames at
-  08:40:47 and 08:40:48 PDT, 10 s before an owner ground-truth marker for law enforcement on scene
-  (08:40:57). The same window holds the `VCSO-Radio` probe and the `VCSO nnnn` Cradlepoint (see the
-  Cradlepoint update above). The advert is a single AD structure, type 0x07 (complete list of
-  128-bit service UUIDs), with the UUID `9525af9d-b772-4229-bbe3-41dcc7218167`: no flags, no name,
-  no manufacturer data. That UUID is vendor-defined (it is not on the Bluetooth base UUID) and
-  shows up in no other log. The 2.0.9 board logged it as a Desert row, conf 0, and the phone was
-  not connected at that moment, so the app did not show it.
+  (a client looking for its network, never an access point), every MAC is in one narrow range
+  of the block, about 37,000 addresses wide (five of the eight lie within 114 addresses), and every
+  named probe asks for `CPenPD` or `CP3N`. `CPenPD` is not decoded. `CP3N` was beaconed by one
+  router in all the logs, the Sierra Wireless `50:13:9D:xx:xx:xx`, in one 2 s burst in `913.log`
+  (16:18:03 PDT), 30 s after two of these units probed for it (see the Cradlepoint update of
+  2026-10-21). So this fleet's cameras most likely join an in-car router's network, and those two
+  units and that router were probably one vehicle's system. No owner marker came within 10 minutes
+  of any of them, so none is tied to a scene. Two of them (2026-09-13 at 16:17 and 2026-09-27 at
+  19:19 PDT) came from the same stretch of road, where the same fixed SSIDs show up both times,
+  including the Cradlepoint `OPD nnnn` (see the Cradlepoint update above).
+- **The BLE device is the first one on this block that is tied to a scene.** Its address is about
+  12.5 million above the WiFi range. It sent two frames at 08:40:47 and 08:40:48 PDT, 10 s before an
+  owner ground-truth marker for law enforcement on scene (08:40:57). The same window holds the
+  `VCSO-Radio` probe and the `VCSO nnnn` Cradlepoint (see the Cradlepoint update above). The advert
+  is a single AD structure, type 0x07 (complete list of 128-bit service UUIDs), with the UUID
+  `9525af9d-b772-4229-bbe3-41dcc7218167`: no flags, no name, no manufacturer data. That UUID is
+  vendor-defined (it is not on the Bluetooth base UUID) and shows up in no other log. The 2.0.9
+  board logged it as a Desert row, conf 0, and the phone was not connected at that moment, so the
+  app did not show it.
 - **What 2.1.0 ships.** `WATCHGUARD_VIDEO_OUI` in `bodycam_vendor_signatures.h`, matched by
   `police_detect.cpp` on BLE and on WiFi management frames (transmitter, then BSSID), the same
   path as the Motorola blocks. Same gates: the `motorola` sub-toggle (opt-in, default off on every
@@ -1239,10 +1242,9 @@ unknown", never a named product. The two Axon rows that shipped follow that rule
 is the only field likely to separate one product of a vendor's from another.
 
 Field note on `0xFE04` (recounted 2026-10-21): 7 devices in the serial logs sent it, all on
-random-static addresses and all named `oprpx...`; one, `xx:xx:xx:xx:xx:xx`, was heard downtown
-on both 2026-10-01 and 2026-10-18. By name these read as Openpath door readers (an
-access-control brand Motorola Solutions owns): fixed building hardware, one more reason a Motorola
-SIG number can never claim a device type.
+random-static addresses and all named `oprpx...`; one was heard downtown on both 2026-10-01 and
+2026-10-18. By name these read as Openpath door readers (an access-control brand Motorola Solutions
+owns): fixed building hardware, one more reason a Motorola SIG number can never claim a device type.
 
 Solicitation is held apart from confirmation. AD `0x02` / `0x03` (the 16-bit service UUID lists)
 and AD `0x16` (service data) are a device saying what it is. AD `0x14` is service solicitation: a

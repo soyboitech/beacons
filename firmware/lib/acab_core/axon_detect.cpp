@@ -36,7 +36,7 @@
 //     independent Axon identifiers (the BWCDEVICE tag on eight, Axon's SIG service UUID 0xFE6B on
 //     the ninth), across 2026-08-09 and 2026-09-19, five owner-confirmed by eye at the later
 //     capture. On BLE it exists to catch Axon gear that sends no BWCDEVICE tag, which the tag path
-//     misses by construction; that was exactly ONE device (xx:xx:xx), which 0xFE6B now catches too.
+//     misses by construction; that was exactly ONE device, which 0xFE6B now catches too.
 //     On WiFi it is the only match for the block: two owner-confirmed WiFi rows on 2026-10-21.
 // The BWCDEVICE service-data tag remains the primary, MAC-independent signature at conf 90, and is
 // the single best-evidenced signature in the tree: re-confirmed at two airports 2026-07-21, three

@@ -152,7 +152,7 @@ final class DetectionLogLensTests: XCTestCase {
     /// answers. Dropping the enum case fails every assertion here: the row falls back to the
     /// category's "Axon / Utility / Motorola", which matches "motorola".
     func testWatchGuardRowNamesItsOwnMaker() throws {
-        let wg = try detection("00:1d:96:11:22:3b", type: .axonBodyCam,
+        let wg = try detection("00:1d:96:11:22:33", type: .axonBodyCam,
                                detail: "WatchGuard Video OUI")
         XCTAssertEqual(wg.bodyCamSignature, .watchguard)
         XCTAssertEqual(wg.vendor, "WatchGuard Video")

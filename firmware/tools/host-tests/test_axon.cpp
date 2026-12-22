@@ -77,7 +77,7 @@ static void addSvcFill(std::vector<uint8_t>& a, uint8_t adType, uint8_t byte, ui
 static const uint8_t MAC_AXON[6]      = {0x00,0x25,0xdf,0x11,0x22,0x33};   // Axon Enterprise
 static const uint8_t MAC_AXON_LO[6]   = {0x00,0x25,0xde,0x11,0x22,0x33};   // neighbouring block
 static const uint8_t MAC_AXON_HI[6]   = {0x00,0x25,0xe0,0x11,0x22,0x33};   // neighbouring block
-static const uint8_t MAC_AXON_FIELD[6]= {0xd8,0x1f,0x65,0x11,0x22,0x34};   // field-observed Axon block
+static const uint8_t MAC_AXON_FIELD[6]= {0xd8,0x1f,0x65,0x11,0x22,0x33};   // field-observed Axon block
 static const uint8_t MAC_AXFIELD_LO[6]= {0xd8,0x1f,0x64,0x11,0x22,0x33};   // neighbouring block
 static const uint8_t MAC_AXFIELD_HI[6]= {0xd8,0x1f,0x66,0x11,0x22,0x33};   // neighbouring block
 static const uint8_t MAC_UTIL_A[6]    = {0x00,0x09,0xbc,0x0a,0x0b,0x0c};   // Utility Inc.
@@ -156,12 +156,13 @@ int main() {
       chk("neighbour OUI d8:1f:64 -> NO hit", runBLE(MAC_AXFIELD_LO, a), false); }
     { std::vector<uint8_t> a;
       chk("neighbour OUI d8:1f:66 -> NO hit", runBLE(MAC_AXFIELD_HI, a), false); }
-    // THE CASE THIS ENTRY EXISTS FOR, replayed from the real advert. d8:1f:65:11:22:34 in
+    // THE CASE THIS ENTRY EXISTS FOR, replayed from the real advert. One d8:1f:65 device in
     // aug-9-flock-o.log sends no BWCDEVICE tag - it carries Axon's own SIG service UUID 0xFE6B
-    // (AD 0x16) with ASCII "D01ATEST1" - and so scored conf 0 "hardware OUI" before this block
-    // landed. Byte-for-byte the service data from that capture. Since 2026-10-20 the SIG-ID rule
-    // claims it first, so the detail names the stronger evidence; the empty-advert case above is
-    // what still proves the OUI on its own.
+    // (AD 0x16) with a "D01A" serial in ASCII - and so scored conf 0 "hardware OUI" before this
+    // block landed. The service data is that capture's, except the serial and the 8 bytes after
+    // 02 02: those name one unit, so they are made up here. Since 2026-10-20 the SIG-ID rule claims
+    // it first, so the detail names the stronger evidence; the empty-advert case above is what
+    // still proves the OUI on its own.
     { std::vector<uint8_t> a;
       static const uint8_t sd[] = {0x6b,0xfe,0x02,0x02,0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,
                                    0x96,0x02,0x00,0x00,0x44,0x30,0x31,0x41,0x54,0x45,0x53,0x54,0x31};
@@ -238,9 +239,10 @@ int main() {
     // flagged random by the bytes alone, exactly like the two real devices.
     static const uint8_t MAC_NRPA[6]    = {0x20,0x11,0x22,0x33,0x44,0x55};
     static const uint8_t MAC_RSTATIC[6] = {0xf4,0x11,0x22,0x33,0x44,0x55};
-    // sep252026.log: the "X7" device on a private address. Byte-for-byte its service data.
+    // sep252026.log: the "X7" device on a private address. Its service data, except the serial
+    // and the 8 bytes after 02 01: those name one unit, so they are made up here.
     static const uint8_t X7_SD[] = {0x6b,0xfe,0x02,0x01,0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,0x9c,
-                                    0x04,0x00,0x00,0x58,0x37,0x30,0x35,0x54,0x45,0x53,0x54,0x33};
+                                    0x04,0x00,0x00,0x58,0x37,0x30,0x35,0x54,0x45,0x53,0x54,0x31};
     auto addAd = [](std::vector<uint8_t>& a, uint8_t type, const uint8_t* b, size_t n) {
         a.push_back((uint8_t)(1 + n)); a.push_back(type);
         for (size_t i = 0; i < n; i++) a.push_back(b[i]);
@@ -253,7 +255,7 @@ int main() {
       chkInt("  ^ method is M_SERVICE_DATA", d.method, M_SERVICE_DATA);
       chkInt("  ^ type is ACAB_AXON_BODYCAM", d.type, ACAB_AXON_BODYCAM);
       chkInt("  ^ source is SRC_BLE", d.src, SRC_BLE);
-      chkInt("  ^ id is the serial X705TEST3", strcmp(d.id, "X705TEST3") == 0, 1); }
+      chkInt("  ^ id is the serial X705TEST1", strcmp(d.id, "X705TEST1") == 0, 1); }
     // nov142026.log: four X7 cams shared that one private address. Two serials on one MAC must be
     // two dedup entries, and one serial must stay one, or the cams merge (or one cam splits).
     { auto keyFor = [&](const char* serial, uint8_t out[6]) {
@@ -286,8 +288,9 @@ int main() {
       addMfg(a, 0x034D, tail, sizeof(tail));
       chk("real off-block 0x034D advert, own address as payload -> NO hit", runBLE(MAC_RSTATIC, a),
           false); }
-    // drive_home_9-4.log: the 0x034D device on 00:25:DF. Byte-for-byte its whole advert: flags, then
-    // manufacturer data 0x02 + the serial "X870TEST1" + 14 more bytes.
+    // drive_home_9-4.log: the 0x034D device on 00:25:DF. Its whole advert: flags, then manufacturer
+    // data 0x02 + the serial + 14 more bytes. The serial and the two bytes that differ from unit to
+    // unit (0x11,0x22) are made up here.
     static const uint8_t X8_TAIL[] = {0x02,'X','8','7','0','T','E','S','T','1',0x01,0x02,0x10,0x11,
                                       0x22,0x00,0x04,0x03,0x01,0x20,0x00,0x00,0x00,0x00};
     { std::vector<uint8_t> a; static const uint8_t fl[] = {0x06}; addAd(a, 0x01, fl, 1);
@@ -295,7 +298,7 @@ int main() {
       static const uint8_t real[] = {0x02,0x01,0x06,0x1b,0xff,0x4d,0x03,0x02,0x58,0x38,0x37,0x30,
                                      0x54,0x45,0x53,0x54,0x31,0x01,0x02,0x10,0x11,0x22,0x00,0x04,
                                      0x03,0x01,0x20,0x00,0x00,0x00,0x00};
-      chkInt("X8 fixture is the captured advert byte for byte",
+      chkInt("X8 fixture is the captured advert, made-up unit bytes aside",
              a.size() == sizeof(real) && memcmp(a.data(), real, sizeof(real)) == 0 ? 1 : 0, 1);
       bool h = runBLE(MAC_AXON, a);
       chk("real X8 0x034D advert on 00:25:DF -> \"Axon Bluetooth ID\" at 75", h, true,

@@ -16,8 +16,8 @@ import tech.acab.app.model.Detection
  */
 class BodyCamSignatureCsvTest {
 
-    /** Row 4 of the 2026-10-21 record in docs/signatures.md (d8:1f:65:11:22:33 in
-     *  acab-detections 6.csv), as 2.2.2 firmware sends it. */
+    /** Row 4 of the 2026-10-21 record in docs/signatures.md (acab-detections 6.csv), as 2.2.2
+     *  firmware sends it. The device half of the address is made up. */
     private val sigIdJson =
         """{"t":3,"s":0,"meth":8,"c":75,"mac":"d8:1f:65:11:22:33","rssi":-89,""" +
         """"det":"Axon Bluetooth ID","n":4}"""

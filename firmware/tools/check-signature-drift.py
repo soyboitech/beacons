@@ -111,14 +111,14 @@ CANONICAL_PRIVACY_URL = (
 # BSSID geolocates through public wardriving databases, and a dated comment turns one into a trail.
 # Tracked sources and docs carry the OUI (first three octets) plus the capture log name instead; the
 # full addresses stay in the gitignored "firmware/tools/detection logs/". firmware/tools/host-tests
-# is outside this set because test fixtures legitimately hold synthetic addresses. Two docs are
-# exempt by owner decision: docs/signatures.md and docs/false-positives.md are the curated
-# ground-truth evidence record, and whether its full addresses stay is the owner's call, not this
-# gate's.
+# is outside this set because test fixtures legitimately hold synthetic addresses. docs/signatures.md
+# and docs/false-positives.md were exempt by owner decision until 2026-12-21, when the owner had the
+# device half of every address in the evidence record blanked.
 MAC_SCAN_GLOBS = (
     "firmware/lib/acab_core/*.h", "firmware/lib/acab_core/*.cpp",
     "firmware/src/**/*.cpp", "firmware/src/**/*.h",
-    "docs/captures/*.txt", "docs/ble-protocol.md", "docs/mesh-setup.md",
+    "docs/captures/*.txt", "docs/*.md",
+    "firmware/BENCH-BOARDS.md",   # our own boards: rows use labels, the addresses are in hardware/
 )
 # Addresses that are not devices, lowercase and colon-separated; each names why it is allowed.
 MAC_SYNTHETIC = {
@@ -128,6 +128,10 @@ MAC_SYNTHETIC = {
 }
 MAC_RE = re.compile(r"(?<![0-9a-f:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f:])"
                     r"|(?<![0-9a-f-])(?:[0-9a-f]{2}-){5}[0-9a-f]{2}(?![0-9a-f-])", re.IGNORECASE)
+# A registry block is not a device: `A4:DA:22:20:00:00/28`, or the same with its mask after " / ".
+MAC_BLOCK_RE = re.compile(r"(?:[0-9a-f]{2}:){3}(?:00:00:00(?:/24| / ff:ff:ff:00:00:00)"
+                          r"|[0-9a-f]0:00:00(?:/28| / ff:ff:ff:f0:00:00)"
+                          r"|[0-9a-f]{2}:[0-9a-f]0:00(?:/36| / ff:ff:ff:ff:f0:00))", re.IGNORECASE)
 # A Remote ID serial (digits and capitals) identifies one drone, and through its registration the
 # owner. The first four characters are the manufacturer; a tracked file has lowercase x for the rest.
 # A bare serial is recognised by its standard form: 4 characters, the length code F (15), 15 more.
@@ -5017,7 +5021,7 @@ def check_privacy_contract():
 
 def check_no_field_macs():
     """Fail on any full 6-octet MAC / BSSID or drone serial in tracked firmware sources, capture
-    extracts and the protocol docs (MAC_SCAN_GLOBS). Only the OUI or manufacturer code and the capture
+    extracts and docs (MAC_SCAN_GLOBS). Only the OUI or manufacturer code and the capture
     log name belong in the tree."""
     print("\n== no full hardware addresses or drone serials in tracked sources and docs (privacy) ==")
     root = repo_root()
@@ -5027,10 +5031,10 @@ def check_no_field_macs():
         rel = os.path.relpath(path, root)
         with open(path, encoding="utf-8", errors="replace") as f:
             for n, line in enumerate(f, 1):
-                for m in MAC_RE.finditer(line):
+                for m in MAC_RE.finditer(MAC_BLOCK_RE.sub("", line)):
                     if m.group(0).lower().replace("-", ":") in MAC_SYNTHETIC:
                         continue
-                    print(f"   !! {rel}:{n}: full address {m.group(0)} (keep the OUI + capture log name)")
+                    print(f"   !! {rel}:{n}: full address {m.group(0)[:8]}... (keep the OUI + capture log name)")
                     hits += 1
                 if RID_SERIAL_RE.search(line):
                     print(f"   !! {rel}:{n}: drone serial (keep the manufacturer code, x the rest)")

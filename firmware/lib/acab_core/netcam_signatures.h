@@ -179,9 +179,10 @@ struct NetcamPrefix {
 // manufacturer without inventing a retail brand or camera model. Night Owl may be an NVR,
 // WUUK a base station, and SkyBell a chime. The capture collection contains addresses from
 // each vendor, but no visual confirmation; every added row therefore has validated=0.
-// Representative names include BLINK-xxxx, NVR542b57xxxxxx, SkybellHD_xxxxxxxxxx and
-// NVR083a2fxxxxxx. These support the vendor attribution without changing the OUI tier or
-// adding an SSID rule. Exact assignments, source links and capture counts: docs/signatures.md.
+// Captured names include the forms BLINK- and four characters, NVR and the recorder's own
+// address, and SkybellHD_ and a serial. These support the vendor attribution without changing
+// the OUI tier or adding an SSID rule. Exact assignments, source links and capture counts:
+// docs/signatures.md.
 //
 // 2026-10-03 COMPLETED VENDOR SETS. SkyBell's other two MA-L blocks and both Canary blocks, so
 // each vendor is listed in full (the Ezviz and Blink rule). Checked against Wireshark's
@@ -190,10 +191,10 @@ struct NetcamPrefix {
 //   D842E2          Canary Connect, Inc.  (MA-L)
 //   7C70BC5         Canary Connect, Inc.  (MA-M; fourth-byte high nibble stays 5)
 // "SkyBell Technologies Inc." is the same doorbell company as "SKYBELL, INC": both of its
-// blocks broadcast SkyBell-named SSIDs in our captures (Skybell_xxxxxxxxxx from 68:F0:D0,
-// Skybell_xxxxxxxxx from 9C:54:DA). Canary sells three cameras (Pro, View, Flex); the Pro adds
-// a siren and air sensors but is still a camera. One Canary address (D8:42:E2) appears in our
-// captures, as a probe request. No visual confirmation, so every new row has validated=0.
+// blocks broadcast SkyBell-named SSIDs in our captures (Skybell_ and a serial). Canary
+// sells three cameras (Pro, View, Flex); the Pro adds a siren and air sensors but is still a
+// camera. One Canary address (D8:42:E2) appears in our captures, as a probe request. No visual
+// confirmation, so every new row has validated=0.
 // ---------------------------------------------------------------------------------------
 
 // Registry-confirmed camera-brand OUIs (IEEE MA-L). The original 19 were verified 2026-07-17
@@ -625,10 +626,10 @@ static_assert(netcamOuiSorted(),
 // WiFi SSID prefix (added 2026-08-05) - the strongest network-camera signal we have.
 // ---------------------------------------------------------------------------
 // An Arlo SmartHub / Base Station broadcasts an SSID of the literal form "ARLO_VMB_<digits>"
-// (VMB is Arlo's own base-station model prefix). We have three in our own logs:
-// ARLO_VMB_0123456789, ARLO_VMB_0123456788, ARLO_VMB_0123456787. Same shape and same reasoning
-// as FLOCK_SSID_PREFIX in flock_signatures.h: an SSID is a VENDOR SELF-ATTESTATION, so it beats
-// an OUI on both halves of the question - it names the vendor AND says what the box is.
+// (VMB is Arlo's own base-station model prefix). We have three in our own logs, each with ten
+// digits. Same shape and same reasoning as FLOCK_SSID_PREFIX in flock_signatures.h: an SSID is a
+// VENDOR SELF-ATTESTATION, so it beats an OUI on both halves of the question - it names the vendor
+// AND says what the box is.
 //
 // It also catches what the OUI structurally cannot. The hub is mains-powered and beacons ~10x a
 // second, where the battery cameras sleep with their radios down; and PRE-SPINOFF Arlo hardware

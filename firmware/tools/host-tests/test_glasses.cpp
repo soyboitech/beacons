@@ -34,7 +34,7 @@ static void addHeyCyan(std::vector<uint8_t>& a, uint8_t adType = 0x07, const uin
     for (int i = 0; i < 16; i++) a.push_back(uuid[i]);
 }
 static bool run(std::vector<uint8_t>& a, AcabDetection* out) {
-    const uint8_t mac[6] = {0x41, 0x11, 0x22, 0x33, 0x44, 0x55};   // a real captured RPA
+    const uint8_t mac[6] = {0x41, 0x11, 0x22, 0x33, 0x44, 0x55};   // shaped like an RPA
     memset(out, 0, sizeof(*out));
     return glassesClassifyBLE(mac, a.data(), a.size(), -84, out);
 }

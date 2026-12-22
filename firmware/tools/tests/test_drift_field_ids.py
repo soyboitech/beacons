@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check-signature-drift.py refuses a full drone serial in the files it scans, and never prints it."""
+"""check-signature-drift.py refuses a full address or drone serial in the files it scans, and never prints it."""
 
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -27,6 +27,21 @@ class FieldIdTest(unittest.TestCase):
                     note.write_text(f'ssid="{serial}"\nan SSID beginning RID- by itself\n')
                     self.assertEqual(drift.check_no_field_macs(), hits)
                     self.assertNotIn(serial[-16:], out.getvalue())
+
+    def test_a_full_address_fails_and_a_masked_one_or_a_registry_block_passes(self):
+        for name in ("docs/signatures.md", "firmware/BENCH-BOARDS.md"):
+            with tempfile.TemporaryDirectory() as raw:
+                doc = Path(raw) / name
+                doc.parent.mkdir()
+                for text, hits in (("D8:1F:65:11:22:33", 1), ("d8-1f-65-11-22-33", 1),
+                                   ("D8:1F:65:xx:xx:xx", 0), ("A4:DA:22:20:00:00/28", 0),
+                                   ("A4:DA:22:21:22:33/28", 1),
+                                   ("00:50:C2:BE:70:00 / FF:FF:FF:FF:F0:00", 0)):
+                    with self.subTest(name=name, text=text), redirect_stdout(io.StringIO()) as out, \
+                            mock.patch.object(drift, "repo_root", lambda: raw):
+                        doc.write_text(f"| `{text}` |\n")
+                        self.assertEqual(drift.check_no_field_macs(), hits)
+                        self.assertNotIn("22:33", out.getvalue().replace("-", ":"))
 
 
 if __name__ == "__main__":
