@@ -167,7 +167,8 @@ all, which is why the firmware evaluates them before it looks for manufacturer d
 - **16-bit SIG member service UUIDs** (method `M_SERVICE_UUID`, `meth:4`), read from the AD
   `0x02`/`0x03` UUID lists and the first two bytes of an AD `0x16` service-data record. A
   **separate namespace** from company IDs, and easily confused with them: `0xFEB7` is not company
-  ID `0xFEB7`. Shipped: Meta `0xFEB7` / `0xFEB8` at conf 45 un-gated, Snap `0xFE45` at conf 49
+  ID `0xFEB7`. Shipped: Meta `0xFEB7` at conf 45 un-gated, Meta `0xFEB8`
+  gated off since 2026-12-21 (our captures heard it only from Quest headsets), Snap `0xFE45` at conf 49
   (the same grade as its company-ID twin `0x03C2`), and Meta Platforms Technologies' `0xFD5F`
   gated off for the same Quest reason as `0x058E`.
 - **The HeyCyan SDK's 128-bit service UUID** (method `M_SERVICE_DATA`, `meth:8`), read from the AD

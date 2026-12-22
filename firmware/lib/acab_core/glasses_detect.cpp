@@ -156,7 +156,7 @@ bool glassesClassifyBLE(const uint8_t mac[6], const uint8_t* adv, size_t advLen,
         for (size_t i = 0; i < GLASSES_SVC_UUID_COUNT; i++) {
             const GlassesSvcUuid& s = GLASSES_SVC_UUIDS[i];
             if (f.u16[k] != s.uuid) continue;
-            if (s.sharedId && !kGlassesSharedIdsEnabled) continue;   // Quest-registrant UUIDs stay gated
+            if (s.sharedId && !kGlassesSharedIdsEnabled) continue;   // Quest-linked UUIDs stay gated
             if ((int)s.confidence <= bestConf) continue;
             acabInit(&best, ACAB_GLASSES, SRC_BLE, mac, (int16_t)rssi);
             // A UUID LIST entry, not service data: the wire method has its own value, which

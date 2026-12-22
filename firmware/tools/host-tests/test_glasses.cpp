@@ -94,6 +94,13 @@ int main() {
     chkInt("  ...method is M_SERVICE_UUID", d.method, M_SERVICE_UUID);
     { std::vector<uint8_t> a; addU16List(a, 0xFD5F);
       chk("member UUID 0xFD5F -> GATED, no hit", run(a,&d), false); }
+    { // a real Quest 3 advert, docs/captures/911-2026-09-11.txt
+      std::vector<uint8_t> a = {0x02,0x01,0x02, 0x08,0x09,'Q','u','e','s','t',' ','3', 0x03,0x03,0xB8,0xFE};
+      chk("captured Quest 3 advert (0xFEB8) -> GATED, no hit", run(a,&d), false); }
+    { std::vector<uint8_t> a; addU16List(a, 0xFEB8); addMfg(a, 0x01AB);
+      chk("gated 0xFEB8 does not hide 0x01AB beside it", run(a,&d), true, d.confidence, 45, d.detail,
+          "Meta: possible recording glasses or Quest"); }
+    chkInt("  ...method is M_MFG_ID", d.method, M_MFG_ID);
 
     // -- single surface, HeyCyan 128-bit UUID -------------------------------------------
     printf("\n  -- HeyCyan UUID --\n");

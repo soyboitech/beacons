@@ -1518,7 +1518,7 @@ namespace, so a device that advertises no manufacturer data at all can still be 
 | Product | Match on | Value | Registrant | Shipped? | Public source |
 |---|---|---|---|---|---|
 | Meta hardware (corporate registrant, same as `0x01AB`) | 16-bit SIG member service UUID | `0xFEB7` (conf 45) | Meta Platforms, Inc. | on by default | Bluetooth SIG `member_uuids.yaml` |
-| Meta hardware (corporate registrant, same as `0x01AB`) | 16-bit SIG member service UUID | `0xFEB8` (conf 45) | Meta Platforms, Inc. | on by default | Bluetooth SIG `member_uuids.yaml` |
+| Meta hardware (corporate registrant, same as `0x01AB`) | 16-bit SIG member service UUID | `0xFEB8` (conf 45 if ever enabled) | Meta Platforms, Inc. | **gated OFF** (heard only from Quest headsets) | Bluetooth SIG `member_uuids.yaml` |
 | Meta hardware (Quest registrant, same as `0x058E`) | 16-bit SIG member service UUID | `0xFD5F` (conf 49 if ever enabled) | Meta Platforms Technologies, LLC | **gated OFF** | Bluetooth SIG `member_uuids.yaml` |
 | Snap Spectacles | 16-bit SIG member service UUID | `0xFE45` (conf 49, "Snap device, possible glasses", same grade as `0x03C2`) | Snapchat Inc | on by default | Bluetooth SIG `member_uuids.yaml` |
 | HeyCyan-SDK glasses (Nilox Smart AI Glasses and rebrands) | 128-bit service UUID, **full 16 bytes**, both byte orders | `7905FFF0-B5CE-4E99-A40F-4B1E122D00D0` (conf 68) | n/a, a vendor SDK UUID rather than a SIG allocation | on by default | yj_nearbyglasses README; HeyCyanSmartGlassesSDK |
@@ -1529,13 +1529,15 @@ namespace, so a device that advertises no manufacturer data at all can still be 
   third-party repo. That list contains exactly these Meta/Snap allocations and no others. The
   third-party source that supplied `0xFD5F`/`0xFEB7`/`0xFEB8` missed Snap's `0xFE45` and cited
   nothing.
-- **The gate follows the registrant, exactly as it does for the company IDs.** "Meta Platforms,
-  Inc." is the registrant of `0x01AB`, the ID confirmed on real worn glasses, so `0xFEB7`/`0xFEB8`
-  ship un-gated at the same weak-match confidence (45). "Meta Platforms Technologies, LLC" is the
-  registrant of `0x058E`, the documented Quest ID, so `0xFD5F` is gated off for the same Quest
-  false-positive reason. This is an inference by registrant, **not** a capture of these UUIDs:
-  none of them has been observed in any capture here, and the CSV export carries no service
-  UUIDs, so the 2026-07-31 capture could neither confirm nor refute them.
+- **The gate follows the registrant, with one exception from our own captures.** "Meta Platforms,
+  Inc." is the registrant of `0x01AB`, the ID confirmed on real worn glasses, so `0xFEB7` ships
+  un-gated at the same weak-match confidence (45). `0xFEB8` has the same registrant but is gated
+  off since 2026-12-21 (source 2.3.1): every raw advert carrying it (33, from 19 addresses) was
+  named Quest 2, 3 or 3S, and none also carried `0x01AB`. "Meta Platforms Technologies, LLC" is
+  the registrant of `0x058E`, the documented Quest ID, so `0xFD5F` is gated off for the same Quest
+  false-positive reason; our captures heard it only beside `0x01AB`, which matches on its own. For
+  `0xFEB7` and `0xFE45` the rule is still an inference by registrant: no raw capture here holds
+  either.
 - **The HeyCyan UUID's base is Apple's ANCS, and that is why it must only ever match on the full
   16 bytes.** Apple's Notification Center Service is `7905F431-B5CE-4E99-A40F-4B1E122D00D0`: the
   same entire 96-bit base and the same leading `7905`, differing only `F431` to `FFF0` (`0xFFF0`

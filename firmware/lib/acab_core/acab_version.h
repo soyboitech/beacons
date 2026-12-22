@@ -34,6 +34,8 @@
 //        already knows: each goes out once, on its next sighting, as a new:false row, so without
 //        sound or light. A camera, drone or body cam first heard while a phone connects or
 //        disconnects had its row dropped and its beep with it; its next sighting beeps now.
+//        A Quest headset no longer reports as possible recording glasses through service UUID
+//        0xFEB8; Desert mode still lists it as a nearby device.
 //        A battery reading above 4300 mV is a fault, not a cell: the board reports no percent and
 //        no charging, and prints one line on the serial console.
 //        RELEASE ORDER: apps 2.3.3 first. In Desert mode with the phone on vibrate, older apps
