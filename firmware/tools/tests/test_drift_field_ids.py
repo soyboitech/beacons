@@ -35,7 +35,9 @@ class FieldIdTest(unittest.TestCase):
                 doc.parent.mkdir()
                 for text, hits in (("D8:1F:65:11:22:33", 1), ("d8-1f-65-11-22-33", 1),
                                    ("D8:1F:65:xx:xx:xx", 0), ("A4:DA:22:20:00:00/28", 0),
-                                   ("A4:DA:22:21:22:33/28", 1),
+                                   ("D8:1F:65:11:22:33: two frames", 1), ("A4:DA:22:21:22:33/28", 1),
+                                   ("D8:1F:65:11:22:33/24", 1), ("70:B3:D5:11:22:33/36", 1),
+                                   ("A4:DA:22:21:22:33 / FF:FF:FF:F0:00:00", 2), ("A4:DA:22:00:00:00", 1),
                                    ("00:50:C2:BE:70:00 / FF:FF:FF:FF:F0:00", 0)):
                     with self.subTest(name=name, text=text), redirect_stdout(io.StringIO()) as out, \
                             mock.patch.object(drift, "repo_root", lambda: raw):

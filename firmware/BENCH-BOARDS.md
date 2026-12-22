@@ -74,10 +74,10 @@ pinned IDF 4.4 a blank partition reads as `ESP_ERR_INVALID_SIZE`, and the 2.0.6 
 treated only `ESP_ERR_NOT_FOUND` as empty. Fixed in the 2.1.0 working tree on 2026-10-02
 (`coredumpPartitionBlank` in `lib/acab_core/coredump_report.cpp`). Flashed with the fix the same
 day, the rev-B board and the third (rev-A) board both boot with no `[coredump]` line over a blank
-partition (esptool read: all 0xFF). The `14:c1:9f` board still runs a pre-fix image.
+partition (esptool read: all 0xFF). `board-02` still runs a pre-fix image.
 
 ## Boards that are not in the fleet
 
 The flipped-batch board (`14:c1:9f:...`) was an Android bond test only and is retired. No
-flipped-batch boards are in the field. The usb101 board above has the same `14:c1:9f` prefix.
+flipped-batch boards are in the field. `board-02` has the same `14:c1:9f` prefix.
 That prefix is the module maker's address block, so it does not identify a board.

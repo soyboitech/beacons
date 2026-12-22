@@ -126,8 +126,8 @@ MAC_SYNTHETIC = {
     "51:6f:9a:01:00:00",  # the Wi-Fi NAN network ID Remote ID NAN frames are addressed to (wifi.c target_addr)
     "fa:f3:11:0d:1d:01",  # odid-sim's own random-static advertiser address: a bench transmitter, not a capture
 }
-MAC_RE = re.compile(r"(?<![0-9a-f:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f:])"
-                    r"|(?<![0-9a-f-])(?:[0-9a-f]{2}-){5}[0-9a-f]{2}(?![0-9a-f-])", re.IGNORECASE)
+MAC_RE = re.compile(r"(?<![0-9a-f:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f]|:[0-9a-f])"
+                    r"|(?<![0-9a-f-])(?:[0-9a-f]{2}-){5}[0-9a-f]{2}(?![0-9a-f]|-[0-9a-f])", re.IGNORECASE)
 # A registry block is not a device: `A4:DA:22:20:00:00/28`, or the same with its mask after " / ".
 MAC_BLOCK_RE = re.compile(r"(?:[0-9a-f]{2}:){3}(?:00:00:00(?:/24| / ff:ff:ff:00:00:00)"
                           r"|[0-9a-f]0:00:00(?:/28| / ff:ff:ff:f0:00:00)"

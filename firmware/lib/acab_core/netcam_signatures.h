@@ -626,7 +626,7 @@ static_assert(netcamOuiSorted(),
 // WiFi SSID prefix (added 2026-08-05) - the strongest network-camera signal we have.
 // ---------------------------------------------------------------------------
 // An Arlo SmartHub / Base Station broadcasts an SSID of the literal form "ARLO_VMB_<digits>"
-// (VMB is Arlo's own base-station model prefix). We have three in our own logs, each with ten
+// (VMB is Arlo's own base-station model prefix). We have hundreds in our own logs, each with ten
 // digits. Same shape and same reasoning as FLOCK_SSID_PREFIX in flock_signatures.h: an SSID is a
 // VENDOR SELF-ATTESTATION, so it beats an OUI on both halves of the question - it names the vendor
 // AND says what the box is.
