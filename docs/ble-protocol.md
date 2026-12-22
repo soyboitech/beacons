@@ -186,7 +186,7 @@ sub-threshold hint instead (`meth:3`, `c:45`, `det:"mfg 0x09C8"`).
 |---|---|---|
 | `t` | device type | `1` Flock camera · `2` Flock Raven · `3` Body camera (Axon, Utility, or the broad Motorola Solutions OUI proxy, which since 2.1.0 also covers WatchGuard Video; read `det` for which) · `4` Drone · `5` BLE item tracker · `7` Nearby device (Desert mode) · `8` Watched device (user watchlist) · `9` Recording glasses · `10` Network camera (branded IP camera on Wi-Fi; opt-in, see `netcam`) |
 | `s` | source | `0` BLE · `1` WiFi · `2` Remote ID |
-| `meth` | match method | `1` oui · `2` name · `3` mfg-id · `4` svc-uuid · `5` ssid · `6` probe · `7` remote-id · `8` svc-data tag · `9` mfg-subtype · `10` watchlist (exact-MAC user rule) |
+| `meth` | match method | `1` oui · `2` name · `3` mfg-id · `4` svc-uuid · `5` ssid · `6` probe (on a live row, one with no `name` from Flock's own or a Liteon block matched on the address alone, so the apps call it an OUI match) · `7` remote-id · `8` svc-data tag · `9` mfg-subtype · `10` watchlist (exact-MAC user rule) |
 | `c` | confidence | `0`-`100` |
 | `mac` | transmitter MAC | string |
 | `rssi` | signal strength | dBm |

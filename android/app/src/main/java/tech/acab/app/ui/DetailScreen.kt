@@ -137,7 +137,9 @@ import tech.acab.app.model.DeviceType
 import tech.acab.app.model.FollowEvidence
 import tech.acab.app.net.AlprStore
 import tech.acab.app.model.TimeBasis
+import tech.acab.app.model.blockOwner
 import tech.acab.app.model.isOuiMatch
+import tech.acab.app.model.matchedOn
 import tech.acab.app.model.companyIdText
 import tech.acab.app.model.wifiChannelText
 import tech.acab.app.model.methodLabel
@@ -559,7 +561,9 @@ fun DetailScreen(
                     // OUI vendor = who owns the MAC block, annotated when that is only the radio
                     // module. When neither resolves NOTHING RENDERS, which is the actual fix.
                     // Row-for-row identical to iOS DetectionDetailView.identityPanel.
-                    val mk = d.maker ?: d.type.brand
+                    // The category's brand stays off a chip maker's block: that match can't say who
+                    // built it.
+                    val mk = d.maker ?: d.type.brand.takeUnless { d.isOuiMatch && d.blockOwner == null }
                     mk?.let { add("Maker" to it) }
                     d.ouiVendor?.takeIf { it != mk }?.let {
                         add("OUI vendor" to if (isChipsetRegistrant(it)) "$it · chipset" else it)
@@ -871,8 +875,9 @@ private fun MatchQualityPanel(d: Detection) {
     // DetectionDetailView.confidenceIsWeak.
     val weak = d.confidence < 50 && d.type != DeviceType.NEARBY_DEVICE
     // maker parses the detail and ouiVendor lowercases the MAC, so neither runs per publish.
-    val (matchedOn, explainer) = remember(d.type, d.method, d.detail, d.mac, d.rid) {
-        methodChipLabel(d.type, d.method, d.maker, d.methodLabel) to plainMatchLine(d)
+    val (matchedOn, explainer) = remember(d.type, d.method, d.name, d.detail, d.mac, d.rid,
+        d.desertLabel, d.hist || d.offline) {
+        methodChipLabel(d.type, d.matchedOn, d.blockOwner, d.ouiVendor, d.methodLabel) to plainMatchLine(d)
     }
     Column(Modifier.fillMaxWidth()) {
         SectionLabel("MATCH QUALITY")
@@ -918,25 +923,25 @@ private fun MatchQualityPanel(d: Detection) {
     }
 }
 
-/** The "matched on" row value. Word for word iOS methodChipLabel(type:method:maker:) in
+/** The "matched on" row value. Word for word iOS methodChipLabel(type:method:maker:ouiVendor:) in
  *  DetectionDetailView.swift. The two OUI telegrams are the only rewrites (the FAQ quotes both);
  *  every other method reads its own label VERBATIM, keeping its casing ("device name",
  *  "manufacturer ID", "Remote ID"). No "NAME MATCH": "matched on NAME MATCH" said match twice.
  *
- *  Some OUI hits land on the maker's OWN registered block (Axon, Utility, Motorola Solutions, and
- *  every camera brand in netcam_signatures.h), not a chipset shared with unrelated gear, so
- *  "chipset only" would understate what we know. What's uncertain is which of the vendor's
- *  products this is, which is why it keeps the amber weak-match cue. Keyed on `maker` rather than
- *  bodyCamSigDetail so network cameras stop sitting on the wrong side of this exact distinction,
- *  and so this stops being a THIRD hardcoded copy of the body-cam wire contract.
+ *  Some OUI hits land on the maker's OWN registered block (Flock, Axon, Utility, Motorola
+ *  Solutions, and every camera brand in netcam_signatures.h), not a chipset shared with unrelated
+ *  gear, so "chipset only" would understate what we know. What's uncertain is which of the vendor's
+ *  products this is, which is why it keeps the amber weak-match cue. `maker` is
+ *  Detection.blockOwner. With no owner, "chipset only" needs a chip maker's block in the table: a
+ *  replayed camera or drone lost the detail that named its maker, so it reads "OUI match".
  *
  *  A Desert-mode row (NEARBY_DEVICE) matched nothing, yet desert_detect.cpp stamps its WiFi rows
  *  with method SSID and its BLE rows with none, so the method label would read "SSID" or
  *  "unknown" on a row no signature claimed. It reads "no signature" instead, keyed on the type. */
-internal fun methodChipLabel(type: DeviceType, method: Int, maker: String?, methodLabel: String): String = when {
+internal fun methodChipLabel(type: DeviceType, method: Int, maker: String?, ouiVendor: String?, methodLabel: String): String = when {
     type == DeviceType.NEARBY_DEVICE -> "no signature"
     method == 1 && maker != null -> "OUI · VENDOR ONLY"
-    method == 1 -> "OUI · CHIPSET ONLY"
+    method == 1 && ouiVendor != null -> "OUI · CHIPSET ONLY"
     else -> methodLabel
 }
 
@@ -957,10 +962,9 @@ private fun verdictLabel(pct: Int): String = when {
 
 /** What actually matched, in plain language, composed from the method and OUI vendor.
  *  Copy mirrors iOS matchExplainer word for word. */
-private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString {
+internal fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString {
     // Body cam covers six signatures of very different weight under one label, so the
-    // generic per-method line is too vague here (and its "shared chipset" wording is
-    // wrong for a vendor's own OUI block). Name the signature that fired instead.
+    // generic per-method line is too vague here. Name the signature that fired instead.
     val sig = d.bodyCamSigDetail
     if (sig != null) {
         appendSignatureExplainer(d, sig)
@@ -968,10 +972,8 @@ private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString
     }
     // Replayed from the offline buffer: the stored record (firmware det_log.h) has no detail
     // field, so the signature is gone for a buffered body-cam hit even though the method and
-    // confidence survived. Do NOT fall through to the OUI branch below, which would
-    // confidently assert "shared chipset" wording that is simply wrong for a vendor's own
-    // OUI block, and flatly false if the original hit was the conf-90 BWC DEVICE payload
-    // tag. Say what we actually still know instead.
+    // confidence survived. An address match goes on to the OUI branch below, which names the
+    // block's owner. For the rest, say what we actually still know.
     //
     // Gated on the row REALLY being a replay, not on the detail being absent (J3): a live hit
     // with no recognized signature string (a board that predates the split) is not from the
@@ -981,7 +983,7 @@ private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString
     // isHistory), and `offline` is the one of the two this platform persists, so a reloaded
     // replay row still counts. TWIN: iOS DetectionDetailView.matchExplainer, the same two
     // sentences under the same two conditions.
-    if (d.type == DeviceType.BODY_CAM) {
+    if (d.type == DeviceType.BODY_CAM && !d.isOuiMatch) {
         append(dossierBodyCamFallbackLine(replay = d.hist || d.offline))
         return@buildAnnotatedString
     }
@@ -992,30 +994,31 @@ private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString
         append(dossierNearbyDeviceLine(d.detail, d.desertLabel))
         return@buildAnnotatedString
     }
-    when (d.method) {
+    when (d.matchedOn) {
         1 -> {   // OUI: one of two very different things, and the copy has to say which
-            // When `maker` resolved, the block is the MAKER'S OWN registration (Hikvision's
-            // 44:19:B6, Axon's 00:25:DF), so the old "only the radio chipset matched" line was
-            // flatly false, and would have contradicted a row now titled "Hikvision" on the same
-            // screen. What stays open is which of that maker's products this is.
-            val mk = d.maker
+            // When `blockOwner` resolved, the block is the MAKER'S OWN registration (Hikvision's
+            // 44:19:B6, Axon's 00:25:DF, Flock's B4:1E:52), so the old "only the radio chipset
+            // matched" line was flatly false, and would have contradicted a row now titled
+            // "Hikvision" on the same screen. What stays open is which of that maker's products
+            // this is.
+            val mk = d.blockOwner
             if (mk != null) {
                 append("Matched ")
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(mk) }
                 append("'s own registered MAC block. That names the maker, not which of their products this is.")
                 return@buildAnnotatedString
             }
-            // No maker: the block really does name a chipset vendor, the false-positive-prone case.
-            val isFlock = d.type == DeviceType.FLOCK_CAMERA || d.type == DeviceType.FLOCK_RAVEN
-            val part = if (isFlock) "a part Flock shares with routers and home cameras"
-                       else "a part shared with routers and home cameras"
+            // No owner, but the table knows the block: a chip maker's, which only the Flock rules
+            // match (Liteon). Laptops have that maker's radios too (docs/signatures.md), so spell
+            // out how thin the evidence is.
             val vendor = d.ouiVendor
             if (vendor != null) {
-                append("Only the radio chipset matched: ")
+                append("Only the hardware address matched. It's registered to ")
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(vendor) }
-                append(", $part. The name and service IDs didn't match.")
+                append(", which makes radios for Flock cameras and also for laptops.")
             } else {
-                append("Only the radio chipset matched, $part. The name and service IDs didn't match.")
+                // Neither: a replayed camera or drone, whose record doesn't keep the maker's name.
+                append("Only the hardware address matched. That points to a maker, not to which of their products this is.")
             }
         }
         2 -> append("The name this device broadcasts matched a known signature.")

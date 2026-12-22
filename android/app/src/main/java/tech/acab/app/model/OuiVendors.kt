@@ -114,15 +114,33 @@ val Detection.ouiVendor: String?
         return if (hex.length >= 6) OUI_VENDORS[hex.take(6)] else null
     }
 
-/** Readable "matched on" label for the firmware's `meth` int. */
+/** What this row's match rests on, as a `meth` int: the answer the screens and exports give.
+ *  Flock's own block and the four Liteon ones (flock_signatures.h) match on the sender's address
+ *  alone, yet arrive as a probe (6), which used to read as a device asking for a Flock network. So
+ *  a probe row with no name (the board drops the network a Liteon probe asked for), from a block in
+ *  the table, is an OUI match (1). The table check is for replays, which can lose a name to the
+ *  frame size (HIST_TRIM_NAME): from a block outside the table such a row stays a probe. A Liteon
+ *  row that lost a Flock name can't be told apart. A Desert row matched nothing: its page says so
+ *  from the type, not from this. [Detection.method] stays as the board sent it.
+ *  TWIN: iOS OUIVendors.swift `matchedOn`. */
+val Detection.matchedOn: Int
+    get() = if (method == 6 && name.isNullOrEmpty() && ouiVendor != null) 1 else method
+
+/** The company whose OWN address block this is: the maker the payload names, else a registrant
+ *  that is not a chip maker (Flock's b41e52, which arrives with no maker). For wording an OUI match
+ *  only; row titles keep [maker]. TWIN: iOS OUIVendors.swift `blockOwner`. */
+val Detection.blockOwner: String?
+    get() = maker ?: ouiVendor?.takeUnless(::isChipsetRegistrant)
+
+/** Readable "matched on" label, for [matchedOn]. */
 val Detection.methodLabel: String
-    get() = when (method) {
+    get() = when (matchedOn) {
         1 -> "OUI match"
         2 -> "device name"
         3 -> "manufacturer ID"
         4 -> "service UUID"
         5 -> "SSID"
-        6 -> "wildcard probe"
+        6 -> "probe request"
         7 -> "Remote ID"
         8 -> "service data"
         9 -> "manufacturer subtype"
@@ -140,7 +158,7 @@ val Detection.sourceLabel: String
     }
 
 /** True when only the OUI matched - the case that's prone to false positives. */
-val Detection.isOuiMatch: Boolean get() = method == 1
+val Detection.isOuiMatch: Boolean get() = matchedOn == 1
 
 /** User-assigned names for specific MACs, shared so [displayName] can consult them WITHOUT every
  *  composable threading the BLE manager down to the row that draws the label.
@@ -343,7 +361,7 @@ val Detection.maker: String?
             // only ever arrives as Remote ID, so requiring OUI here closes it. The deny-list
             // cannot: it screens silicon vendor names, not arbitrary broadcast text.
             DeviceType.DRONE ->
-                if (!isOuiMatch) null
+                if (method != 1) null
                 else cleanMaker(det.removeSuffix(" gear, no Remote ID").takeIf { it != det })
             // The firmware encodes confidence as ":" and hedging as "?", so the colon rule admits
             // "Ray-Ban Meta: ..." and "Meta: ..." while self-excluding "HeyCyan glasses UUID",

@@ -139,4 +139,25 @@ final class HistoryReplayPolicyTests: XCTestCase {
         // No row to keep from: the replay as it came.
         XCTAssertEqual(replayKeepingLiveDetail(replay, over: nil), replay)
     }
+
+    /// One Liteon radio that asks for a Flock network, then sends a probe with no name, stays a
+    /// probe request. Wrong inputs: filing the frame bare turns the row into an OUI match; keeping
+    /// a name some other method matched makes one up. TWIN: Android aNamelessProbeKeepsTheNetworkAskedFor.
+    func testANamelessProbeKeepsTheNetworkAskedFor() throws {
+        func decode(_ json: String) throws -> Detection { try Detection.decodeWireJSON(Data(json.utf8)) }
+        let named = try decode(
+            #"{"t":1,"s":1,"meth":6,"c":72,"mac":"c0:35:32:00:00:01","rssi":-60,"name":"Flock-A1B2C3","det":"named","n":1}"#)
+        let bare = try decode(
+            #"{"t":1,"s":1,"meth":6,"c":72,"mac":"c0:35:32:00:00:01","rssi":-90,"det":"bare","n":2}"#)
+        XCTAssertEqual(bare.matchedOn, .oui)
+        let filed = keepingProbedName(bare, over: named)
+        XCTAssertEqual(filed.matchedOn, .probe)
+        XCTAssertEqual(filed.name, "Flock-A1B2C3")
+        XCTAssertEqual(filed.detail, "named")
+        XCTAssertEqual(filed.rssi, -90, "everything else is the new frame's")
+        XCTAssertEqual(keepingProbedName(bare, over: nil), bare)
+        let byName = try decode(
+            #"{"t":1,"s":0,"meth":2,"c":80,"mac":"c0:35:32:00:00:01","rssi":-60,"name":"FS Ext Battery","n":1}"#)
+        XCTAssertEqual(keepingProbedName(bare, over: byName), bare)
+    }
 }

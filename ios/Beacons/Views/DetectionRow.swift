@@ -191,8 +191,8 @@ struct DetectionRow: View {
     static func subtitle(for d: Detection) -> String {
         let lead = d.leadName == d.displayName ? d.desertLabel ?? d.type.inlineLabel : d.displayName
         return d.hasName
-            ? "\(lead) \u{00B7} \(d.method.label)"
-            : "\(d.source.label) \u{00B7} \(d.method.label)"
+            ? "\(lead) \u{00B7} \(d.matchedOn.label)"
+            : "\(d.source.label) \u{00B7} \(d.matchedOn.label)"
     }
 
     private var confidenceSpoken: String {

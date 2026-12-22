@@ -326,7 +326,7 @@ enum DetectionMethod: Int, Codable {
         case .mfgID:       return "manufacturer ID"
         case .serviceUUID: return "service UUID"
         case .ssid:        return "SSID"
-        case .probe:       return "wildcard probe"
+        case .probe:       return "probe request"
         case .remoteID:    return "Remote ID"
         case .serviceData: return "service data"
         case .mfgSubtype:  return "manufacturer subtype"

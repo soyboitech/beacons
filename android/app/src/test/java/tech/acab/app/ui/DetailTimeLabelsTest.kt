@@ -5,7 +5,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
+import tech.acab.app.model.Detection
 import tech.acab.app.model.DeviceType
+import tech.acab.app.model.blockOwner
+import tech.acab.app.model.isOuiMatch
+import tech.acab.app.model.maker
+import tech.acab.app.model.matchedOn
+import tech.acab.app.model.methodLabel
+import tech.acab.app.model.ouiVendor
 
 /** The dossier's clock-derived labels, [relativeAgo] ("4m ago") and [seenSpan] ("18m", which
  *  CONFIRM IT renders as "over 18m"), are pure in (stamp, nowMs), and DetailScreen.kt hands both
@@ -96,11 +104,53 @@ class DetailTimeLabelsTest {
      *  assertion; "NAME MATCH" fails the third; a `.lowercase()` ("manufacturer id") the fourth. */
     @Test
     fun methodChipLabelPrefersVendorOnlyOverChipsetOnly() {
-        assertEquals("OUI · VENDOR ONLY", methodChipLabel(DeviceType.BODY_CAM, 1, "Axon Enterprise", "OUI match"))
-        assertEquals("OUI · CHIPSET ONLY", methodChipLabel(DeviceType.FLOCK_CAMERA, 1, null, "OUI match"))
-        assertEquals("device name", methodChipLabel(DeviceType.TRACKER, 2, null, "device name"))
-        assertEquals("manufacturer ID", methodChipLabel(DeviceType.GLASSES, 3, null, "manufacturer ID"))
-        assertEquals("Remote ID", methodChipLabel(DeviceType.DRONE, 7, null, "Remote ID"))
+        assertEquals("OUI · VENDOR ONLY", methodChipLabel(DeviceType.BODY_CAM, 1, "Axon Enterprise", "Axon Enterprise", "OUI match"))
+        assertEquals("OUI · CHIPSET ONLY", methodChipLabel(DeviceType.FLOCK_CAMERA, 1, null, "Liteon", "OUI match"))
+        assertEquals("device name", methodChipLabel(DeviceType.TRACKER, 2, null, null, "device name"))
+        assertEquals("manufacturer ID", methodChipLabel(DeviceType.GLASSES, 3, null, null, "manufacturer ID"))
+        assertEquals("Remote ID", methodChipLabel(DeviceType.DRONE, 7, null, null, "Remote ID"))
+    }
+
+    /** A probe row with no name matched on the sender's address alone, so every screen and
+     *  export calls it an OUI match and CONFIRM IT shows; the label and the sentence say whose block
+     *  it was: a chip maker's (the four Liteon blocks, which laptops use too) or Flock's own. A probe
+     *  that asked for a Flock network stays a probe, also when a replay lost the name and the block is
+     *  not in the table, and a replayed camera claims neither. Wrong inputs: the raw method fails the
+     *  Liteon rows, a missing name or table test the two probes, `maker` for `blockOwner` Flock's own
+     *  block. TWIN: iOS DetectionDetailTimeTests testAnAddressOnlyProbeReadsAsAnAddressMatch. */
+    @Test
+    fun anAddressOnlyProbeReadsAsAnAddressMatch() {
+        fun row(block: String, meth: Int, name: String? = null, type: DeviceType = DeviceType.FLOCK_CAMERA) =
+            Detection.fromJson(JSONObject().put("t", type.raw).put("s", 1).put("meth", meth).put("c", 72)
+                .put("mac", "$block:00:00:01").put("rssi", -93).putOpt("name", name))
+        fun label(d: Detection) = methodChipLabel(d.type, d.matchedOn, d.blockOwner, d.ouiVendor, d.methodLabel)
+        for (block in listOf("24:b2:b9", "f4:6a:dd", "d8:f3:bc", "c0:35:32")) {
+            val liteon = row(block, 6)
+            assertEquals(block, "OUI · CHIPSET ONLY", label(liteon))
+            assertEquals("Only the hardware address matched. It's registered to Liteon, which makes radios for Flock cameras and also for laptops.",
+                plainMatchLine(liteon).text)
+            assertEquals("WiFi · OUI match", detectionRowSubtitle(liteon))
+            assertTrue("CONFIRM IT shows", liteon.isOuiMatch)
+            assertEquals("the board's own answer is kept", 6, liteon.method)
+        }
+        for (meth in listOf(1, 6)) {
+            val own = row("b4:1e:52", meth)
+            assertEquals("OUI · VENDOR ONLY", label(own))
+            assertEquals("Matched Flock Safety's own registered MAC block. That names the maker, not which of their products this is.",
+                plainMatchLine(own).text)
+            assertNull("the block's owner never becomes a row title", own.maker)
+        }
+        for (probe in listOf(row("c0:35:32", 6, "Flock-A1B2C3"), row("02:11:22", 6))) {
+            assertEquals("probe request", label(probe))
+            assertEquals("The device probed for a network tied to this hardware.", plainMatchLine(probe).text)
+        }
+        val replayedBodyCam = row("00:25:df", 1, type = DeviceType.BODY_CAM)
+        assertEquals("Matched Axon Enterprise's own registered MAC block. That names the maker, not which of their products this is.",
+            plainMatchLine(replayedBodyCam).text)
+        val replayedCamera = row("44:19:b6", 1, type = DeviceType.NETWORK_CAMERA)
+        assertEquals("OUI match", label(replayedCamera))
+        assertEquals("Only the hardware address matched. That points to a maker, not to which of their products this is.",
+            plainMatchLine(replayedCamera).text)
     }
 
     /** A Desert-mode row matched no signature, so no dossier line calls it a match, whatever method
@@ -112,9 +162,9 @@ class DetailTimeLabelsTest {
      *  testNearbyDeviceRowsClaimNoSignature. */
     @Test
     fun nearbyDeviceRowsClaimNoSignature() {
-        assertEquals("no signature", methodChipLabel(DeviceType.NEARBY_DEVICE, 5, null, "SSID"))
-        assertEquals("no signature", methodChipLabel(DeviceType.NEARBY_DEVICE, 0, null, "unknown"))
-        assertEquals("SSID", methodChipLabel(DeviceType.FLOCK_CAMERA, 5, null, "SSID"))
+        assertEquals("no signature", methodChipLabel(DeviceType.NEARBY_DEVICE, 5, null, null, "SSID"))
+        assertEquals("no signature", methodChipLabel(DeviceType.NEARBY_DEVICE, 0, null, null, "unknown"))
+        assertEquals("SSID", methodChipLabel(DeviceType.FLOCK_CAMERA, 5, null, null, "SSID"))
         assertEquals("Not a match", dossierConfidenceLine(DeviceType.NEARBY_DEVICE, 0))
         assertEquals("Weak match, verify · 0%", dossierConfidenceLine(DeviceType.UNKNOWN, 0))
         assertEquals("Heard over WiFi in desert mode.", dossierFlaggedLine(DeviceType.NEARBY_DEVICE, "SSID", "WiFi"))

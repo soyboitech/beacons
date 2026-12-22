@@ -1550,6 +1550,18 @@ func replayKeepingLiveDetail(_ replay: Detection, over row: Detection?) -> Detec
     return d
 }
 
+/// A radio that asked for a network by name and then sent a probe with no name keeps the name, so
+/// `matchedOn` doesn't flip between "probe request" and an address match with every frame. TWIN:
+/// Android `keepingProbedName(live, row)` in AcabBleManager.kt; each HistoryReplayPolicy suite tests it.
+func keepingProbedName(_ live: Detection, over row: Detection?) -> Detection {
+    guard live.method == .probe, (live.name ?? "").isEmpty,
+          let row, row.method == .probe, let name = row.name, !name.isEmpty else { return live }
+    var d = live
+    d.name = name
+    d.detail = row.detail
+    return d
+}
+
 let durableBufferKeyByteCount = 32
 
 enum DurableBufferKeyReadResult {
@@ -5620,7 +5632,7 @@ final class BLEManager: NSObject, ObservableObject {
             // impostor board can put "=cmd(...)" in it. A real MAC is untouched. Mirrors Android.
             let fields = [when, r.basis.csvToken, r.basis.csvPrecisionSec,
                           d.type.label, Self.csvUntrustedText(d.mac), "\(d.rssi)",
-                          d.source.label, d.method.label, "\(d.confidence)",
+                          d.source.label, d.matchedOn.label, "\(d.confidence)",
                           "\(d.count)", lat, lon, d.companyIdHex ?? "",
                           csvUntrustedText(d.uasID ?? ""), f6(dc?.latitude), f6(dc?.longitude),
                           iStr(d.altitude), iStr(d.speedH), iStr(d.heading), iStr(d.heightAGL),
@@ -5705,7 +5717,7 @@ final class BLEManager: NSObject, ObservableObject {
             }
             let label = d.maker.map { "\(d.type.label) (\($0))" } ?? d.type.label
             var facts = ["\(d.mac)", "\(d.rssi) dBm", "conf \(d.confidence)",
-                         "matched on \(d.method.label)", "\(d.count)x", "time: \(basisNote)"]
+                         "matched on \(d.matchedOn.label)", "\(d.count)x", "time: \(basisNote)"]
             if let det = d.detail, !det.isEmpty { facts.append(det) }
 
             // Where we heard it FROM: `CSVRowInput.approxCoordinate`, the coordinate buildCSV writes
@@ -7406,8 +7418,9 @@ final class BLEManager: NSObject, ObservableObject {
             if row.isHistory {
                 guard replayReplacesRow(stamp: earlyLastSeen, rowLastSeen: lastSeen[d.id]) else { continue }
                 row = replayKeepingLiveDetail(row, over: d)
-            } else {
-                row.desertKind = row.desertKind ?? d.desertKind   // as ingestDetection
+            } else {   // as ingestDetection
+                row = keepingProbedName(row, over: d)
+                row.desertKind = row.desertKind ?? d.desertKind
             }
             store[d.id] = row
             lastSeen[d.id] = earlyLastSeen
@@ -7681,7 +7694,7 @@ final class BLEManager: NSObject, ObservableObject {
             }
             // A frame without the Desert kind (the board dropped it from a full message) keeps the
             // last one heard from this address, or the row's label would flicker.
-            var row = d
+            var row = keepingProbedName(d, over: store[d.id])
             row.desertKind = d.desertKind ?? store[d.id]?.desertKind
             store[d.id] = row
             lastSeen[d.id] = observedAt

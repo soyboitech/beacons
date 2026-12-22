@@ -97,6 +97,15 @@ final class ExportTests: XCTestCase {
         XCTAssertEqual(c[21], "", "operator_lon must be blank on a non-drone row")
     }
 
+    /// Both exports say what the match rests on, not the board's raw method: a Liteon address-only
+    /// probe is an OUI match in the CSV's matched_on cell and the GPX note. Android's exports read
+    /// the `methodLabel` its screens do, which DetailTimeLabelsTest covers.
+    func testExportsCallAnAddressOnlyProbeAnOuiMatch() throws {
+        let probe = try row(#"{"t":1,"s":1,"meth":6,"c":72,"mac":"c0:35:32:00:00:01","rssi":-93,"n":1}"#)
+        XCTAssertEqual(cols(BLEManager.buildCSV([probe]).components(separatedBy: "\n")[1])[7], "OUI match")
+        XCTAssertTrue(BLEManager.buildGPX([probe]).contains("matched on OUI match"))
+    }
+
     /// The sharpest form of the regression: the fixture's wire lat/lon is ALSO what a detector-GPS
     /// row would export as approx. If the gate is removed, these two columns become equal, which
     /// is exactly the 555-row signature seen in the real export.

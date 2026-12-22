@@ -164,6 +164,13 @@ internal fun replayKeepingLiveDetail(replay: Detection, row: Detection?): Detect
     )
 }
 
+/** A radio that asked for a network by name and then sent a probe with no name keeps the name, so
+ *  `matchedOn` doesn't flip between "probe request" and an address match with every frame. TWIN:
+ *  iOS `keepingProbedName(_:over:)` in BLEManager.swift; each HistoryReplayPolicy suite tests it. */
+internal fun keepingProbedName(live: Detection, row: Detection?): Detection =
+    if (live.method == 6 && live.name.isNullOrEmpty() && row?.method == 6 && !row.name.isNullOrEmpty())
+        live.copy(name = row.name, detail = row.detail) else live
+
 /** The "_tq" tag for a persisted row that has no histTime. A replayed row with none has a
  *  first-seen read off the phone clock: heard live, then replaced by a newer replay. It is tagged
  *  "e" (Exact), because the reload reads an untagged offline row as one written before "_tq"
@@ -6374,7 +6381,7 @@ class AcabBleManager(private val context: Context) {
                 observedAt - previousLastSeen > MAP_RECENT_WINDOW_MS) {
                 noteSpatialEvidenceChanged()
             }
-            file(d, observedAt)   // appends this sample to the RSSI trend
+            file(keepingProbedName(d, store[d.id]), observedAt)   // appends this sample to the RSSI trend
             // Record only after the live row is filed. History uses fileHistory and can never
             // enter this ledger, so a replay-only bracketed row cannot be relabeled `exact` by a
             // capture merely because it arrived between Start and Stop.
