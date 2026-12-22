@@ -112,7 +112,7 @@ what else they do:
 - **find a misplaced beacon.** **Find beacon** shows how strongly your phone hears it. on the beacon and OUI-Spy, from firmware 2.3.0, it also plays loud beeps, even when alerts are muted.
 - **warn you about a low battery.** the app suggests charging the beacon battery from 20% down, but sends no notification. from firmware 2.3.0 the board also chimes at 10% and 5%, and turns itself off at 0%.
 - **show counts at a glance** with Live Mode and home-screen widgets (not on the Mac).
-- **CarPlay** (iPhone, from app 2.3.3; see [project status](#project-status)): the board's state, recent alerts, a button for its sound, and a map of the nearest ALPR cameras.
+- **CarPlay** (iPhone, from app 2.4.0; see [project status](#project-status)): the board's state, recent alerts, a button for its sound, and a map of the nearest ALPR cameras.
 - **accessibility:** screen readers, higher contrast, and larger text (not on the Mac). the apps are English-only for now.
 
 on the Mac, the tabs are a sidebar, the menu bar has shortcuts for the tabs, export, and settings, and the Dock badge counts new detections once you allow notifications.
@@ -209,7 +209,7 @@ pio device monitor -b 115200
 
 ## project status
 
-the source here is usually ahead of what is published. the store listings, the app's firmware screen, and the DIY flasher show what you can install today. app 2.3.3 is in the source but not in the stores yet.
+the source here is usually ahead of what is published. the store listings, the app's firmware screen, and the DIY flasher show what you can install today. app 2.4.0, the first with CarPlay, is in the source but not in the stores yet, and neither is app 2.3.3, which comes first without it.
 
 new firmware goes to the beacon and the OUI-Spy. the published Mesh-Detect and ESP32-C5 firmware is 2.2.3.
 
