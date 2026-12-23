@@ -5,26 +5,71 @@
   </picture></a>
 </h1>
 
-**beacons** listens for the Wi-Fi and Bluetooth broadcasts of surveillance devices, such as license-plate readers, body cams, and drones, and shows what it hears in an app for iPhone, iPad, Mac, and Android.
+<p align="center">
+  a pocket-sized detector that listens for surveillance devices nearby, and a free app that shows what it heard.<br>
+  <b>drones · body cams · license-plate readers · smart glasses · trackers</b>
+</p>
 
-the listening is done by a [board](#supported-hardware): the beacon, our pocket-sized detector, or an OUI-Spy, Mesh-Detect, or ESP32-C5 board you flash yourself. detection is passive: the firmware we ship never probes, jams, spoofs, or controls nearby devices.
+<p align="center">
+  <a href="https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861"><img src="https://img.shields.io/badge/App_Store-iPhone_%C2%B7_iPad_%C2%B7_Mac-EE4034?style=for-the-badge&labelColor=000000" alt="get the app on the App Store, for iPhone, iPad, and Mac"></a>
+  <a href="https://play.google.com/store/apps/details?id=tech.soyboi.beacons"><img src="https://img.shields.io/badge/Google_Play-Android-EE4034?style=for-the-badge&labelColor=000000" alt="get the app on Google Play, for Android"></a>
+  <a href="https://soyboi.tech/#the-beacon"><img src="https://img.shields.io/badge/buy-a_beacon-EE4034?style=for-the-badge&labelColor=000000" alt="buy a beacon at soyboi.tech"></a>
+  <a href="#flashing"><img src="https://img.shields.io/badge/firmware-flash_a_board-EE4034?style=for-the-badge&labelColor=000000" alt="flash the firmware onto a board"></a>
+</p>
 
-read [limits](#limits) and [privacy](#privacy) before you rely on it.
+## what it is
 
-## getting started
+many surveillance devices broadcast over Wi-Fi or Bluetooth. a small [board](#supported-hardware) listens for those broadcasts, and the app shows what it heard, when, and why it matched.
 
-1. **install the app** from the [App Store](https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861) (iPhone, iPad, and Mac) or [Google Play](https://play.google.com/store/apps/details?id=tech.soyboi.beacons) (Android). it is free; see the [requirements](#the-apps).
-2. **get a board.** buy a beacon, or [flash your own](#diy-oui-spy-mesh-detect-and-esp32-c5) OUI-Spy, Mesh-Detect, or ESP32-C5. [soyboi.tech](https://soyboi.tech) has current prices and stock.
-   - **beacon slim** has no battery and runs from any USB-C power source: [Tindie](https://www.tindie.com/products/soyboitech/beacon-slim-pocket-counter-surveillance-detector/) or [Etsy](https://www.etsy.com/listing/4587255406/airtag-and-bluetooth-tracker-detector).
-   - **beacon battery** runs about 4 to 8 hours on a charge: [Tindie](https://www.tindie.com/products/soyboitech/beacon-battery-pocket-counter-surveillance/) or [Etsy](https://www.etsy.com/listing/4587261765/rechargeable-airtag-and-bluetooth).
-3. **turn the board on.** plug it in. the beacon battery has a side button instead: hold it about a second for on, and a second and a half for off.
-4. **connect.** tap **Continue** in the app and allow the access it asks for (after the first time, the button reads **Scan for Beacons**). pick your board and approve the pairing request. the app then takes you through setup, where location and notifications are optional.
+- **detection only listens.** the firmware we ship never probes, jams, spoofs, or controls nearby devices. the board does send its own Bluetooth signal, so your phone can find it.
+- **what it hears stays with you.** no account, no analytics, and nothing uploaded automatically. the one exception is a Mesh-Detect board, which sends its alerts over a mesh. see [privacy](#privacy).
+- **you can read the code.** the apps and the ESP32 firmware are [Apache-2.0](#license). the beacon's Bluetooth scanner firmware and its hardware design are not published.
+- **it has limits.** it can't hear wired or cellular-only gear, and many installed Flock cameras no longer broadcast anything it can hear. an empty screen does not mean you are unwatched. read [limits](#limits) first.
+
+<a id="getting-started"></a>
+
+## get it
+
+| what | where |
+|---|---|
+| **the app**, free ([requirements](#the-apps)) | [App Store](https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861) (iPhone, iPad, Mac) · [Google Play](https://play.google.com/store/apps/details?id=tech.soyboi.beacons) (Android) · [APK](https://github.com/soyboitech/beacons/releases) |
+| **beacon slim**, no battery, runs on USB-C power | [**buy direct**](https://buy.stripe.com/dRm4gzcrTbfe4VdgCQ8g000?prefilled_promo_code=HOLIDAY20) (US only) · [Tindie](https://www.tindie.com/products/soyboitech/beacon-slim-pocket-counter-surveillance-detector/) · [Etsy](https://www.etsy.com/listing/4587255406/airtag-and-bluetooth-tracker-detector) |
+| **beacon battery**, about 4 to 8 hours on a charge | [**buy direct**](https://buy.stripe.com/7sY5kDajLabaafx5Yc8g001?prefilled_promo_code=HOLIDAY20) (US only) · [Tindie](https://www.tindie.com/products/soyboitech/beacon-battery-pocket-counter-surveillance/) · [Etsy](https://www.etsy.com/listing/4587261765/rechargeable-airtag-and-bluetooth) |
+| **your own board**: OUI-Spy, Mesh-Detect, or ESP32-C5 | [DIY flasher](https://soyboitech.github.io/beacons/) · [how to flash it](#diy-oui-spy-mesh-detect-and-esp32-c5) |
+| **firmware for a beacon** | updates in the app. for USB recovery: [slim flasher](https://soyboi.tech/flash.html) · [battery flasher](https://soyboi.tech/flash-revb.html) |
+| **help** | [getting started](https://soyboi.tech/getting-started) · [app guide](docs/app-guide.md) · [FAQ](https://soyboi.tech/faq) · [open an issue](https://github.com/soyboitech/beacons/issues) · support@soyboi.tech |
+
+**no board yet?** in the app, tap **See How It Works** for a tour with made-up detections, or **Known ALPR Map** for the real license-plate cameras that volunteers have mapped. the [ALPR tracker](https://soyboi.tech/alpr-tracker) shows those cameras on the web, for North America and Europe, with what was added and removed.
+
+## what it looks like
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/img/app-status.webp" alt="the Status tab: a radar with six dots, a count for each kind of device, and the strongest match"></td>
+    <td width="25%"><img src="docs/img/app-map.webp" alt="the Map tab: five round pins, the drone pilot's marker, and several small red camera markers on a street map"></td>
+    <td width="25%"><img src="docs/img/app-detection.webp" alt="a detection's page: what it matched on, the confidence, a signal graph, and the number of sightings"></td>
+    <td width="25%"><img src="docs/img/app-log.webp" alt="the Log tab: a list of detections with their type, matching evidence, confidence, and signal"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Status</b><br>what was heard in the last 45 seconds. the dots show signal strength, not direction.</td>
+    <td valign="top"><b>Map</b><br>most pins show where you were, not where the device was. the person icon is the drone's pilot. the small red markers are mapped cameras.</td>
+    <td valign="top"><b>a detection</b><br>what matched, and how specific that evidence is.</td>
+    <td valign="top"><b>Log</b><br>saved on your phone. search it, filter it, export it.</td>
+  </tr>
+</table>
+
+these are the iPhone app's sample detections, not real ones, and the percentages are only examples. Android has the same four tabs. mapped cameras © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+## details
+
+[connect a board](#connect-a-board) · [supported hardware](#supported-hardware) · [what it detects](#what-it-detects) · [limits](#limits) · [the apps](#the-apps) · [privacy](#privacy) · [flashing](#flashing) · [for developers](#developer-documentation) · [project status](#project-status) · [license](#license) · [credits](#credits)
+
+## connect a board
+
+1. **turn the board on.** plug it in. the beacon battery has a side button instead: hold it about a second for on, and a second and a half for off.
+2. **connect.** tap **Continue** in the app and allow the access it asks for (after the first time, the button reads **Scan for Beacons**). pick your board and approve the pairing request. the app then takes you through setup, where location and notifications are optional.
    - do the first pairing somewhere you trust: a board that has never been paired accepts the first device that asks.
    - a board connects to one device at a time. to add another device, or to pair again after one forgets the board, turn off Bluetooth on any other device that uses it, turn the board off and on, and pair within two minutes. the [pairing guide](docs/app-guide.md#try-it-or-connect-a-board) has more.
-
-**no board yet?** in the app, tap **See How It Works** for a tour with made-up detections, or **Known ALPR Map** for the real license-plate cameras that volunteers have mapped. on the web, the [ALPR tracker](https://soyboi.tech/alpr-tracker) maps those cameras in North America and Europe and shows what was added and removed. data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-
-**need help?** start with the [getting-started guide](https://soyboi.tech/getting-started), the [app guide](docs/app-guide.md), or the [FAQ](https://soyboi.tech/faq). you can also [open an issue](https://github.com/soyboitech/beacons/issues) or email support@soyboi.tech.
 
 <a id="the-beacon"></a>
 <a id="firmware-targets"></a>
@@ -38,16 +83,19 @@ every board is built from the same detector engine and has the same detector swi
 | **the beacon** (beacon slim and beacon battery) | nRF52840 only for Bluetooth scanning; ESP32-S3 for Wi-Fi and the app link | app and buzzer | in the app |
 | **OUI-Spy** | Seeed XIAO ESP32-S3; one radio shared between Wi-Fi and Bluetooth | app and buzzer | in the app |
 | **Mesh-Detect** | the same XIAO ESP32-S3, wired to a Heltec V3 running Meshtastic | app and mesh messages | in the app, up to 2.2.3 |
-| **ESP32-C5** (DIY) | Seeed XIAO ESP32-C5 or Espressif ESP32-C5-DevKitC-1; one radio shared between Bluetooth and 2.4 and 5 GHz Wi-Fi | app, and a passive piezo if you wire one | over USB, from the DIY flasher |
+| **ESP32-C5** (DIY) | Seeed XIAO ESP32-C5 or Espressif ESP32-C5-DevKitC-1 (8 MB kits only); one radio shared between Bluetooth and 2.4 and 5 GHz Wi-Fi | app, and a passive piezo if you wire one | over USB, from the DIY flasher |
 
 **the beacon** is about the size of an AirPods case and comes ready to use. the battery model charges over USB-C.
 
 **Mesh-Detect** sends its alerts to everyone on the mesh's public channel unless you set up a private one. read [privacy](#privacy) first, then [mesh setup](docs/mesh-setup.md) for the wiring and the channels. the apps keep working with its 2.2.3 firmware.
 
-**ESP32-C5:**
+<details>
+<summary>ESP32-C5: flash size and piezo wiring</summary>
 
 - the DevKitC-1 needs 8 MB of flash (N8R4 or N8R8). the 4 MB kits cannot hold the firmware's layout. a community member tested it on an N8R8 in [issue #2](https://github.com/soyboitech/beacons/issues/2); we do not have that board ourselves.
 - wire the piezo between D2 and GND on the XIAO, or between GPIO23 and GND on the DevKitC-1.
+
+</details>
 
 ## what it detects
 
@@ -93,22 +141,21 @@ open a detection to see how it matched. treat weak matches as leads to check.
 
 ## the apps
 
-| platform | requires | install | build from source |
-|---|---|---|---|
-| iPhone and iPad | iOS or iPadOS 18 or newer | [App Store](https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861) | [iOS README](ios/README.md) |
-| Mac | macOS 27.2 or newer, Apple M1 or later | [App Store](https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861) (same listing) | [iOS README](ios/README.md#on-the-mac) |
-| Android | Android 8 or newer | [Google Play](https://play.google.com/store/apps/details?id=tech.soyboi.beacons), or the APK under [releases](https://github.com/soyboitech/beacons/releases) | [Android README](android/README.md) |
+| platform | requires | build from source |
+|---|---|---|
+| iPhone and iPad | iOS or iPadOS 18 or newer | [iOS README](ios/README.md) |
+| Mac | macOS 27.2 or newer, Apple M1 or later | [iOS README](ios/README.md#on-the-mac) |
+| Android | Android 8 or newer | [Android README](android/README.md) |
 
-every app has the same four tabs:
+every app has the same four tabs. **Status**, **Map**, and **Log** are [pictured above](#what-it-looks-like). **Beacon** has the board's detectors, alerts, radios, offline buffer, and firmware updates, plus this device's notifications, Live Mode, and display settings.
 
-- **Status:** a radar of devices heard in the last 45 seconds, with a count for each category.
-- **Map:** sightings that have a location, from the last 45 seconds, the last 15 minutes, or all history, plus the community-mapped cameras.
-- **Log:** saved detections with search, filters, signal history, matching evidence, and CSV or GPX export. it works while disconnected. it holds 5,000 detections (10,000 from app 2.3.3), so export what you need to keep.
-- **Beacon:** the board's detectors, alerts, radios, offline buffer, and firmware updates, plus this device's notifications, Live Mode, and display settings.
+- the **Map** shows sightings that have a location, from the last 45 seconds, the last 15 minutes, or all history, plus the community-mapped cameras.
+- the **Log** exports CSV or GPX. it holds 5,000 detections (10,000 from app 2.3.3), so export what you need to keep.
 
-**most pins show where you were when the board heard a signal, not where the device is.** drones that broadcast their own position are the exception. the mapped cameras are reference data, so a missing one does not mean there is no camera.
+a drone that broadcasts its own position is pinned where it is; most other pins show where you were when the board heard the signal. the mapped cameras are reference data, so a missing one does not mean there is no camera.
 
-what else they do:
+<details>
+<summary>what else the apps do</summary>
 
 - **watch or mute a device.** permanent mutes also work on the board. timed and place mutes work only in the app, so the board can still beep for that device.
 - **notify you** per category. every category starts off.
@@ -120,11 +167,13 @@ what else they do:
 
 on the Mac, the tabs are a sidebar, the menu bar has shortcuts for the tabs, export, and settings, and the Dock badge counts new detections once you allow notifications.
 
+</details>
+
 the [app guide](docs/app-guide.md) explains every tab and setting.
 
 ## privacy
 
-- there are no accounts, analytics, or third-party trackers, and nothing is uploaded automatically. detections stay on your board and your own devices unless you export or share them.
+- the apps have no accounts, analytics, or third-party trackers, and nothing is uploaded automatically. detections stay on your board and your own devices unless you export or share them.
 - the board talks to the app over bonded, encrypted Bluetooth.
 - the apps go online for map images, firmware files, and the mapped-camera data (on by default; **Map options** turns it off). those requests never include your detections, but each server sees your IP address, and the map provider sees the area you look at.
 - if you allow location access, the app adds your position to sightings and sends it to the board over the encrypted link, where the offline buffer can keep it. an export can show where you, a drone, or its pilot were, so check it before you share it.
@@ -196,6 +245,9 @@ python3 firmware/tools/check-signature-drift.py   # what the firmware and both a
 
 ### flashing from the command line
 
+<details>
+<summary>PlatformIO commands, and notes for each board</summary>
+
 for firmware development, use PlatformIO:
 
 ```bash
@@ -209,6 +261,8 @@ pio device monitor -b 115200
 - **Mesh-Detect:** use the DIY flasher, which installs 2.2.3. [mesh setup](docs/mesh-setup.md) covers local builds for other channels.
 - **ESP32-C5:** the builds are `beacon-c5` (XIAO) and `beacon-c5-devkitc` (DevKitC-1, 8 MB kits only). a plain `pio run` skips them. build them from `firmware/` in their own PlatformIO folder, because their platform deletes files the other builds need: `PLATFORMIO_CORE_DIR=~/.platformio-c5 pio run -e beacon-c5 -t upload`. on the DevKitC-1 either USB-C port flashes, and serial output is on the port marked UART. [radio coverage](docs/radio-coverage.md#the-esp32-c5-builds-usb-only) has more.
 - **capture builds** log nearby identifiers, raw payloads, and [capture candidates](docs/signatures.md#capture-only-alpr-vendor-prefix-candidates-206) that never reach the apps. keep those logs private, and flash shipping firmware when you are done. `odid-sim` is a Remote ID simulator for bench use only.
+
+</details>
 
 ## project status
 
