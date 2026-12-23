@@ -29,6 +29,7 @@ import tech.acab.app.ble.BoardKind
 import tech.acab.app.ble.BoardPresence
 import tech.acab.app.ble.ConnState
 import tech.acab.app.ble.DetectionNotifier
+import tech.acab.app.ble.associationDeclined
 import tech.acab.app.ble.defaultLiveModeStartConfirmed
 import tech.acab.app.ble.defaultLiveModeStartReady
 import tech.acab.app.net.AlprStore
@@ -87,10 +88,11 @@ class MainActivity : ComponentActivity() {
     private val associateBoard = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        val address = associationAddress ?: return@registerForActivityResult
         associationAddress = null
+        // asked is empty if Android ended the process under the dialog; it was about the same board.
+        val address = BoardPresence.asked ?: vm.ble.rememberedBoardAddress ?: return@registerForActivityResult
         if (result.resultCode == RESULT_OK) BoardPresence.observe(this, address)
-        else BoardPresence.markDeclined(this, address)
+        else if (associationDeclined(result.resultCode)) BoardPresence.markDeclined(this, address)
     }
 
     private fun maybeAssociateBoard() {
@@ -103,11 +105,19 @@ class MainActivity : ComponentActivity() {
             BoardPresence.observe(this, address)   // back on after a disconnect turned it off
             return
         }
-        if (BoardPresence.declined(this, address)) return
+        if (BoardPresence.asked == address || BoardPresence.declined(this, address)) return
         associationAddress = address
         BoardPresence.associate(
             this, address,
-            launch = { associateBoard.launch(IntentSenderRequest.Builder(it).build()) },
+            launch = {
+                // Android may take a moment to offer the dialog. By then the user may have left, or a
+                // rotation replaced this instance: a start from here crashes, or Android refuses it
+                // and reports a "no" nobody gave. The next resume asks again.
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    BoardPresence.asked = address
+                    associateBoard.launch(IntentSenderRequest.Builder(it).build())
+                } else associationAddress = null
+            },
             failed = { associationAddress = null },
         )
     }
