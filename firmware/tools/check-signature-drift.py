@@ -3570,9 +3570,9 @@ SHARED_SHAPES = (
                r"ble\.isStale\(for: d\.id, asOf: now\)"))),
             # Android's relativeAgo keeps a wall-clock DEFAULT for MapScreen checkedAgo, so a
             # dossier call that drops `nowMs` still compiles and still reads. Hence the pair of
-            # counts: five calls carrying the tick, and six spellings of the name in the file
-            # (those five plus the definition). Dropping the tick from one call moves the first
-            # number; adding a sixth call without it moves the second. A call whose argument is
+            # counts: four calls carrying the tick, and five spellings of the name in the file
+            # (those four plus the definition). Dropping the tick from one call moves the first
+            # number; adding a fifth call without it moves the second. A call whose argument is
             # itself a call needs the inner pattern widened, and says so by failing.
             ("Android dossier call sites", AND_DETAIL_SCREEN, None,
              (("the screen keeps a 1 s tick",
@@ -3585,8 +3585,10 @@ SHARED_SHAPES = (
                r"LaunchedEffect\(Unit\) \{" + _KT_ARM_GAP + r"while \(true\) \{" + _KT_ARM_GAP
                + r"delay\(1_000\)" + _KT_ARM_GAP + r"nowMs = System\.currentTimeMillis\(\)"),
               ("every ago call passes the tick",
-               r"relativeAgo\((?:[^()]|\([^()]*\))*, nowMs\)", 5),
-              ("and no ago call site is missing from that count", r"\brelativeAgo\(", 6),
+               r"relativeAgo\((?:[^()]|\([^()]*\))*, nowMs\)", 4),
+              ("and no ago call site is missing from that count", r"\brelativeAgo\(", 5),
+              ("Last seen passes the tick and the row's own offline flag",
+               r"\{ lastSeenText\(lastSeen, d\.offline, timeBasis, nowMs\) \}"),
               ("CONFIRM IT's span measures against the tick", r"seenSpan\(firstSeen, nowMs\)"),
               ("the LIVE/STALE kicker measures against the tick",
                r"ble\.isStale\(d\.id, nowMs = nowMs\)"))),

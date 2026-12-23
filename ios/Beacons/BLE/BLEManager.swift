@@ -7878,6 +7878,7 @@ final class BLEManager: NSObject, ObservableObject {
             // It also stranded the reverse case: an id whose first record was unanchored and whose
             // second was anchored stopped being .unknown, so resolveBracketedHistory skipped it and
             // it showed "time unknown" forever instead of getting bracketed.
+            // Last-seen needs no entry of its own: timeBasis(for:stamp:) reads it off the row.
             if firstSeenAt[d.id] == nil {
                 firstSeenAt[d.id] = stamp
                 noteHistoryBasis(d, stamp: stamp, basis: basis)
@@ -8017,7 +8018,10 @@ final class BLEManager: NSObject, ObservableObject {
     /// one (see HistoryStamp). A stamp we have no history record for was written by the live
     /// path and is a real clock reading, EXCEPT for rows checkpointed by a build that predates
     /// this model: those carry only the near-epoch pseudo stamp, which isApproxTime still
-    /// recognises. Mirrors Android's timeBasis().
+    /// recognises. That record is first-seen's. A replayed row's last-seen came from the buffer as
+    /// well (a live sighting would have replaced the row), so it is derived with no record of its
+    /// own; its error bar runs from the last sync, so it can only widen, as for a reloaded row with
+    /// no basis. Mirrors Android's timeBasis() and, for last-seen, lastSeenIsDerived().
     func timeBasis(for id: String, stamp: Date?) -> TimeBasis {
         // A nil stamp is not a measured clock reading - it is the absence of one - so it must
         // not come back certified .exact. .unknown is the same answer a near-epoch pseudo stamp
@@ -8025,7 +8029,13 @@ final class BLEManager: NSObject, ObservableObject {
         // Android's twin cannot hit this case: its stamps are non-null by type.
         guard let stamp else { return .unknown }
         guard let h = histBasis[id], h.stamp == stamp else {
-            return isApproxTime(stamp) ? .unknown : .exact
+            if isApproxTime(stamp) { return .unknown }
+            guard stamp != firstSeenAt[id], let row = store[id], row.offline else { return .exact }
+            // The board had no time for this row's record, so the stamp is the sort position its
+            // bracket gave it (orderingKey). It outlives the bracket when a second board's older
+            // record moves first-seen, and the one entry here, away.
+            guard row.capturedAt != nil else { return .unknown }
+            return .reconstructed(precisionSec: reconstructedPrecision(at: stamp))
         }
         return h.basis
     }

@@ -354,6 +354,79 @@ final class ExportTests: XCTestCase {
         XCTAssertEqual(cell("sightings"), "9", "the replay is still the row")
     }
 
+    /// Only first-seen keeps a basis entry, so a last-seen that a second replay moved used to come
+    /// back `.exact`: the Log and the details page printed the board's time without its "~". A live
+    /// sighting is the phone's own clock again. TWIN: Android LogRowSubtitleTest
+    /// .theRowTimeSaysHowGoodItIs and DetailTimeLabelsTest.aReplayedLastSeenSaysSo.
+    func testAReplayedLastSeenIsNeverCalledMeasured() throws {
+        func record(_ more: String) throws -> Detection {
+            try decode(#"{"t":10,"s":1,"meth":1,"c":65,"mac":"44:19:b6:22:0a:5c","rssi":-70,"n":1\#(more)}"#)
+        }
+        let start = Date(timeIntervalSince1970: 1_780_000_000), later = start.addingTimeInterval(1_800)
+        let live = try record("")
+        let older = try record(#","hist":true,"seq":8,"at":1780000000,"boot":3"#)
+        let newer = try record(#","hist":true,"seq":9,"at":1780001800,"boot":3"#)
+        let undated = try record(#","hist":true,"seq":7,"boot":2"#)
+        let seeds: [(String, TimeBasis, (BLEManager) -> Void)] = [
+            ("two replays", .reconstructed(precisionSec: 2), { $0.testIngestHistory(older) }),
+            ("heard live first", .exact,
+             { $0.testSeedContributionDetection(live, firstSeen: start, lastSeen: start) }),
+            ("undated first", .bracketed(after: nil, before: later), { $0.testIngestHistory(undated) }),
+        ]
+        for (name, firstBasis, seed) in seeds {
+            let manager = makeManager()
+            try manager.testRelaunchRoundTrip(heardAfterLoad: {   // a sync only dates rows once the log is in
+                let syncStartedAt = later.addingTimeInterval(600)
+                manager.testEndHistory(syncStartedAt: syncStartedAt)   // the clock the error bars run from
+                seed(manager)
+                manager.testIngestHistory(newer)
+                manager.testEndHistory(syncStartedAt: syncStartedAt)
+            })
+            func check(_ when: String) {
+                XCTAssertEqual(manager.lastSeenDate(for: live.id), later, "\(name), \(when)")
+                XCTAssertEqual(manager.timeBasis(for: live.id, stamp: later), .reconstructed(precisionSec: 2),
+                               "\(name), \(when)")
+                XCTAssertEqual(manager.timeBasis(for: live.id), firstBasis, "first seen: \(name), \(when)")
+                XCTAssertEqual(manager.detectionExportSnapshot().lastSeenBasis(for: live.id),
+                               .reconstructed(precisionSec: 2), "paused Log: \(name), \(when)")
+            }
+            check("synced")
+            try manager.testRelaunchRoundTrip()
+            check("after a relaunch")
+
+            let now = later.addingTimeInterval(3_600)
+            manager.testSeedContributionDetection(live, firstSeen: try XCTUnwrap(manager.firstSeenDate(for: live.id)),
+                                                  lastSeen: now)
+            XCTAssertEqual(manager.timeBasis(for: live.id, stamp: now), .exact, "heard live again: \(name)")
+        }
+
+        // The board sends oldest first, but a record that arrives late must not undo it: the entry
+        // moves to the older stamp, away from the last-seen it was made for.
+        let manager = makeManager()
+        manager.testIngestHistory(newer)
+        manager.testIngestHistory(older)
+        XCTAssertEqual(manager.firstSeenDate(for: live.id), start)
+        guard case .reconstructed = manager.timeBasis(for: live.id, stamp: later) else {
+            return XCTFail("\(manager.timeBasis(for: live.id, stamp: later))")
+        }
+
+        // The sort position of a record with no time is no last-seen either. A second board's older
+        // record takes first-seen, and with it the bracket, but leaves that position in place.
+        let twoBoards = makeManager()
+        try twoBoards.testRelaunchRoundTrip(heardAfterLoad: {
+            twoBoards.testIngestHistory(undated)
+            twoBoards.testEndHistory(syncStartedAt: later)
+            twoBoards.testIngestHistory(older)
+        })
+        for when in ["synced", "after a relaunch"] {
+            let position = try XCTUnwrap(twoBoards.lastSeenDate(for: live.id))
+            XCTAssertGreaterThan(position, start, when)
+            XCTAssertEqual(twoBoards.timeBasis(for: live.id, stamp: position), .unknown, when)
+            XCTAssertEqual(twoBoards.firstSeenDate(for: live.id), start, when)
+            try twoBoards.testRelaunchRoundTrip()
+        }
+    }
+
     /// The startup race, live half: three saved devices are heard again before the saved log lands.
     /// The row and its last-seen are today's, but the saved first-seen and its basis stay, as they do
     /// for a device heard after the load. Skipping them with the row dates all three to today.

@@ -1353,7 +1353,8 @@ internal data class DetectionExportRowSnapshot(
     /** When the row was last heard, frozen with the rest of the row so a paused Log keeps its
      *  Active cut and time sections as they were at the pause. Not a CSV column:
      *  [AcabBleManager.renderDetectionsCsv] never reads it. No second time basis sits beside it:
-     *  the Log's trust rule is the row's own offline flag plus [timeBasis], live and paused alike.
+     *  the row's own offline flag plus [timeBasis] answer for it (lastSeenIsDerived), live and
+     *  paused alike.
      *  TWIN: iOS BLEManager.CSVRowInput.lastSeen (iOS also freezes lastSeenBasis, because its Log
      *  resolves the basis of this stamp rather than reading the offline flag). */
     val lastSeenMs: Long? = null,
@@ -1761,22 +1762,11 @@ internal val LOG_ACTIVE_SECTION_HEADER = "heard in the last ${ACTIVE_NEARBY_WIND
  * docs/map-performance.md promise "15 minutes" in hardcoded copy a constant edit would not touch. */
 internal const val MAP_RECENT_WINDOW_MS = 15 * 60_000L
 
-/** A map age is actionable only when it names a point in time. Bracketed/unknown replay rows use
- * a real-looking sort slot internally, but that slot must never make the Recent map. A row heard
- * live after replay is no longer offline and its current lastSeen is this phone's exact clock,
- * even though the retained first-seen basis remains historical. */
-internal fun trustworthyMapLastSeen(
-    stamp: Long?,
-    basis: TimeBasis?,
-    rowOffline: Boolean,
-): Long? {
-    if (stamp == null || stamp <= AcabBleManager.HIST_PSEUDO_BASE) return null
-    if (!rowOffline) return stamp
-    return when (basis) {
-        is TimeBasis.Bracketed, TimeBasis.Unknown -> null
-        null, TimeBasis.Exact, is TimeBasis.Reconstructed -> stamp
-    }
-}
+/** A map age is actionable only when it names a point in time. A replay the board had no time for
+ * keeps an ordering stamp as its last-seen (isApproxTime), and that must never make the Recent map.
+ * Any other last-seen is a time, this phone's or the board's, whatever the first-seen basis says. */
+internal fun trustworthyMapLastSeen(stamp: Long?): Long? =
+    stamp?.takeIf { it > AcabBleManager.HIST_PSEUDO_BASE }
 internal const val DEFAULT_HERE_RADIUS_METERS = 50.0
 
 internal fun lastSeenIsNearby(
@@ -7695,16 +7685,7 @@ class AcabBleManager(private val context: Context) {
     internal fun mapLastSeenSnapshot(dets: List<Detection>): Map<String, Long> =
         synchronized(storeLock) {
             val out = HashMap<String, Long>(dets.size)
-            for (d in dets) {
-                // The geometry caller may intentionally hold an older Detection value while
-                // ordinary live fields stay hot. In particular, a replay row can be heard live
-                // without moving its pin; consult the store's current offline flag so its exact
-                // new lastSeen is not rejected under the retained historical firstSeen basis.
-                val current = store[d.id] ?: d
-                trustworthyMapLastSeen(
-                    lastSeenAt[d.id], histTime[d.id]?.basis, current.offline,
-                )?.let { out[d.id] = it }
-            }
+            for (d in dets) trustworthyMapLastSeen(lastSeenAt[d.id])?.let { out[d.id] = it }
             out
         }
     fun rssiTrend(id: String): List<Int> = synchronized(storeLock) { rssiHistory[id]?.toList() } ?: emptyList()
@@ -7787,9 +7768,7 @@ class AcabBleManager(private val context: Context) {
                 val coordinate = mapCoordinateForDetection(
                     d.type, d.lat, d.lon, capturedLoc[d.id],
                     mapWireFallbackAllowed(d.offline, demo, d.gpsAgeSec))
-                val seen = trustworthyMapLastSeen(
-                    lastSeenAt[d.id], histTime[d.id]?.basis, d.offline)
-                MapDetectionEvidence(d, coordinate, seen)
+                MapDetectionEvidence(d, coordinate, trustworthyMapLastSeen(lastSeenAt[d.id]))
             }
         }
     }

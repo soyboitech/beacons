@@ -7,7 +7,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tech.acab.app.model.DeviceType
-import tech.acab.app.model.TimeBasis
 
 class LocationOwnershipTest {
 
@@ -352,21 +351,14 @@ class LocationOwnershipTest {
         assertTrue(mapWireFallbackAllowed(offline = false, demo = false, gpsAgeSec = null))
     }
 
+    /** FAILS IF Recent takes an ordering stamp for a time, or drops a real one: the first-seen basis
+     *  used to decide, so a device stored first without a time and then with one was missing from
+     *  Recent minutes after it was heard. */
     @Test
-    fun recentMapRejectsOrderingSlotsButKeepsAFormerReplayRowOnceHeardLive() {
+    fun recentMapRejectsOnlyOrderingStamps() {
         val now = 1_800_000_000_000L
-        assertNull(trustworthyMapLastSeen(
-            now - 1_000L, TimeBasis.Bracketed(now - 20_000L, now), rowOffline = true))
-        assertNull(trustworthyMapLastSeen(
-            now - 1_000L, TimeBasis.Unknown, rowOffline = true))
-        assertEquals(now - 1_000L, trustworthyMapLastSeen(
-            now - 1_000L, TimeBasis.Reconstructed(now - 1_000L, 3), rowOffline = true))
-
-        // The stored basis describes first-seen. A later live hit owns an exact lastSeen, so the
-        // old bracket must not hide the now-live row from Recent.
-        assertEquals(now, trustworthyMapLastSeen(
-            now, TimeBasis.Bracketed(now - 20_000L, now - 10_000L), rowOffline = false))
-        assertNull(trustworthyMapLastSeen(
-            AcabBleManager.HIST_PSEUDO_BASE, null, rowOffline = false))
+        assertEquals(now, trustworthyMapLastSeen(now))
+        assertNull(trustworthyMapLastSeen(AcabBleManager.HIST_PSEUDO_BASE))
+        assertNull(trustworthyMapLastSeen(null))
     }
 }

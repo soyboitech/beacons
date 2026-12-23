@@ -8,6 +8,7 @@ import org.junit.Test
 import org.json.JSONObject
 import tech.acab.app.model.Detection
 import tech.acab.app.model.DeviceType
+import tech.acab.app.model.TimeBasis
 import tech.acab.app.model.blockOwner
 import tech.acab.app.model.isOuiMatch
 import tech.acab.app.model.maker
@@ -238,6 +239,26 @@ class DetailTimeLabelsTest {
         assertEquals("9m ago", relativeAgo(seeded, now))
         assertEquals("now", dossierLastSeenValue(demo = true) { error("sample rows never measure an age") })
         assertEquals("9m ago", dossierLastSeenValue(demo = false) { relativeAgo(seeded, now) })
+    }
+
+    /** FAILS IF Last seen prints the board's time as the phone's own. The "~" used to need Last seen
+     *  to equal a reconstructed First seen, so a second buffered sighting lost it. A row saved before
+     *  the app kept a last-seen still reloads with the two equal. TWIN: iOS
+     *  ExportTests.testAReplayedLastSeenIsNeverCalledMeasured. */
+    @Test
+    fun aReplayedLastSeenSaysSo() {
+        val now = 1_800_000_000_000L
+        val seen = now - 3 * 3_600_000L
+        val measured = "${instantText(seen, now)} · 3h ago"
+        fun text(ms: Long?, offline: Boolean, firstSeen: TimeBasis) = lastSeenText(ms, offline, firstSeen, now)
+        assertEquals(measured, text(seen, offline = false, TimeBasis.Exact))
+        assertEquals("heard live after a replay", measured,
+            text(seen, offline = false, TimeBasis.Reconstructed(seen - 60_000L, 2)))
+        for (first in listOf(TimeBasis.Exact, TimeBasis.Unknown, TimeBasis.Reconstructed(seen - 60_000L, 2)))
+            assertEquals("first seen: $first", "~$measured · reconstructed", text(seen, offline = true, first))
+        assertEquals("~$measured · reconstructed", text(seen, offline = false, TimeBasis.Reconstructed(seen, 2)))
+        assertEquals("an ordering stamp is not a time", APPROX_TIME, text(1_000L, offline = true, TimeBasis.Unknown))
+        assertEquals("no stamp, no claim", relativeAgo(null, now), text(null, offline = true, TimeBasis.Exact))
     }
 
     /** U1-b: the SIGNAL header word. Sample rows read SAMPLE (never LIVE, which claims a real

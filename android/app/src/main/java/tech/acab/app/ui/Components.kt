@@ -558,6 +558,13 @@ fun instantText(atMs: Long, nowMs: Long = System.currentTimeMillis()): String {
  *  "derived"; the qualifier line under the value spells it out. Mirrors iOS TimeBasisCopy.value. */
 fun reconTimeText(atMs: Long): String = "~" + instantText(atMs)
 
+/** True when a row's last-seen clock time was worked out by the board, not read off this phone: the
+ *  row came from a replay (a live sighting replaces it and clears [offline]), or the stamp is the
+ *  replayed first-seen itself, which is what a row saved before "_ls" existed reloads with
+ *  (storedLastSeen). [firstSeen] is the FIRST-seen basis. TWIN: iOS BLEManager.timeBasis(for:stamp:). */
+internal fun lastSeenIsDerived(stampMs: Long, offline: Boolean, firstSeen: TimeBasis?): Boolean =
+    offline || (firstSeen as? TimeBasis.Reconstructed)?.atMs == stampMs
+
 /** Day + clock at minute resolution for a bracket endpoint, e.g. "Tue 14:00", falling back to
  *  "Mar 4, 14:00" past the recency window (a bare weekday stops being unambiguous). Minutes,
  *  not seconds: the endpoints are bounds, and printing them to the second would dress a bound

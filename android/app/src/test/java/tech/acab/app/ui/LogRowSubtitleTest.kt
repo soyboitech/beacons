@@ -55,11 +55,19 @@ class LogRowSubtitleTest {
         val clock = instantText(now)
         val recon = TimeBasis.Reconstructed(now, 2)
         assertEquals("last seen $clock", logRowTime(now, offline = false, basis = null))
-        assertEquals("heard live after a replay", "last seen $clock", logRowTime(now, offline = false, basis = recon))
+        assertEquals("heard live after a replay", "last seen $clock",
+            logRowTime(now, offline = false, basis = TimeBasis.Reconstructed(now - 60_000L, 2)))
+        assertEquals("saved by an app that kept no last-seen: this is the replayed first-seen",
+            "last seen ~$clock", logRowTime(now, offline = false, basis = recon))
         assertEquals("last seen ~$clock", logRowTime(now, offline = true, basis = recon))
+        // The basis is first-seen's. A clock time on an offline row is the board's whatever it says.
+        for (first in listOf(null, TimeBasis.Exact, TimeBasis.Unknown, TimeBasis.Bracketed(null, now)))
+            assertEquals("first seen: $first", "last seen ~$clock", logRowTime(now, offline = true, basis = first))
         assertEquals("last seen before ${bracketTimeText(now)}",
-            logRowTime(now, offline = true, basis = TimeBasis.Bracketed(null, now)))
-        assertEquals(APPROX_TIME, logRowTime(now, offline = true, basis = TimeBasis.Unknown))
+            logRowTime(1_000L, offline = true, basis = TimeBasis.Bracketed(null, now)))
+        assertEquals("heard live since, so first-seen's range would be false", APPROX_TIME,
+            logRowTime(1_000L, offline = false, basis = TimeBasis.Bracketed(null, now)))
+        assertEquals(APPROX_TIME, logRowTime(1_000L, offline = true, basis = TimeBasis.Unknown))
         assertEquals("an ordering stamp is not a time", APPROX_TIME, logRowTime(1_000L, offline = true, basis = null))
         assertNull(logRowTime(null, offline = false, basis = null))
     }

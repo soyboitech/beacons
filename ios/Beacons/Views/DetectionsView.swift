@@ -175,8 +175,8 @@ struct LogSection { let title: String?; let rows: [Detection] }
 /// Under the Active segment (decision L6) every shown row was heard in the last 45 s, so the
 /// header would only repeat the segment: the rows come back as ONE untitled section, with no
 /// per-row work at all. All and New keep the three sections.
-/// TWIN: Android `logSections` in LogScreen.kt (contracts 3.4; its `!d.offline` arm is the
-/// Android spelling of "this row's last-seen stamp is a live clock reading").
+/// TWIN: Android `logSections` in LogScreen.kt (contracts 3.4; it takes no basis, because an
+/// ordering stamp there is never from today).
 func logSections(_ shown: [Detection], scope: StatusScope, activeIDs: Set<String>,
                  stamp: (String) -> Date?, basis: (String) -> TimeBasis, now: Date,
                  calendar: Calendar) -> [LogSection] {

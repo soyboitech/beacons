@@ -473,7 +473,7 @@ internal fun logScopeSegmentLabel(scope: LogScope, count: Int): String = when (s
 /** Header of the second time section: rows heard earlier on the local calendar day. */
 internal const val LOG_EARLIER_TODAY_HEADER = "earlier today"
 
-/** Header of the third time section: older days, and every row whose stamp cannot be trusted. */
+/** Header of the third time section: older days, and every row with no known time. */
 internal const val LOG_OLDER_HEADER = "older"
 
 /** One time section of the Log under the Newest sort: its header and its rows in feed order. A
@@ -484,23 +484,20 @@ internal data class LogSection(val title: String?, val rows: List<Detection>)
 /** Splits [shown] (newest first) into up to three sections, empty ones left out:
  *  1. [LOG_ACTIVE_SECTION_HEADER]: live rows in [activeIds];
  *  2. [LOG_EARLIER_TODAY_HEADER]: the rest whose last-seen stamp ([stampMs]) falls on the local
- *     calendar day of [nowMs] in [zone] AND can be trusted;
- *  3. [LOG_OLDER_HEADER]: everything else (older days, no stamp, an untrusted stamp).
- *  A live row's stamp is this phone's clock, so it is always trusted. An offline replay is trusted
- *  only when [basis] is Exact or Reconstructed, the basis rule trustworthyMapLastSeen applies for
- *  the Map. [basis] is the FIRST-seen basis (timeBasisMap), so the live arm is what files a row first
- *  replayed as a bracket and then heard live today under "earlier today", as iOS does. The day
- *  bounds are computed once per call, so no per-row date is built. [nowMs] only fixes the day.
+ *     calendar day of [nowMs] in [zone];
+ *  3. [LOG_OLDER_HEADER]: everything else (older days, no stamp, a replay the board had no time for:
+ *     its ordering stamp is from 2001). The FIRST-seen basis says nothing about this stamp.
+ *  The day bounds are computed once per call, so no per-row date is built. [nowMs] only fixes the day.
  *  Under [LogScope.Active] (decision L6) every shown row was heard in the last 45 s, so the header
  *  would only repeat the segment: the rows come back as ONE untitled section, with no per-row work
  *  at all. All and New keep the three sections.
- *  TWIN: iOS `logSections(_:scope:activeIDs:stamp:basis:now:calendar:)` in DetectionsView.swift. */
+ *  TWIN: iOS `logSections(_:scope:activeIDs:stamp:basis:now:calendar:)` in DetectionsView.swift,
+ *  which asks for the stamp's basis because an ordering key there can fall on any day. */
 internal fun logSections(
     shown: List<Detection>,
     scope: LogScope,
     activeIds: Set<String>,
     stampMs: (String) -> Long?,
-    basis: (String) -> TimeBasis,
     nowMs: Long,
     zone: ZoneId,
 ): List<LogSection> {
@@ -517,8 +514,7 @@ internal fun logSections(
             continue
         }
         val stamp = stampMs(d.id)
-        val trustworthy = !d.offline || basis(d.id).let { it is TimeBasis.Exact || it is TimeBasis.Reconstructed }
-        if (trustworthy && stamp != null && stamp >= dayStart && stamp < dayEnd) earlier.add(d) else older.add(d)
+        if (stamp != null && stamp >= dayStart && stamp < dayEnd) earlier.add(d) else older.add(d)
     }
     return buildList {
         if (active.isNotEmpty()) add(LogSection(LOG_ACTIVE_SECTION_HEADER, active))
@@ -842,12 +838,12 @@ fun LogScreen(
     val todayStartMs = remember(today, zone) { today.atStartOfDay(zone).toInstant().toEpochMilli() }
     // `scope` is a key of its own: two segments can cut EQUAL lists (sample data, where every row is
     // Active), and only the scope then says whether the Active segment's untitled section applies.
-    val sections = remember(shown, scope, activeIds, timeBases, today, sort, stamps, zone, todayStartMs) {
+    val sections = remember(shown, scope, activeIds, today, sort, stamps, zone, todayStartMs) {
         // logSections reads its day argument only to fix the local day. Passing the tick here
         // would subscribe this body to the 1 s tick (contracts 3.3); todayStartMs already carries
         // the evaluation day: the pause instant's day while paused, the tick's day otherwise.
         if (sort != LogSort.Newest) null
-        else logSections(shown, scope, activeIds, { stamps[it] }, { timeBases[it] ?: TimeBasis.Exact }, todayStartMs, zone)
+        else logSections(shown, scope, activeIds, { stamps[it] }, todayStartMs, zone)
     }
     val columnSpan = remember { LogColumnSpan() }
     // O(1) invalidation token; only visible lazy rows evaluate isIgnored. Building a 5,000-row
@@ -1750,16 +1746,15 @@ private fun StackedDetectionRow(
 }
 
 /** The Log row's time line: "last seen 14:32:07", with the day once it is not today, and "~" or a
- *  range when the board's buffer left the time derived. [basis] is the FIRST-seen one, so it speaks
- *  for the stamp only on an offline replay: a live row's stamp is this phone's clock (logSections).
- *  null without a stamp. TWIN: iOS `logRowTime` in DetectionRow.swift. */
+ *  range when the board's buffer left the time derived ([lastSeenIsDerived]). [basis] is the
+ *  FIRST-seen one, so its range speaks only for an offline row with no clock time. null without a
+ *  stamp. TWIN: iOS `logRowTime` in DetectionRow.swift. */
 internal fun logRowTime(stampMs: Long?, offline: Boolean, basis: TimeBasis?): String? {
     if (stampMs == null) return null
-    val b = basis.takeIf { offline } ?: TimeBasis.Exact
     val text = when {
-        b is TimeBasis.Reconstructed -> reconTimeText(stampMs)
-        b is TimeBasis.Exact && stampMs > AcabBleManager.HIST_PSEUDO_BASE -> instantText(stampMs)
-        else -> b.primaryText() ?: APPROX_TIME
+        stampMs <= AcabBleManager.HIST_PSEUDO_BASE -> basis.takeIf { offline }?.primaryText() ?: APPROX_TIME
+        lastSeenIsDerived(stampMs, offline, basis) -> reconTimeText(stampMs)
+        else -> instantText(stampMs)
     }
     return if (text == APPROX_TIME) text else "last seen $text"
 }

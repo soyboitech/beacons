@@ -572,24 +572,7 @@ fun DetailScreen(
                     d.wifiChannelText?.let { add("Wi-Fi channel" to it) }
                     add("Identifier" to d.mac)
                     add(FIRST_SEEN_LABEL to firstSeenText)
-                    // isApproxTime alone is not enough here. It screens Bracketed and Unknown,
-                    // which keep the pseudo stamp, but a Reconstructed row holds a REAL ms value,
-                    // so it passed straight through and rendered a bare "3h ago" as if the phone
-                    // had watched the clock. Qualify it: the instant is derived, and a device that
-                    // exists purely from the offline buffer has no live last-seen at all.
-                    // Asked per STAMP, not per row (iOS timeBasis(for:stamp:)): a device replayed
-                    // from the buffer and THEN heard live has a derived First seen and a genuine
-                    // Last seen, and each has to say so for itself. A live sighting advances
-                    // lastSeenAt past the drained stamp, so equality with firstSeen is what "this
-                    // stamp IS the reconstructed one" looks like from here.
-                    add("Last seen" to dossierLastSeenValue(demo) {
-                        when {
-                            ble.isApproxTime(lastSeen) -> APPROX_TIME
-                            timeBasis is TimeBasis.Reconstructed && lastSeen == firstSeen ->
-                                "~${clockAndAgo(lastSeen, relativeAgo(lastSeen, nowMs), nowMs)} · reconstructed"
-                            else -> clockAndAgo(lastSeen, relativeAgo(lastSeen, nowMs), nowMs)
-                        }
-                    })
+                    add("Last seen" to dossierLastSeenValue(demo) { lastSeenText(lastSeen, d.offline, timeBasis, nowMs) })
                     // A probe request names the network it wants, not itself.
                     d.name?.takeIf { it.isNotEmpty() }?.let {
                         add((if (d.desertKind == DesertLabel.WANTS_NETWORK) "Looking for" else "Name") to it)
@@ -2305,6 +2288,19 @@ private const val FIRST_SEEN_LABEL = "First seen"
  *  DetectionDetailView.timeValue. */
 internal fun clockAndAgo(ms: Long?, ago: String, nowMs: Long): String =
     if (ms == null) ago else "${instantText(ms, nowMs)} · $ago"
+
+/** A real row's Last seen. A time from the board's buffer is a REAL ms value, so without the "~" it
+ *  reads as if the phone had watched the clock ([lastSeenIsDerived]). A stamp at or below
+ *  HIST_PSEUDO_BASE is an ordering key, not a time. TWIN: iOS DetectionDetailView.timeRow. */
+internal fun lastSeenText(ms: Long?, offline: Boolean, firstSeen: TimeBasis, nowMs: Long): String {
+    val measured = clockAndAgo(ms, relativeAgo(ms, nowMs), nowMs)
+    return when {
+        ms == null -> measured
+        ms <= AcabBleManager.HIST_PSEUDO_BASE -> APPROX_TIME
+        lastSeenIsDerived(ms, offline, firstSeen) -> "~$measured · reconstructed"
+        else -> measured
+    }
+}
 
 /** Short "ago" string like "now", "12s ago", "4m ago", "1h ago", "3d ago", or a dash if we don't
  *  know the time. Pure in ([ms], [nowMs]): the body reads no clock. Every dossier call passes the
