@@ -1,6 +1,9 @@
-![beacons: they're watching. watch back.](docs/img/banner.webp)
-
-# beacons
+<h1 align="center">
+  <a href="https://soyboi.tech"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-dark.svg">
+    <img src="docs/img/logo-light.svg" width="420" alt="beacons">
+  </picture></a>
+</h1>
 
 **beacons** listens for the Wi-Fi and Bluetooth broadcasts of surveillance devices, such as license-plate readers, body cams, and drones, and shows what it hears in an app for iPhone, iPad, Mac, and Android.
 
