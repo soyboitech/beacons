@@ -60,7 +60,7 @@ many surveillance devices broadcast over Wi-Fi or Bluetooth. a small [board](#su
     <td width="205"><img src="docs/img/app-log.webp" alt="the Log tab: a list of detections with their type, matching evidence, confidence, and signal"></td>
   </tr>
   <tr>
-    <td valign="top"><b>a detection</b><br>what matched, how specific that evidence is, how strong the signal is, and how often it was heard.</td>
+    <td valign="top"><b>a detection</b><br>what matched, how specific that evidence is, how strong the signal is, how often it was heard, and where you were.</td>
     <td valign="top"><b>Log</b><br>saved on your phone, so it works without the board. search it, filter it, export it.</td>
   </tr>
 </table>
