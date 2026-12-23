@@ -43,15 +43,15 @@ many surveillance devices broadcast over Wi-Fi or Bluetooth. a small [board](#su
 
 ## what it looks like
 
-<!-- two tables side by side: four pictures in a row on a computer, two by two on a phone -->
+<!-- two tables side by side: four pictures in a row on a computer, two by two on a phone. Safari needs the width on both rows, or the pictures come out unequal -->
 <table align="left">
   <tr>
     <td width="205"><img src="docs/img/app-status.webp" alt="the Status tab: a radar with six dots, a count for each kind of device, and the strongest match"></td>
     <td width="205"><img src="docs/img/app-map.webp" alt="the Map tab: five round pins, the drone pilot's marker, and several small red camera markers on a street map"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Status</b><br>what was heard in the last 45 seconds. the dots show signal strength, not direction.</td>
-    <td valign="top"><b>Map</b><br>most pins show where you were, not the device. the person is a drone's pilot, small red markers are mapped cameras.</td>
+    <td width="205" valign="top"><b>Status</b><br>what was heard in the last 45 seconds. the dots show signal strength, not direction.</td>
+    <td width="205" valign="top"><b>Map</b><br>most pins show where you were, not the device. the person is a drone's pilot, small red markers are mapped cameras.</td>
   </tr>
 </table>
 <table align="left">
@@ -60,8 +60,8 @@ many surveillance devices broadcast over Wi-Fi or Bluetooth. a small [board](#su
     <td width="205"><img src="docs/img/app-log.webp" alt="the Log tab: a list of detections with their type, matching evidence, confidence, and signal"></td>
   </tr>
   <tr>
-    <td valign="top"><b>a detection</b><br>what matched, how specific that evidence is, how strong the signal is, how often it was heard, and where you were.</td>
-    <td valign="top"><b>Log</b><br>saved on your phone, so it works without the board. search it, filter it, export it.</td>
+    <td width="205" valign="top"><b>a detection</b><br>what matched, how specific that evidence is, how strong the signal is, how often it was heard, and where you were.</td>
+    <td width="205" valign="top"><b>Log</b><br>detections are saved on your phone, so it works without the board. search it, filter it, export it.</td>
   </tr>
 </table>
 <br clear="all">
