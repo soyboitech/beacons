@@ -36,7 +36,7 @@ nRF52 Arduino core in Seeed's release 1.1.1
 (https://github.com/Seeed-Studio/Adafruit_nRF52_Arduino/tree/v1.1.1, packaged
 for PlatformIO as framework-arduinoadafruitnrf52-seeed 1.10101.0). The core is
 licensed under the GNU Lesser General Public License, version 2.1 or later
-(https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html):
+(text in LICENSES/LGPL-2.1.txt):
   Copyright (c) 2015 Arduino LLC.  All right reserved.
   Copyright (c) 2016 Sandeep Mistry All right reserved.
   Copyright (c) 2017 Adafruit Industries. All rights reserved.
@@ -99,7 +99,8 @@ Panic's product names, used here only to identify compatible hardware.
 -------------------------------------------------------------------------------
 
 License texts for the libraries above. The Apache License, Version 2.0, is in
-the LICENSE file next to this one.
+the LICENSE file next to this one, and the GNU Lesser General Public License,
+version 2.1, is in LICENSES/LGPL-2.1.txt.
 
 -------------------------------------------------------------------------------
 MIT License
