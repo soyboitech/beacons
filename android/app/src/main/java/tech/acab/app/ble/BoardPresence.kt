@@ -1,5 +1,6 @@
 package tech.acab.app.ble
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.companion.AssociationInfo
 import android.companion.AssociationRequest
@@ -33,6 +34,12 @@ import androidx.annotation.RequiresApi
 internal object BoardPresence {
     private const val PREFS = "acab_ui"
     private const val KEY_DECLINED = "companion_declined_addresses"
+
+    /** The board whose associate dialog this process has shown. Kept here, not in MainActivity: a
+     *  rotation under the open dialog makes a new activity, which must not ask again and is the one
+     *  that gets the answer. Never cleared, so a dialog closed without an answer comes back with the
+     *  next start of the app. */
+    var asked: String? = null
 
     fun supported(context: Context): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -79,7 +86,8 @@ internal object BoardPresence {
      * Opens Android's one-time "allow Beacons to manage <board>" dialog through [launch]. The board
      * is bonded and connected, and with one connection slot it does not advertise while linked, so
      * the request is a single-device filter on its address: Android offers a bonded, connected
-     * match without scanning for it. [failed] runs when the system will not show the dialog.
+     * match without scanning for it. [failed] runs when the request ends without an association,
+     * so for the user's "no" on the open dialog too.
      */
     @RequiresApi(Build.VERSION_CODES.S)
     fun associate(
@@ -114,6 +122,14 @@ internal object BoardPresence {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
+
+/** Whether the associate dialog's result is the user's own "no". Android 13 and later have a code for
+ *  it, and other codes for a dialog that closed without an answer (Back, say). On Android 12 every way
+ *  out but Allow is RESULT_CANCELED. */
+@SuppressLint("InlinedApi")   // RESULT_USER_REJECTED: public since API 34, the same value since 33
+internal fun associationDeclined(resultCode: Int, sdk: Int = Build.VERSION.SDK_INT): Boolean =
+    resultCode == if (sdk >= Build.VERSION_CODES.TIRAMISU) CompanionDeviceManager.RESULT_USER_REJECTED
+    else Activity.RESULT_CANCELED
 
 /**
  * Bound by Android when an associated board whose presence is observed shows up (and while it
