@@ -17,12 +17,70 @@ bundles, each under its own license
 The sources and build files under firmware/ are what is needed to rebuild
 those images against a modified copy of the core.
 
-The firmware binaries also link these permissively-licensed libraries at build
-time:
-  - NimBLE-Arduino (h2zero) - Apache License, Version 2.0
+The ESP32 firmware binaries also link these permissively-licensed libraries at
+build time:
+  - NimBLE-Arduino (h2zero) - Apache License, Version 2.0, with BSD-licensed
+    parts that are listed under the BSD text below. Its own notices:
+      Copyright 2020-2026 Ryan Powell and esp-nimble-cpp, NimBLE-Arduino
+      contributors. Some parts derive from esp32-snippets, Copyright 2017
+      Neil Kolban.
+      Apache Mynewt NimBLE, Copyright 2015-2022 The Apache Software Foundation.
+      Modifications Copyright 2017-2022 Espressif Systems (Shanghai) CO., LTD.
+      This product includes software developed at The Apache Software
+      Foundation (http://www.apache.org/). Portions of this software were
+      developed at Runtime Inc, copyright 2015.
   - ArduinoJson (Benoit Blanchon) - MIT License
-  - Adafruit SPIFlash - MIT License (the beacon board's nRF52840 co-processor
-    image only)
+
+The image for the beacon board's nRF52840 co-processor is built on the Adafruit
+nRF52 Arduino core in Seeed's release 1.1.1
+(https://github.com/Seeed-Studio/Adafruit_nRF52_Arduino/tree/v1.1.1, packaged
+for PlatformIO as framework-arduinoadafruitnrf52-seeed 1.10101.0). The core is
+licensed under the GNU Lesser General Public License, version 2.1 or later
+(https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html):
+  Copyright (c) 2015 Arduino LLC.  All right reserved.
+  Copyright (c) 2016 Sandeep Mistry All right reserved.
+  Copyright (c) 2017 Adafruit Industries. All rights reserved.
+Written offer: for at least three years from the day you received that image,
+we will send you, for no more than the cost of sending it, the source code of
+the core and the object files needed to relink the image with a modified core.
+Write to support@soyboi.tech.
+
+That image also links:
+  - Bluefruit52Lib (Adafruit Industries) - MIT License and BSD 3-Clause License
+  - TinyUSB (Ha Thach) and the Adafruit TinyUSB library - MIT License
+  - the FreeRTOS kernel (Amazon.com) - MIT License
+  - nrfx (Nordic Semiconductor ASA) - BSD 3-Clause License
+  - CMSIS device files (Arm Limited) - Apache License, Version 2.0
+  - littlefs (Arm Limited) - BSD 3-Clause License, and the two Adafruit
+    libraries that wrap it - MIT License
+  - Adafruit nRFCrypto - MIT License, and the Arm CryptoCell CC310 library it
+    brings - ARM Object Code and Header Files License, Version 1.0
+  - Adafruit SPIFlash 5.1.1 - MIT License
+  - SdFat - Adafruit Fork 2.3.103 (Bill Greiman) - MIT License
+  - newlib, the compiler's C library - several permissive licenses
+    (https://sourceware.org/newlib/COPYING.NEWLIB)
+
+The iPhone, iPad and Mac app links:
+  - NordicDFU 4.17.0 (NordicSemiconductor/IOS-DFU-Library) - BSD 3-Clause
+    License. Its CRC-32 routine is under the zlib License, Copyright (C)
+    1995-1998 Mark Adler, Copyright (C) 2015 C.W. "Madd the Sane" Betts
+  - ZIPFoundation 0.9.20 (weichsel/ZIPFoundation) - MIT License
+
+The Android app is built with:
+  - Nordic's Android DFU library 2.5.0 (no.nordicsemi.android:dfu) - BSD
+    3-Clause License
+  - osmdroid 6.1.20 (org.osmdroid:osmdroid-android), the map - Apache License,
+    Version 2.0, with MultiTouchController (Luke Hutchison) inside it - MIT
+    License
+  - Google's AndroidX libraries, including Jetpack Compose, Material 3, the
+    Material icons, Glance, WorkManager, Room and DataStore - Apache License,
+    Version 2.0, with Google's Protocol Buffers inside Glance and DataStore -
+    BSD 3-Clause License
+  - the Kotlin standard library, kotlinx.coroutines and the JetBrains
+    annotations, Gson 2.10.1, Guava's listenablefuture 1.0 and JSpecify 1.0.0 -
+    Apache License, Version 2.0
+
+The version numbers above are as of December 2026.
 
 The web flasher (web/) redistributes the compiled ESP Web Tools bundle
 (esphome/esp-web-tools), licensed under the Apache License, Version 2.0. The
@@ -37,3 +95,127 @@ registries and the classifiers re-derived from public standards. See CREDITS.md.
 All Cameras Are Beacons is an independent project and is not affiliated with,
 endorsed by, or sponsored by Colonel Panic. "OUI-Spy" and "Mesh-Detect" are Colonel
 Panic's product names, used here only to identify compatible hardware.
+
+-------------------------------------------------------------------------------
+
+License texts for the libraries above. The Apache License, Version 2.0, is in
+the LICENSE file next to this one.
+
+-------------------------------------------------------------------------------
+MIT License
+
+  ArduinoJson: Copyright (c) 2014-2026, Benoit BLANCHON
+  Bluefruit52Lib: Copyright (c) 2016 Adafruit Industries
+    Copyright (c) 2020 Ha Thach (tinyusb.org) for Adafruit Industries
+  TinyUSB: Copyright (c) 2019 Ha Thach (tinyusb.org)
+    Copyright (c) 2020 Reinhard Panhuber
+  Adafruit TinyUSB library, and Adafruit's two littlefs libraries:
+    Copyright (c) 2019 Ha Thach for Adafruit Industries
+  FreeRTOS kernel: Copyright (C) 2017 Amazon.com, Inc. or its affiliates.
+    All Rights Reserved.
+  Adafruit nRFCrypto: Copyright (c) 2020 Adafruit Industries
+  Adafruit SPIFlash: Copyright 2017 Adafruit Industries, LLC
+    Copyright (c) 2019 Ha Thach and Dean Miller for Adafruit Industries LLC
+  SdFat: Copyright (c) 2011-2025 Bill Greiman
+  ZIPFoundation: Copyright (c) 2017-2025 Thomas Zoechling
+    (https://www.peakstep.com)
+  MultiTouchController: by Luke Hutchison
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+BSD 3-Clause License
+
+  NordicDFU: Copyright (c) 2019-2024, Nordic Semiconductor
+  Nordic's Android DFU library: Copyright (c) 2015, Nordic Semiconductor
+  Protocol Buffers: Copyright 2008 Google Inc.
+  nrfx: Copyright (c) 2017 - 2020, Nordic Semiconductor ASA
+  littlefs: Copyright (c) 2017, Arm Limited
+  Bluefruit52Lib and two files of the nRF52 core:
+    Copyright (c) 2018, Adafruit Industries (adafruit.com)
+    Copyright (c) 2019, Adafruit Industries (adafruit.com)
+  TinyCrypt, in NimBLE-Arduino: Copyright (c) 2017, Intel Corporation
+  queue.h and os_mbuf.c, in NimBLE-Arduino:
+    Copyright (c) 1982, 1986, 1988, 1991, 1993
+    The Regents of the University of California
+  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+In place of "the copyright holder", the third condition names
+Android-DFU-Library, Google Inc., ARM (littlefs), the Intel Corporation and the
+University in those libraries' own copies.
+
+TinyCrypt also contains micro-ecc, Copyright (c) 2014, Kenneth MacKay, all
+rights reserved, under the BSD 2-Clause License: the text above without its
+third condition.
+
+-------------------------------------------------------------------------------
+ARM Object Code and Header Files License, Version 1.0
+
+  CryptoCell CC310 library: Copyright (c) 2016-2017, ARM Limited or its
+    affiliates. All rights reserved
+
+Redistribution.
+
+Redistribution and use of object code, header files, and documentation, without
+modification, are permitted provided that the following conditions are met:
+
+1) Redistributions must reproduce the above copyright notice and the following
+   disclaimer in the documentation and/or other materials provided with the
+   distribution.
+2) Unless to the extent explicitly permitted by law, no reverse engineering,
+   decompilation, or disassembly of is permitted.
+3) Redistribution and use is permitted solely for the purpose of developing or
+   executing applications that are targeted for use on an ARM-based product.
+
+DISCLAIMER. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS." ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY, NON-INFRINGEMENT, AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT
+OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
+OF SUCH DAMAGE.

@@ -40,7 +40,8 @@ detector, the network-camera detector, the Motorola-gear detector, the shared
 Android apps (written from scratch, not derived from any upstream companion app), the
 Meshtastic uplink, and the web flasher pages are original to All Cameras Are Beacons.
 The flasher's flashing engine is the vendored **ESP Web Tools** bundle (Apache-2.0,
-see below), not our code.
+see below), not our code. Nor are the libraries that the firmware and the apps link
+(see Linked libraries).
 
 ## A note on licensing
 
@@ -54,13 +55,12 @@ SDK, all Apache-2.0). Minification strips its per-file license headers, so the f
 license text is kept alongside the bundle at `web/vendor/esp-web-tools/LICENSE`, and
 the soyboi.tech site repo carries the same license file next to its identical copy.
 The two OFL-1.1 typefaces bundled with the apps and the website are covered in the
-Fonts section below. The firmware also links three permissively-licensed
-libraries that are pulled at build time rather than vendored here: NimBLE-Arduino
-(Apache-2.0), ArduinoJson (MIT), and Adafruit SPIFlash (MIT); their notices are in
-`NOTICE`. The WiFi-promiscuous plus NimBLE concurrency approach was informed by the
-sky-spy project (architecture only, no code). Everything else, the detection
-signatures, the classifiers, the `acab_core` engine, the BLE GATT protocol, the apps,
-the Meshtastic uplink, and the web flasher pages (which drive the vendored ESP Web
+Fonts section below. The firmware and the apps also link libraries that are pulled at
+build time rather than vendored here; the Linked libraries section below names them, and
+their notices are in `NOTICE`. The WiFi-promiscuous plus NimBLE concurrency approach was
+informed by the sky-spy project (architecture only, no code). Everything else, the detection
+signatures, the classifiers, the `acab_core` engine, the BLE GATT protocol, the apps' own
+code, the Meshtastic uplink, and the web flasher pages (which drive the vendored ESP Web
 Tools bundle above), is this project's own work, built from the
 public references in `docs/signatures.md`. Earlier releases ported detection code from
 `colonelpanichacks/oui-spy`, `colonelpanichacks/oui-spy-unified-blue`, and `flock-you`; those
@@ -73,6 +73,25 @@ on [2026-07-29](https://github.com/colonelpanichacks/flock-you/commit/0793fba16d
 Its earlier lack of a license is historical, not its current status. This records
 the license change without reassessing earlier releases or the licenses of the
 other OUI-Spy repositories.
+
+## Linked libraries
+
+Versions, copyright lines and license texts are in `NOTICE`.
+
+- **ESP32 firmware:** the Arduino core for ESP32 (LGPL-2.1-or-later) and ESP-IDF
+  (Apache-2.0), NimBLE-Arduino (Apache-2.0, with TinyCrypt and other BSD-licensed parts
+  inside), and ArduinoJson (MIT).
+- **Image for the beacon board's nRF52840 co-processor:** the Adafruit nRF52 Arduino core
+  in Seeed's release (LGPL-2.1-or-later), Bluefruit52Lib (MIT and BSD-3-Clause), TinyUSB
+  (MIT), the FreeRTOS kernel (MIT), nrfx (BSD-3-Clause), Arm's CMSIS device files
+  (Apache-2.0), littlefs (BSD-3-Clause), Adafruit nRFCrypto (MIT) with Arm's CryptoCell
+  CC310 library (Arm's own object code license), Adafruit SPIFlash (MIT), SdFat (MIT), and
+  newlib (several permissive licenses).
+- **iPhone, iPad and Mac app:** NordicDFU (BSD-3-Clause) and ZIPFoundation (MIT).
+- **Android app:** Nordic's Android DFU library (BSD-3-Clause), osmdroid (Apache-2.0, with
+  the MIT-licensed MultiTouchController inside), Google's AndroidX libraries (Apache-2.0,
+  with the BSD-3-Clause Protocol Buffers inside Glance and DataStore), and the Kotlin,
+  JetBrains, Gson, Guava and JSpecify libraries (Apache-2.0).
 
 ## Fonts
 
