@@ -434,12 +434,10 @@ class LogExportLensTest {
     }
 
     /** Newest splits into heard in the last 45 s / earlier today / older, in feed order, with
-     *  empty sections left out. r3 was first filed from a bracketed replay and then heard live
-     *  today, so its live stamp is trusted (the `!d.offline` arm; the basis map holds the
-     *  FIRST-seen basis). r4 is a bracketed replay heard today: untrusted, so older. r5 is a
-     *  reconstructed replay from this morning: trusted. r6 has no basis entry (Exact). r7 is
-     *  from yesterday. Ignoring the basis gives [2, 4, 1]; a stamp map without the replayed rows
-     *  gives [2, 2, 3]; dropping the live arm gives [2, 2, 3]. */
+     *  empty sections left out. r3 and r6 were heard live today. r4 is a replay the board had no
+     *  time for, so its ordering stamp files it under older. r5 is a replay dated this morning: its
+     *  row reads "last seen ~08:00:00", which must not sit under older, whatever its first-seen
+     *  basis. r7 is from yesterday. */
     @Test
     fun newestSortSplitsActiveThenTodayThenOlder() {
         val zone = ZoneId.of("America/Los_Angeles")
@@ -458,21 +456,15 @@ class LogExportLensTest {
             r1.id to nowMs - 5_000L,
             r2.id to nowMs - 10_000L,
             r3.id to at(10),
-            r4.id to at(11),
+            r4.id to AcabBleManager.HIST_PSEUDO_BASE - 4_000L,
             r5.id to at(8),
             r6.id to at(9),
             r7.id to at(15, dayOffset = -1),
         )
-        val timeBases = mapOf(
-            r3.id to TimeBasis.Bracketed(1L, 2L),
-            r4.id to TimeBasis.Bracketed(1L, 2L),
-            r5.id to TimeBasis.Reconstructed(at(8), 60),
-        )
         val activeIds = setOf(r1.id, r2.id)
-        val basis: (String) -> TimeBasis = { timeBases[it] ?: TimeBasis.Exact }
 
         val all = listOf(r1, r2, r3, r4, r5, r6, r7)
-        val sections = logSections(all, LogScope.All, activeIds, stamps::get, basis, nowMs, zone)
+        val sections = logSections(all, LogScope.All, activeIds, stamps::get, nowMs, zone)
         assertEquals(
             listOf(LOG_ACTIVE_SECTION_HEADER, LOG_EARLIER_TODAY_HEADER, LOG_OLDER_HEADER),
             sections.map { it.title },
@@ -480,9 +472,9 @@ class LogExportLensTest {
         assertEquals(listOf(listOf(r1, r2), listOf(r3, r5, r6), listOf(r4, r7)), sections.map { it.rows })
 
         // New keeps the three sections, exactly as All does (decision L6 changes only Active).
-        assertEquals(sections, logSections(all, LogScope.New, activeIds, stamps::get, basis, nowMs, zone))
+        assertEquals(sections, logSections(all, LogScope.New, activeIds, stamps::get, nowMs, zone))
 
-        val onlyOld = logSections(listOf(r7), LogScope.All, emptySet(), stamps::get, basis, nowMs, zone)
+        val onlyOld = logSections(listOf(r7), LogScope.All, emptySet(), stamps::get, nowMs, zone)
         assertEquals(listOf(LOG_OLDER_HEADER), onlyOld.map { it.title })
     }
 
@@ -499,12 +491,11 @@ class LogExportLensTest {
         val r1 = row("AA:00:00:00:00:31", DeviceType.TRACKER)
         val r2 = row("AA:00:00:00:00:32", DeviceType.TRACKER)
         val stamps = mapOf(r1.id to nowMs - 5_000L, r2.id to nowMs - 10_000L)
-        val basis: (String) -> TimeBasis = { TimeBasis.Exact }
         val sections = logSections(
-            listOf(r1, r2), LogScope.Active, setOf(r1.id, r2.id), stamps::get, basis, nowMs, zone)
+            listOf(r1, r2), LogScope.Active, setOf(r1.id, r2.id), stamps::get, nowMs, zone)
         assertEquals(listOf<String?>(null), sections.map { it.title })
         assertEquals(listOf(listOf(r1, r2)), sections.map { it.rows })
-        assertTrue(logSections(emptyList(), LogScope.Active, emptySet(), stamps::get, basis, nowMs, zone).isEmpty())
+        assertTrue(logSections(emptyList(), LogScope.Active, emptySet(), stamps::get, nowMs, zone).isEmpty())
     }
 
     /** One overline, one order on both apps: OFFLINE, MUTED, then the basis word. */

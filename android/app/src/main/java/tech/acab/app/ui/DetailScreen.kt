@@ -137,7 +137,9 @@ import tech.acab.app.model.DeviceType
 import tech.acab.app.model.FollowEvidence
 import tech.acab.app.net.AlprStore
 import tech.acab.app.model.TimeBasis
+import tech.acab.app.model.blockOwner
 import tech.acab.app.model.isOuiMatch
+import tech.acab.app.model.matchedOn
 import tech.acab.app.model.companyIdText
 import tech.acab.app.model.wifiChannelText
 import tech.acab.app.model.methodLabel
@@ -235,9 +237,9 @@ fun DetailScreen(
     val timeRev by ble.timeBasisRev.collectAsState()
     val timeBasis = remember(d.id, timeRev) { ble.timeBasis(d.id) }
     // The reconstructed / bracketed / unknown line, or null when the stamp is a plain clock
-    // reading and the existing relative age is the honest thing to show.
+    // reading and the clock time with its relative age is the honest thing to show.
     val firstSeenText = timeBasis.primaryText()
-        ?: if (approxFirst) APPROX_TIME else relativeAgo(firstSeen, nowMs)
+        ?: if (approxFirst) APPROX_TIME else clockAndAgo(firstSeen, relativeAgo(firstSeen, nowMs), nowMs)
     val watchedList by ble.watched.collectAsState()
     val isWatched = watchedList.any { it.covers(d) }
     val ignoredList by ble.ignored.collectAsState()
@@ -421,13 +423,10 @@ fun DetailScreen(
             // explainer, and the firmware's own hedge string verbatim at the foot of the section ----
             MatchQualityPanel(d)
 
-            // ---- heads-up that THIS category's signatures aren't field-verified ----
-            if (d.type.isExperimental) ExperimentalNote(d.type)
-
             // ---- weak / chipset-only hits get a field checklist instead of a shrug ----
-            // Directly under match quality and the experimental note: the checklist acts on the
-            // doubt those two raise. Its second question reads the count and span it prints
-            // itself (seenSpan). iOS DetectionDetailView.body runs the same sequence.
+            // Directly under match quality: the checklist acts on the doubt it raises. Its second
+            // question reads the count and span it prints itself (seenSpan). iOS
+            // DetectionDetailView.body runs the same sequence.
             if (d.isOuiMatch || d.confidence < 50) {
                 ConfirmItPanel(d, firstSeen = if (approxFirst) null else firstSeen, nowMs = nowMs,
                     watched = isWatched, onWatch = toggleWatch)
@@ -562,7 +561,9 @@ fun DetailScreen(
                     // OUI vendor = who owns the MAC block, annotated when that is only the radio
                     // module. When neither resolves NOTHING RENDERS, which is the actual fix.
                     // Row-for-row identical to iOS DetectionDetailView.identityPanel.
-                    val mk = d.maker ?: d.type.brand
+                    // The category's brand stays off a chip maker's block: that match can't say who
+                    // built it.
+                    val mk = d.maker ?: d.type.brand.takeUnless { d.isOuiMatch && d.blockOwner == null }
                     mk?.let { add("Maker" to it) }
                     d.ouiVendor?.takeIf { it != mk }?.let {
                         add("OUI vendor" to if (isChipsetRegistrant(it)) "$it · chipset" else it)
@@ -571,24 +572,7 @@ fun DetailScreen(
                     d.wifiChannelText?.let { add("Wi-Fi channel" to it) }
                     add("Identifier" to d.mac)
                     add(FIRST_SEEN_LABEL to firstSeenText)
-                    // isApproxTime alone is not enough here. It screens Bracketed and Unknown,
-                    // which keep the pseudo stamp, but a Reconstructed row holds a REAL ms value,
-                    // so it passed straight through and rendered a bare "3h ago" as if the phone
-                    // had watched the clock. Qualify it: the instant is derived, and a device that
-                    // exists purely from the offline buffer has no live last-seen at all.
-                    // Asked per STAMP, not per row (iOS timeBasis(for:stamp:)): a device replayed
-                    // from the buffer and THEN heard live has a derived First seen and a genuine
-                    // Last seen, and each has to say so for itself. A live sighting advances
-                    // lastSeenAt past the drained stamp, so equality with firstSeen is what "this
-                    // stamp IS the reconstructed one" looks like from here.
-                    add("Last seen" to dossierLastSeenValue(demo) {
-                        when {
-                            ble.isApproxTime(lastSeen) -> APPROX_TIME
-                            timeBasis is TimeBasis.Reconstructed && lastSeen == firstSeen ->
-                                "${relativeAgo(lastSeen, nowMs)} · reconstructed"
-                            else -> relativeAgo(lastSeen, nowMs)
-                        }
-                    })
+                    add("Last seen" to dossierLastSeenValue(demo) { lastSeenText(lastSeen, d.offline, timeBasis, nowMs) })
                     // A probe request names the network it wants, not itself.
                     d.name?.takeIf { it.isNotEmpty() }?.let {
                         add((if (d.desertKind == DesertLabel.WANTS_NETWORK) "Looking for" else "Name") to it)
@@ -874,8 +858,9 @@ private fun MatchQualityPanel(d: Detection) {
     // DetectionDetailView.confidenceIsWeak.
     val weak = d.confidence < 50 && d.type != DeviceType.NEARBY_DEVICE
     // maker parses the detail and ouiVendor lowercases the MAC, so neither runs per publish.
-    val (matchedOn, explainer) = remember(d.type, d.method, d.detail, d.mac, d.rid) {
-        methodChipLabel(d.type, d.method, d.maker, d.methodLabel) to plainMatchLine(d)
+    val (matchedOn, explainer) = remember(d.type, d.method, d.name, d.detail, d.mac, d.rid,
+        d.desertLabel, d.hist || d.offline) {
+        methodChipLabel(d.type, d.matchedOn, d.blockOwner, d.ouiVendor, d.methodLabel) to plainMatchLine(d)
     }
     Column(Modifier.fillMaxWidth()) {
         SectionLabel("MATCH QUALITY")
@@ -921,25 +906,25 @@ private fun MatchQualityPanel(d: Detection) {
     }
 }
 
-/** The "matched on" row value. Word for word iOS methodChipLabel(type:method:maker:) in
+/** The "matched on" row value. Word for word iOS methodChipLabel(type:method:maker:ouiVendor:) in
  *  DetectionDetailView.swift. The two OUI telegrams are the only rewrites (the FAQ quotes both);
  *  every other method reads its own label VERBATIM, keeping its casing ("device name",
  *  "manufacturer ID", "Remote ID"). No "NAME MATCH": "matched on NAME MATCH" said match twice.
  *
- *  Some OUI hits land on the maker's OWN registered block (Axon, Utility, Motorola Solutions, and
- *  every camera brand in netcam_signatures.h), not a chipset shared with unrelated gear, so
- *  "chipset only" would understate what we know. What's uncertain is which of the vendor's
- *  products this is, which is why it keeps the amber weak-match cue. Keyed on `maker` rather than
- *  bodyCamSigDetail so network cameras stop sitting on the wrong side of this exact distinction,
- *  and so this stops being a THIRD hardcoded copy of the body-cam wire contract.
+ *  Some OUI hits land on the maker's OWN registered block (Flock, Axon, Utility, Motorola
+ *  Solutions, and every camera brand in netcam_signatures.h), not a chipset shared with unrelated
+ *  gear, so "chipset only" would understate what we know. What's uncertain is which of the vendor's
+ *  products this is, which is why it keeps the amber weak-match cue. `maker` is
+ *  Detection.blockOwner. With no owner, "chipset only" needs a chip maker's block in the table: a
+ *  replayed camera or drone lost the detail that named its maker, so it reads "OUI match".
  *
  *  A Desert-mode row (NEARBY_DEVICE) matched nothing, yet desert_detect.cpp stamps its WiFi rows
  *  with method SSID and its BLE rows with none, so the method label would read "SSID" or
  *  "unknown" on a row no signature claimed. It reads "no signature" instead, keyed on the type. */
-internal fun methodChipLabel(type: DeviceType, method: Int, maker: String?, methodLabel: String): String = when {
+internal fun methodChipLabel(type: DeviceType, method: Int, maker: String?, ouiVendor: String?, methodLabel: String): String = when {
     type == DeviceType.NEARBY_DEVICE -> "no signature"
     method == 1 && maker != null -> "OUI · VENDOR ONLY"
-    method == 1 -> "OUI · CHIPSET ONLY"
+    method == 1 && ouiVendor != null -> "OUI · CHIPSET ONLY"
     else -> methodLabel
 }
 
@@ -960,10 +945,9 @@ private fun verdictLabel(pct: Int): String = when {
 
 /** What actually matched, in plain language, composed from the method and OUI vendor.
  *  Copy mirrors iOS matchExplainer word for word. */
-private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString {
+internal fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString {
     // Body cam covers six signatures of very different weight under one label, so the
-    // generic per-method line is too vague here (and its "shared chipset" wording is
-    // wrong for a vendor's own OUI block). Name the signature that fired instead.
+    // generic per-method line is too vague here. Name the signature that fired instead.
     val sig = d.bodyCamSigDetail
     if (sig != null) {
         appendSignatureExplainer(d, sig)
@@ -971,10 +955,8 @@ private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString
     }
     // Replayed from the offline buffer: the stored record (firmware det_log.h) has no detail
     // field, so the signature is gone for a buffered body-cam hit even though the method and
-    // confidence survived. Do NOT fall through to the OUI branch below, which would
-    // confidently assert "shared chipset" wording that is simply wrong for a vendor's own
-    // OUI block, and flatly false if the original hit was the conf-90 BWC DEVICE payload
-    // tag. Say what we actually still know instead.
+    // confidence survived. An address match goes on to the OUI branch below, which names the
+    // block's owner. For the rest, say what we actually still know.
     //
     // Gated on the row REALLY being a replay, not on the detail being absent (J3): a live hit
     // with no recognized signature string (a board that predates the split) is not from the
@@ -984,7 +966,7 @@ private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString
     // isHistory), and `offline` is the one of the two this platform persists, so a reloaded
     // replay row still counts. TWIN: iOS DetectionDetailView.matchExplainer, the same two
     // sentences under the same two conditions.
-    if (d.type == DeviceType.BODY_CAM) {
+    if (d.type == DeviceType.BODY_CAM && !d.isOuiMatch) {
         append(dossierBodyCamFallbackLine(replay = d.hist || d.offline))
         return@buildAnnotatedString
     }
@@ -995,30 +977,31 @@ private fun plainMatchLine(d: Detection): AnnotatedString = buildAnnotatedString
         append(dossierNearbyDeviceLine(d.detail, d.desertLabel))
         return@buildAnnotatedString
     }
-    when (d.method) {
+    when (d.matchedOn) {
         1 -> {   // OUI: one of two very different things, and the copy has to say which
-            // When `maker` resolved, the block is the MAKER'S OWN registration (Hikvision's
-            // 44:19:B6, Axon's 00:25:DF), so the old "only the radio chipset matched" line was
-            // flatly false, and would have contradicted a row now titled "Hikvision" on the same
-            // screen. What stays open is which of that maker's products this is.
-            val mk = d.maker
+            // When `blockOwner` resolved, the block is the MAKER'S OWN registration (Hikvision's
+            // 44:19:B6, Axon's 00:25:DF, Flock's B4:1E:52), so the old "only the radio chipset
+            // matched" line was flatly false, and would have contradicted a row now titled
+            // "Hikvision" on the same screen. What stays open is which of that maker's products
+            // this is.
+            val mk = d.blockOwner
             if (mk != null) {
                 append("Matched ")
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(mk) }
                 append("'s own registered MAC block. That names the maker, not which of their products this is.")
                 return@buildAnnotatedString
             }
-            // No maker: the block really does name a chipset vendor, the false-positive-prone case.
-            val isFlock = d.type == DeviceType.FLOCK_CAMERA || d.type == DeviceType.FLOCK_RAVEN
-            val part = if (isFlock) "a part Flock shares with routers and home cameras"
-                       else "a part shared with routers and home cameras"
+            // No owner, but the table knows the block: a chip maker's, which only the Flock rules
+            // match (Liteon). Laptops have that maker's radios too (docs/signatures.md), so spell
+            // out how thin the evidence is.
             val vendor = d.ouiVendor
             if (vendor != null) {
-                append("Only the radio chipset matched: ")
+                append("Only the hardware address matched. It's registered to ")
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(vendor) }
-                append(", $part. The name and service IDs didn't match.")
+                append(", which makes radios for Flock cameras and also for laptops.")
             } else {
-                append("Only the radio chipset matched, $part. The name and service IDs didn't match.")
+                // Neither: a replayed camera or drone, whose record doesn't keep the maker's name.
+                append("Only the hardware address matched. That points to a maker, not to which of their products this is.")
             }
         }
         2 -> append("The name this device broadcasts matched a known signature.")
@@ -1212,21 +1195,6 @@ private fun WatchChip(watched: Boolean, onClick: () -> Unit) {
                 tint = Acab.watchTone, modifier = Modifier.size(FilterChipDefaults.IconSize))
         },
     )
-}
-
-/** Amber warning for experimental detectors: this category's signatures are not field-verified. */
-@Composable
-private fun ExperimentalNote(type: DeviceType) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(Icons.Filled.Warning, contentDescription = null,
-            tint = Acab.warn, modifier = Modifier.size(24.dp))
-        Text("Experimental detector. ${type.experimentalNoun} signatures are not field-verified yet, so treat this as a maybe.",
-            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Acab.warn)
-    }
 }
 
 /** Dim footer recapping how the node was matched. */
@@ -2315,6 +2283,24 @@ private fun nodeName(mac: String): String {
  *  the row itself can never drift apart. (APPROX_TIME and the rest of the time copy live in
  *  Components.kt now, shared with the log rows.) */
 private const val FIRST_SEEN_LABEL = "First seen"
+
+/** "14:32:07 · 4m ago": a measured First or Last seen, its clock time before its age. TWIN: iOS
+ *  DetectionDetailView.timeValue. */
+internal fun clockAndAgo(ms: Long?, ago: String, nowMs: Long): String =
+    if (ms == null) ago else "${instantText(ms, nowMs)} · $ago"
+
+/** A real row's Last seen. A time from the board's buffer is a REAL ms value, so without the "~" it
+ *  reads as if the phone had watched the clock ([lastSeenIsDerived]). A stamp at or below
+ *  HIST_PSEUDO_BASE is an ordering key, not a time. TWIN: iOS DetectionDetailView.timeRow. */
+internal fun lastSeenText(ms: Long?, offline: Boolean, firstSeen: TimeBasis, nowMs: Long): String {
+    val measured = clockAndAgo(ms, relativeAgo(ms, nowMs), nowMs)
+    return when {
+        ms == null -> measured
+        ms <= AcabBleManager.HIST_PSEUDO_BASE -> APPROX_TIME
+        lastSeenIsDerived(ms, offline, firstSeen) -> "~$measured · reconstructed"
+        else -> measured
+    }
+}
 
 /** Short "ago" string like "now", "12s ago", "4m ago", "1h ago", "3d ago", or a dash if we don't
  *  know the time. Pure in ([ms], [nowMs]): the body reads no clock. Every dossier call passes the

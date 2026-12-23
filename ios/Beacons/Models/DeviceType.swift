@@ -259,29 +259,6 @@ enum DeviceType: Int, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Not field-verified yet - the UI flags these specially. Glasses is the last one:
-    /// body cam graduated on 2026-07-19 when the Axon "BWCDEVICE" service-data tag
-    /// (confidence 90) was field-validated against a visually confirmed scene. Keep in
-    /// step with Android DeviceType.isExperimental and the EXP counter on both platforms.
-    var isExperimental: Bool { self == .recordingGlasses }
-
-    /// The noun the "experimental detector" banner names, so that banner can never again
-    /// describe a category other than the one on screen. It hardcoded "Body-cam signatures"
-    /// and kept saying so after body cam graduated on 2026-07-19 and isExperimental moved to
-    /// glasses, which put a body-cam warning on every glasses detection (seen in the field
-    /// 2026-07-31). Deriving it from the type is what stops that recurring.
-    var experimentalNoun: String {
-        switch self {
-        case .recordingGlasses: return "Recording-glasses"
-        case .axonBodyCam:      return "Body-cam"
-        case .networkCamera:    return "Network-camera"
-        case .flockCamera, .flockRaven: return "ALPR"
-        case .drone:            return "Drone"
-        case .tracker:          return "Tracker"
-        case .nearbyDevice, .watched, .unknown: return "These"
-        }
-    }
-
     /// First line of the "Confirm it" checklist: what to physically look for to verify THIS
     /// kind of device. Was one hardcoded ALPR string ("pole-mounted camera, solar panel, small
     /// antenna"), which is the wrong instruction on every other category and was showing on
@@ -349,7 +326,7 @@ enum DetectionMethod: Int, Codable {
         case .mfgID:       return "manufacturer ID"
         case .serviceUUID: return "service UUID"
         case .ssid:        return "SSID"
-        case .probe:       return "wildcard probe"
+        case .probe:       return "probe request"
         case .remoteID:    return "Remote ID"
         case .serviceData: return "service data"
         case .mfgSubtype:  return "manufacturer subtype"

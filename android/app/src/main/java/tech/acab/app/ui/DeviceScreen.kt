@@ -1567,10 +1567,7 @@ internal fun DeviceScreen(
         combinedPhase = combined.phase,
     )
     val detOn = listOf(flockOn, droneOn, bodyCamOn, trackerOn, glassesOn, netcamOn).count { it }
-    // Body cam is a shipped detector now, not experimental; only glasses still carries the tag.
-    val expOn = listOf(glassesOn).count { it }
-    // The EXP segment always renders (even "0 EXP"), same as iOS, so the kicker shape is stable.
-    val detectorsKicker = "$detOn ON · $expOn EXP · TRACKERS ${if (trackerOn) "ON" else "OFF"}"
+    val detectorsKicker = "$detOn ON · TRACKERS ${if (trackerOn) "ON" else "OFF"}"
     // The Alerts row's trailing value. The SILENT arm grows a second segment while the app is holding a
     // mode to give back, because "SILENT" alone is what a user who CHOSE silence sees, and this is
     // a silence the app imposed: at a glance the two read identically, and the way out is a row the
@@ -1741,8 +1738,8 @@ internal fun DeviceScreen(
                 if (demo) ble.previewDemoStatusToggle { copy(tracker = it) } else ble.setTracker(it)
             }
             HorizontalDivider(color = Acab.line)
-            ToggleRow("Recording glasses", "Ray-Ban / Oakley Meta · Snap · Vuzix · experimental",
-                checked = glassesOn, exp = true, pending = glassesPending && !demo) {
+            ToggleRow("Recording glasses", "Ray-Ban / Oakley Meta · unconfirmed: Snap, Vuzix · can miss a pair",
+                checked = glassesOn, pending = glassesPending && !demo) {
                 glassesOn = it; glassesPending = true
                 if (demo) ble.previewDemoStatusToggle { copy(glasses = it) } else ble.setGlasses(it)
             }
@@ -2770,10 +2767,9 @@ private fun ConfigGroupLabel(label: String?, intro: String?, leadsColumn: Boolea
 
 /** One Beacon row, 2.0.8's shape: the glyph, the title, the row's state as a telemetry line UNDER
  *  the title, and a chevron when it opens something. The state used to trail the title
- *  (GroupedValueRow), which squeezed the title ("Detectors" beside "6 ON · 1 EXP · TRACKERS ON")
- *  and read as a bare settings table. [onClick] = null (a board row while the board cannot be
- *  driven) draws no chevron and has no click role; its [value] names the state. One TalkBack node,
- *  the title then the state, as before.
+ *  (GroupedValueRow), which squeezed the title and read as a bare settings table. [onClick] = null
+ *  (a board row while the board cannot be driven) draws no chevron and has no click role; its
+ *  [value] names the state. One TalkBack node, the title then the state, as before.
  *  Drawn as its own Row, not through GroupedRow's M3 ListItem: ListItem switches to its
  *  three-line form (glyph and chevron TOP-aligned) whenever the state wraps, so at font scale 2.0
  *  one wrapped row in a card sat top-aligned among centred ones. Here the glyph and the chevron
@@ -2782,7 +2778,7 @@ private fun ConfigGroupLabel(label: String?, intro: String?, leadsColumn: Boolea
  *  metrics are kept, so a row at font scale 1.0 is the same size as before: 16dp side padding, a
  *  16dp gap after the glyph and before the chevron, 72dp minimum with a state line (56dp
  *  without), and 12dp above and below, the three-line padding, which only shows once the text
- *  outgrows the minimum. The state line is telemetry ("6 ON · 1 EXP · TRACKERS ON", "BUZZER ·
+ *  outgrows the minimum. The state line is telemetry ("6 ON · TRACKERS ON", "BUZZER ·
  *  VOLUME 70", "v2.0.9 · LATEST KNOWN"), so it is set in the instrument face whatever its case
  *  (Kicker telemetryLine, R16); the title stays Roboto. TWIN: iOS DeviceView.pushLink in
  *  SettingsView.swift (GroupedRow telemetrySubtitle: true). */
@@ -3668,7 +3664,7 @@ private fun NotifyCard(
             // sentence case in one list of seven. Row titles are sentence case since the
             // 2026-09-26 review's P3-11. TWIN: iOS SettingsView notifyCard rows, the same
             // inlineLabel in the same case.
-            ToggleRow(rowTitleCase(t.inlineLabel), notifySubtitle(t), on, exp = t.isExperimental) { onChange(t, it) }
+            ToggleRow(rowTitleCase(t.inlineLabel), notifySubtitle(t), on) { onChange(t, it) }
             // A notification for a detector the BOARD is not running can never fire. Left unsaid,
             // that is the worst kind of dead switch: it reads as coverage. Only shown once the
             // toggle is on, so the card is not a wall of warnings.
@@ -4435,7 +4431,6 @@ private fun SettingFailureBanner(message: String) {
 @Composable
 private fun ToggleRow(
     name: String, sub: String, checked: Boolean,
-    exp: Boolean = false,
     enabled: Boolean = true, pending: Boolean = false, modifier: Modifier = Modifier,
     onChange: (Boolean) -> Unit,
 ) {
@@ -4453,13 +4448,7 @@ private fun ToggleRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, color = Acab.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                if (exp) {
-                    Spacer(Modifier.size(6.dp))
-                    ExpTag()
-                }
-            }
+            Text(name, color = Acab.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(sub, color = Acab.faint, fontSize = 11.sp)
         }
         // The switch below has no touch-target margin of its own (onCheckedChange is null, the row

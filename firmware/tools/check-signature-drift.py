@@ -71,6 +71,7 @@ AND_OUI_VENDORS = "android/app/src/main/java/tech/acab/app/model/OuiVendors.kt"
 IOS_DESERT_LABEL = "ios/Beacons/Models/DesertLabel.swift"
 AND_DESERT_LABEL = "android/app/src/main/java/tech/acab/app/model/DesertLabel.kt"
 FW_DETECTION = "firmware/lib/acab_core/detection.h"
+FW_FLOCK_SIGNATURES = "firmware/lib/acab_core/flock_signatures.h"
 IOS_BEACON_PRESENTATION = "ios/Beacons/Models/BeaconPresentation.swift"
 IOS_DASHBOARD_VIEW = "ios/Beacons/Views/DashboardView.swift"
 IOS_DETECTION_DETAIL = "ios/Beacons/Views/DetectionDetailView.swift"
@@ -1612,11 +1613,11 @@ SHARED_CONSTANTS = (
                " the OUI pair quoted by the FAQ; every other method passes its own label through"
                " (pinned in SHARED_SHAPES)",
         "ios": (IOS_DETECTION_DETAIL,
-                r"(func methodChipLabel\(type: DeviceType, method: DetectionMethod, maker: String\?\)"
-                r" -> String \{.*?\n\})"),
+                r"(func methodChipLabel\(type: DeviceType, method: DetectionMethod, maker: String\?,"
+                r" ouiVendor: String\?\) -> String \{.*?\n\})"),
         "android": (AND_DETAIL_SCREEN,
                     r"(internal fun methodChipLabel\(type: DeviceType, method: Int, maker: String\?,"
-                    r" methodLabel: String\): String = when \{.*?\n\})"),
+                    r" ouiVendor: String\?, methodLabel: String\): String = when \{.*?\n\})"),
     },
     {
         "what": "signal graph floor (dBm)",
@@ -3573,9 +3574,9 @@ SHARED_SHAPES = (
                r"ble\.isStale\(for: d\.id, asOf: now\)"))),
             # Android's relativeAgo keeps a wall-clock DEFAULT for MapScreen checkedAgo, so a
             # dossier call that drops `nowMs` still compiles and still reads. Hence the pair of
-            # counts: five calls carrying the tick, and six spellings of the name in the file
-            # (those five plus the definition). Dropping the tick from one call moves the first
-            # number; adding a sixth call without it moves the second. A call whose argument is
+            # counts: four calls carrying the tick, and five spellings of the name in the file
+            # (those four plus the definition). Dropping the tick from one call moves the first
+            # number; adding a fifth call without it moves the second. A call whose argument is
             # itself a call needs the inner pattern widened, and says so by failing.
             ("Android dossier call sites", AND_DETAIL_SCREEN, None,
              (("the screen keeps a 1 s tick",
@@ -3588,8 +3589,10 @@ SHARED_SHAPES = (
                r"LaunchedEffect\(Unit\) \{" + _KT_ARM_GAP + r"while \(true\) \{" + _KT_ARM_GAP
                + r"delay\(1_000\)" + _KT_ARM_GAP + r"nowMs = System\.currentTimeMillis\(\)"),
               ("every ago call passes the tick",
-               r"relativeAgo\((?:[^()]|\([^()]*\))*, nowMs\)", 5),
-              ("and no ago call site is missing from that count", r"\brelativeAgo\(", 6),
+               r"relativeAgo\((?:[^()]|\([^()]*\))*, nowMs\)", 4),
+              ("and no ago call site is missing from that count", r"\brelativeAgo\(", 5),
+              ("Last seen passes the tick and the row's own offline flag",
+               r"\{ lastSeenText\(lastSeen, d\.offline, timeBasis, nowMs\) \}"),
               ("CONFIRM IT's span measures against the tick", r"seenSpan\(firstSeen, nowMs\)"),
               ("the LIVE/STALE kicker measures against the tick",
                r"ble\.isStale\(d\.id, nowMs = nowMs\)"))),
@@ -3606,18 +3609,20 @@ SHARED_SHAPES = (
                " handed to a reporter or a records request, so it may not sit behind a collapsed"
                " section on either phone",
         # ONE ORDER, both sides pinned joint by joint (Route A C12, contracts 6.1): the hero, Watch
-        # and Mute with any mute rule's rows, MATCH QUALITY, the experimental note, CONFIRM IT,
+        # and Mute with any mute rule's rows, MATCH QUALITY, CONFIRM IT,
         # SIGNAL, the sightings row, the map, Seen with you, Related help, Technical details, then
         # Copy MAC Address last and outside the disclosure. iOS still carries the canonical list in
         # its body; the Android needles pin the same joints in the same sequence, so each joint
         # is held on both phones. The firmware's capture note stays folded into MATCH QUALITY.
         "sides": (
+            ("iOS checklist", IOS_DETECTION_DETAIL, None,
+             (("CONFIRM IT for an address match or a weak one, as Android's body asks",
+               r"var showConfirmIt: Bool \{ d\.matchedOn == \.oui \|\| d\.confidence < 50 \}"),)),
             ("iOS body", IOS_DETECTION_DETAIL, r"var body: some View \{(.*?)\n    \}",
              (("the hero, Watch and Mute, then match quality",
                r"titleBlock" + _KT_ARM_GAP + r"primaryActions" + _KT_ARM_GAP + r"matchQualityPanel"),
-              ("match quality, the experimental note, CONFIRM IT, then signal",
+              ("match quality, CONFIRM IT, then signal",
                r"matchQualityPanel" + _KT_ARM_GAP
-               + r"if d\.type\.isExperimental \{ experimentalNote \}" + _KT_ARM_GAP
                + r"if showConfirmIt \{ confirmItPanel \}" + _KT_ARM_GAP + r"signalPanel"),
               ("signal, the stat grid, location, then follow",
                r"signalPanel" + _KT_ARM_GAP + r"statGrid" + _KT_ARM_GAP
@@ -3650,9 +3655,8 @@ SHARED_SHAPES = (
               ("Watch and Mute, then match quality",
                r"muteRule\?\.let \{ rule ->\s*\n\s*MutedStateRows\("
                r"(?:(?!Panel\()[\s\S])*?MatchQualityPanel\(d\)"),
-              ("match quality, the experimental note, then CONFIRM IT",
+              ("match quality, then CONFIRM IT",
                r"MatchQualityPanel\(d\)" + _KT_ARM_GAP
-               + r"if \(d\.type\.isExperimental\) ExperimentalNote\(d\.type\)" + _KT_ARM_GAP
                + r"if \(d\.isOuiMatch \|\| d\.confidence < 50\) \{\s*\n\s*ConfirmItPanel\("),
               # The signal header's word in the middle is what makes this needle's NAME true.
               # Android's signal section is an inline Column, not a `*Panel(` call, so the panel-gap
@@ -4316,7 +4320,7 @@ SHARED_SHAPES = (
               ("a Desert row gets no amber weak-match glyph",
                r"private var confidenceIsWeak: Bool \{ d\.confidence < 50 && d\.type != \.nearbyDevice \}"))),
             ("iOS slots", IOS_DETECTION_DETAIL, None,
-             (("the flagged line", r"\bText\(dossierFlaggedLine\(type: d\.type, methodLabel: d\.method\.label,"
+             (("the flagged line", r"\bText\(dossierFlaggedLine\(type: d\.type, methodLabel: d\.matchedOn\.label,"
                r" sourceLabel: d\.source\.label\)\)"),
               ("the confidence row, handed the type, its glyph on the Desert-aware cue",
                r'dossierRow\("confidence", dossierConfidenceLine\(type: d\.type, confidence: d\.confidence\),'
@@ -4325,11 +4329,14 @@ SHARED_SHAPES = (
               ("the hero subtitle, handed the headline",
                r"\bText\(dossierHeroSubtitle\(node: d\.nodeName, makerOrVendor: d\.maker \?\? d\.vendor,"
                r"\s*headline: headline\)\)"),
-              ("the body-cam fallback, told whether the row is a replay",
+              ("the Maker row, without the category's brand on a chip maker's block",
+               r"let mk = d\.maker \?\? \(d\.matchedOn == \.oui && d\.blockOwner == nil \? nil : d\.type\.brand\)"),
+              ("the body-cam fallback, not for an address match, told whether the row is a replay",
+               r"if d\.type == \.axonBodyCam && d\.matchedOn != \.oui \{\s*\n\s*"
                r"return Text\(dossierBodyCamFallbackLine\(isReplay: d\.isHistory\)\)"),
               ("the nearby-device explainer, handed the detail, ahead of the per-method lines",
                r"if d\.type == \.nearbyDevice \{ return Text\(dossierNearbyDeviceLine\(detail: d\.detail, label: d\.desertLabel\)\) \}"
-               r"\s*\n\s*switch d\.method \{"))),
+               r"\s*\n\s*switch d\.matchedOn \{"))),
             ("iOS match quality", IOS_DETECTION_DETAIL,
              r"private var matchQualityPanel: some View \{(.*?)\n    \}",
              (("the tracker note sits directly under the verbatim detail",
@@ -4356,11 +4363,14 @@ SHARED_SHAPES = (
                r"\s*\n\s*Icon\(if \(weak\) Icons\.Filled\.Warning else Icons\.Outlined\.Speed,"),
               ("the hero subtitle, handed the headline",
                r"\bText\(dossierHeroSubtitle\(nodeName\(d\.mac\), d\.maker \?: d\.vendor, headline\),"),
-              ("the body-cam fallback, told whether the row is a replay",
-               r"\bappend\(dossierBodyCamFallbackLine\(replay = d\.hist \|\| d\.offline\)\)"),
+              ("the Maker row, without the category's brand on a chip maker's block",
+               r"val mk = d\.maker \?: d\.type\.brand\.takeUnless \{ d\.isOuiMatch && d\.blockOwner == null \}"),
+              ("the body-cam fallback, not for an address match, told whether the row is a replay",
+               r"if \(d\.type == DeviceType\.BODY_CAM && !d\.isOuiMatch\) \{\s*\n\s*"
+               r"append\(dossierBodyCamFallbackLine\(replay = d\.hist \|\| d\.offline\)\)"),
               ("the nearby-device explainer, handed the detail, ahead of the per-method lines",
                r"if \(d\.type == DeviceType\.NEARBY_DEVICE\) \{\s*\n\s*append\(dossierNearbyDeviceLine\(d\.detail, d\.desertLabel\)\)"
-               r"\s*\n\s*return@buildAnnotatedString\s*\n\s*\}\s*\n\s*when \(d\.method\) \{"))),
+               r"\s*\n\s*return@buildAnnotatedString\s*\n\s*\}\s*\n\s*when \(d\.matchedOn\) \{"))),
             ("Android match quality", AND_DETAIL_SCREEN,
              r"private fun MatchQualityPanel\(d: Detection\) \{(.*?)\n\}",
              (("the tracker note sits directly under the verbatim detail",
@@ -4378,29 +4388,74 @@ SHARED_SHAPES = (
                " signature 'no signature', or a Desert row 'SSID'",
         "sides": (
             ("iOS rule", IOS_DETECTION_DETAIL,
-             r"func methodChipLabel\(type: DeviceType, method: DetectionMethod, maker: String\?\)"
-             r" -> String \{(.*?)\n\}",
+             r"func methodChipLabel\(type: DeviceType, method: DetectionMethod, maker: String\?,"
+             r" ouiVendor: String\?\) -> String \{(.*?)\n\}",
              (("a Desert-mode row, by type, before any method",
                r'if type == \.nearbyDevice \{ return "no signature" \}\s*\n\s*switch method \{'),
               ("vendor, then chipset, then the label as written",
-               r'case \.oui where maker != nil: return "OUI \\u\{00B7\} VENDOR ONLY"\s*\n\s*'
-               r'case \.oui:\s*return "OUI \\u\{00B7\} CHIPSET ONLY"\s*\n\s*'
+               r'case \.oui where maker != nil:\s*return "OUI \\u\{00B7\} VENDOR ONLY"\s*\n\s*'
+               r'case \.oui where ouiVendor != nil:\s*return "OUI \\u\{00B7\} CHIPSET ONLY"\s*\n\s*'
                r"default:\s*return method\.label\s*$"),
               ("no case is changed", r"lowercased|uppercased|capitalized", 0))),
             ("iOS row", IOS_DETECTION_DETAIL, None,
-             (("the row reads it",
-               r'dossierRow\("matched on", methodChipLabel\(type: d\.type, method: d\.method, maker: d\.maker\)'),)),
+             (("the row reads it, amber for an address match",
+               r'dossierRow\("matched on", methodChipLabel\(type: d\.type, method: d\.matchedOn, maker: d\.blockOwner,'
+               r"\s*ouiVendor: d\.ouiVendor\),"
+               r'\s*glyph: "touchid", glyphColor: d\.matchedOn == \.oui \? ACABTheme\.warn : ACABTheme\.dim\)'),)),
             ("Android rule", AND_DETAIL_SCREEN,
              r"internal fun methodChipLabel\(type: DeviceType, method: Int, maker: String\?,"
-             r" methodLabel: String\): String = when \{(.*?)\n\}",
+             r" ouiVendor: String\?, methodLabel: String\): String = when \{(.*?)\n\}",
              (("a Desert-mode row, by type, before any method",
                r'type == DeviceType\.NEARBY_DEVICE -> "no signature"\s*\n\s*method == 1 && maker != null'),
               ("vendor, then chipset, then the label as written",
                r'method == 1 && maker != null -> "OUI · VENDOR ONLY"\s*\n\s*'
-               r'method == 1 -> "OUI · CHIPSET ONLY"\s*\n\s*else -> methodLabel\s*$'),
+               r'method == 1 && ouiVendor != null -> "OUI · CHIPSET ONLY"\s*\n\s*else -> methodLabel\s*$'),
               ("no case is changed", r"lowercase|uppercase|capitalize", 0))),
             ("Android row", AND_DETAIL_SCREEN, None,
-             (("the row reads it", r"\bmethodChipLabel\(d\.type, d\.method, d\.maker, d\.methodLabel\) to "),)),
+             (("the row reads it",
+               r"\bmethodChipLabel\(d\.type, d\.matchedOn, d\.blockOwner, d\.ouiVendor, d\.methodLabel\) to "),
+              ("amber for an address match", r"\btint = if \(d\.isOuiMatch\) Acab\.warn else "))),
+        ),
+    },
+    {
+        "what": "a nameless probe keeps the network the radio asked for earlier",
+        "why": "every frame replaces the row, so one radio sending both kinds would flip between"
+               " probe request and OUI match; the suites test the rule, not that filing calls it",
+        "sides": (
+            ("iOS", IOS_BLE_MANAGER, None,
+             (("live, and heard before the saved log loaded",
+               r"= keepingProbedName\((?:d, over: store\[d\.id\]|row, over: d)\)", 2),)),
+            ("Android", AND_BLE_MANAGER, None,
+             (("live", r"\bfile\(keepingProbedName\(d, store\[d\.id\]\), observedAt\)"),)),
+        ),
+    },
+    {
+        "what": "the address-match explainer (the maker's own block, a chip maker's, or neither)",
+        "why": "it says how thin an address match is, in the words Android's DetailTimeLabelsTest"
+               " pins and iOS draws from a private view property; Flock's own block once read as a"
+               " shared chip, and a Liteon chip as a device asking for a Flock network",
+        "sides": (
+            ("iOS", IOS_DETECTION_DETAIL,
+             r"switch d\.matchedOn \{\s*\n\s*case \.oui:(.*?)\n        case \.name:",
+             (("the owner first, then the chip maker, then neither",
+               r"if let m = d\.blockOwner \{\s*\n\s*return Text\(\"Matched [^\n]*'s own registered MAC block\."
+               r" That names the maker, not which of their products this is\.\"\)[\s\S]*?"
+               r"if let vendor = d\.ouiVendor \{\s*\n\s*return Text\(\"Only the hardware address matched\. It's registered to [^\n]*,"
+               r" which makes radios for Flock cameras and also for laptops\.\"\)[\s\S]*?"
+               r"return Text\(\"Only the hardware address matched\. That points to a maker, not to which of"
+               r" their products this is\.\"\)"),
+              ("no other arm", r"\breturn\b", 3))),
+            ("Android", AND_DETAIL_SCREEN,
+             r"when \(d\.matchedOn\) \{\s*\n\s*1 -> \{(.*?)\n        2 -> ",
+             (("the owner first, then the chip maker, then neither",
+               r"val mk = d\.blockOwner\s*\n\s*if \(mk != null\) \{[\s\S]*?\"'s own registered MAC block\."
+               r" That names the maker, not which of their products this is\.\"[\s\S]*?"
+               r"val vendor = d\.ouiVendor\s*\n\s*if \(vendor != null\) \{\s*\n\s*"
+               r"append\(\"Only the hardware address matched\. It's registered to \"\)[\s\S]*?"
+               r"\", which makes radios for Flock cameras and also for laptops\.\"[\s\S]*?"
+               r"append\(\"Only the hardware address matched\. That points to a maker, not to which of"
+               r" their products this is\.\"\)"),
+              ("no other arm", r"\bappend\(", 7))),
         ),
     },
     {
@@ -4537,7 +4592,7 @@ SHARED_SHAPES = (
              r"\n    static func subtitle\(for d: Detection\) -> String \{(.*?)\n    \}",
              (("the named branch leads with inlineLabel, or a Desert row's label or broadcast name",
                r"let lead = d\.leadName == d\.displayName \? d\.desertLabel \?\? d\.type\.inlineLabel : d\.displayName\s*\n"
-               r'\s*return d\.hasName\s*\n\s*\? "\\\(lead\) \\u\{00B7\} \\\(d\.method\.label\)"'),
+               r'\s*return d\.hasName\s*\n\s*\? "\\\(lead\) \\u\{00B7\} \\\(d\.matchedOn\.label\)"'),
               ("and never with label", r"d\.type\.label", 0))),
             ("iOS Notifications rows", IOS_SETTINGS, None,
              (("the row title is inlineLabel in sentence case",
@@ -4973,6 +5028,40 @@ def check_pin_priority():
     return 0
 
 
+def check_flock_blocks():
+    """Every address block the Flock rules ship is in both apps' vendor tables: a camera's radio
+    module under a chip maker, Flock's own under a maker. `matchedOn` and `blockOwner` word an
+    address-only probe from those tables, so a block missing there reads as a device asking for a
+    Flock network."""
+    print("\n== Flock address blocks the apps can word ==")
+    signatures, bad, seen = read_local(FW_FLOCK_SIGNATURES), 0, 0
+    for rel, pair_re, chips_re in (
+            (IOS_OUI_VENDORS, r'"([0-9a-f]{6})": "([^"]+)"', r"func isChipsetRegistrant\(.*?\{(.*?)\n\}"),
+            (AND_OUI_VENDORS, r'"([0-9a-f]{6})" to "([^"]+)"', r"fun isChipsetRegistrant\(.*?setOf\((.*?)\n\)")):
+        text = read_local(rel)
+        owners, chips = dict(re.findall(pair_re, text)), re.search(chips_re, text, re.S)
+        chips = re.findall(r'"([^"]+)"', chips.group(1)) if chips else []
+        for table, is_chip in (("FLOCK_OUI", False), ("FALCON_WIFI_OUI", True)):
+            rows = re.search(r"\b" + table + r"\[\] = \{(.*?)\n\};", signatures, re.S)
+            body = _strip_comments(rows.group(1), "swift") if rows else ""
+            parsed = re.findall(r"\{\{0x(\w\w),0x(\w\w),0x(\w\w)\}, (\d)\}", body)
+            blocks = [r[:3] for r in parsed if r[3] == "0"]
+            # Counted, so a row in any other spelling is reported, not skipped.
+            if not blocks or not chips or body.count("0x") != 3 * len(parsed):
+                print(f"   !! {table} or the chip makers in {rel} could not be read; NOT compared")
+                bad += 1
+            for block in ("".join(b).lower() for b in blocks):
+                seen += 1
+                owner = owners.get(block)
+                if owner is None or (owner in chips) != is_chip:
+                    print(f"   !! {table} {block} is {owner or 'missing'} in {rel}"
+                          f" (expected {'a chip maker' if is_chip else 'its own maker'})")
+                    bad += 1
+    if not bad:
+        print(f"   ok: {seen // 2} blocks in both vendor tables")
+    return bad
+
+
 def check_privacy_contract():
     """Keep both apps on the one truthful privacy page and pin its seizure/location disclosures.
 
@@ -5057,7 +5146,7 @@ def main():
              + check_faq_copies() + check_inline_labels() + check_desert_labels()
              + check_shared_constants()
              + check_shared_shapes() + check_board_kinds() + check_map_refresh_ladder()
-             + check_pin_priority()
+             + check_pin_priority() + check_flock_blocks()
              + check_privacy_contract()
              + check_no_field_macs())
     print()

@@ -25,4 +25,16 @@ class ClockTimeTextTest {
             Locale.setDefault(before)
         }
     }
+
+    /** FAILS IF a sighting from another day reads as a bare clock, which would pass for today's.
+     *  iOS twin: TimeBasisClockTests.testInstantNamesTheDayOnceItIsNotToday. */
+    @Test
+    fun instantNamesTheDayOnceItIsNotToday() {
+        val seen = localMillis(23, 50)   // Wed Sep 2
+        val day = 86_400_000L
+        assertEquals("23:50:00", instantText(seen, seen + 60_000))
+        assertEquals("past midnight", "Wed 23:50:00", instantText(seen, seen + 900_000))
+        assertEquals("Wed 23:50:00", instantText(seen, seen + 5 * day))
+        assertEquals("Sep 2, 23:50:00", instantText(seen, seen + 7 * day))
+    }
 }

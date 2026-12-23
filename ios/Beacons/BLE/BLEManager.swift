@@ -1375,14 +1375,14 @@ func demoSampleRows() -> [[String: Any]] {
         ["t": 5, "s": 0, "meth": 3, "c": 85, "mac": "4C:00:12:19:AA:BB", "rssi": -72,
          "det": "Apple Find My (offline)", "cid": 76, "lat": 37.7791, "lon": -122.4196, "n": 3],
         // Ray-Ban / Oakley Meta glasses share Meta's BLE company ID with Quest headsets,
-        // so this one lands at moderate confidence and says so in the detail.
-        ["t": 9, "s": 0, "meth": 3, "c": 60, "mac": "1A:2B:3C:4D:5E:6F", "rssi": -71,
+        // so this one is a weak match and says so in the detail.
+        ["t": 9, "s": 0, "meth": 3, "c": 45, "mac": "1A:2B:3C:4D:5E:6F", "rssi": -71,
         // VERBATIM from glasses_signatures.h. These seeds must carry the firmware's real
         // strings, not a prettified paraphrase: `maker` parses them, so a paraphrase would
         // demo the OLD behaviour (a row reading "Recording glasses") while real hardware
         // shows the new one. This one resolves to "Meta".
          "det": "Meta: possible recording glasses or Quest",
-         "cid": 1422, "lat": 37.7795, "lon": -122.4193, "n": 2, "new": true, "rnd": true],
+         "cid": 427, "lat": 37.7795, "lon": -122.4193, "n": 2, "new": true, "rnd": true],
         // Branded IP-camera OUI seen on the host WiFi (matched by source MAC), so the NETCAM
         // tile and NETWORK CAM map chip both show up on the tour. The MAC is a real Hikvision
         // block, so this row demonstrates the maker-led title end to end. Wire values are the
@@ -1548,6 +1548,18 @@ func replayKeepingLiveDetail(_ replay: Detection, over row: Detection?) -> Detec
     if let full = row.name, full.hasPrefix(replay.name ?? "") { d.name = full }
     // Last: setting it recomputes the Desert label, which also reads the name and company ID above.
     d.desertKind = replay.desertKind ?? row.desertKind
+    return d
+}
+
+/// A radio that asked for a network by name and then sent a probe with no name keeps the name, so
+/// `matchedOn` doesn't flip between "probe request" and an address match with every frame. TWIN:
+/// Android `keepingProbedName(live, row)` in AcabBleManager.kt; each HistoryReplayPolicy suite tests it.
+func keepingProbedName(_ live: Detection, over row: Detection?) -> Detection {
+    guard live.method == .probe, (live.name ?? "").isEmpty,
+          let row, row.method == .probe, let name = row.name, !name.isEmpty else { return live }
+    var d = live
+    d.name = name
+    d.detail = row.detail
     return d
 }
 
@@ -5683,7 +5695,7 @@ final class BLEManager: NSObject, ObservableObject {
             // impostor board can put "=cmd(...)" in it. A real MAC is untouched. Mirrors Android.
             let fields = [when, r.basis.csvToken, r.basis.csvPrecisionSec,
                           d.type.label, Self.csvUntrustedText(d.mac), "\(d.rssi)",
-                          d.source.label, d.method.label, "\(d.confidence)",
+                          d.source.label, d.matchedOn.label, "\(d.confidence)",
                           "\(d.count)", lat, lon, d.companyIdHex ?? "",
                           csvUntrustedText(d.uasID ?? ""), f6(dc?.latitude), f6(dc?.longitude),
                           iStr(d.altitude), iStr(d.speedH), iStr(d.heading), iStr(d.heightAGL),
@@ -5768,7 +5780,7 @@ final class BLEManager: NSObject, ObservableObject {
             }
             let label = d.maker.map { "\(d.type.label) (\($0))" } ?? d.type.label
             var facts = ["\(d.mac)", "\(d.rssi) dBm", "conf \(d.confidence)",
-                         "matched on \(d.method.label)", "\(d.count)x", "time: \(basisNote)"]
+                         "matched on \(d.matchedOn.label)", "\(d.count)x", "time: \(basisNote)"]
             if let det = d.detail, !det.isEmpty { facts.append(det) }
 
             // Where we heard it FROM: `CSVRowInput.approxCoordinate`, the coordinate buildCSV writes
@@ -7483,8 +7495,9 @@ final class BLEManager: NSObject, ObservableObject {
             if row.isHistory {
                 guard replayReplacesRow(stamp: earlyLastSeen, rowLastSeen: lastSeen[d.id]) else { continue }
                 row = replayKeepingLiveDetail(row, over: d)
-            } else {
-                row.desertKind = row.desertKind ?? d.desertKind   // as ingestDetection
+            } else {   // as ingestDetection
+                row = keepingProbedName(row, over: d)
+                row.desertKind = row.desertKind ?? d.desertKind
             }
             store[d.id] = row
             lastSeen[d.id] = earlyLastSeen
@@ -7759,7 +7772,7 @@ final class BLEManager: NSObject, ObservableObject {
             }
             // A frame without the Desert kind (the board dropped it from a full message) keeps the
             // last one heard from this address, or the row's label would flicker.
-            var row = d
+            var row = keepingProbedName(d, over: store[d.id])
             row.desertKind = d.desertKind ?? store[d.id]?.desertKind
             store[d.id] = row
             lastSeen[d.id] = observedAt
@@ -7944,6 +7957,7 @@ final class BLEManager: NSObject, ObservableObject {
             // It also stranded the reverse case: an id whose first record was unanchored and whose
             // second was anchored stopped being .unknown, so resolveBracketedHistory skipped it and
             // it showed "time unknown" forever instead of getting bracketed.
+            // Last-seen needs no entry of its own: timeBasis(for:stamp:) reads it off the row.
             if firstSeenAt[d.id] == nil {
                 firstSeenAt[d.id] = stamp
                 noteHistoryBasis(d, stamp: stamp, basis: basis)
@@ -8083,7 +8097,10 @@ final class BLEManager: NSObject, ObservableObject {
     /// one (see HistoryStamp). A stamp we have no history record for was written by the live
     /// path and is a real clock reading, EXCEPT for rows checkpointed by a build that predates
     /// this model: those carry only the near-epoch pseudo stamp, which isApproxTime still
-    /// recognises. Mirrors Android's timeBasis().
+    /// recognises. That record is first-seen's. A replayed row's last-seen came from the buffer as
+    /// well (a live sighting would have replaced the row), so it is derived with no record of its
+    /// own; its error bar runs from the last sync, so it can only widen, as for a reloaded row with
+    /// no basis. Mirrors Android's timeBasis() and, for last-seen, lastSeenIsDerived().
     func timeBasis(for id: String, stamp: Date?) -> TimeBasis {
         // A nil stamp is not a measured clock reading - it is the absence of one - so it must
         // not come back certified .exact. .unknown is the same answer a near-epoch pseudo stamp
@@ -8091,7 +8108,13 @@ final class BLEManager: NSObject, ObservableObject {
         // Android's twin cannot hit this case: its stamps are non-null by type.
         guard let stamp else { return .unknown }
         guard let h = histBasis[id], h.stamp == stamp else {
-            return isApproxTime(stamp) ? .unknown : .exact
+            if isApproxTime(stamp) { return .unknown }
+            guard stamp != firstSeenAt[id], let row = store[id], row.offline else { return .exact }
+            // The board had no time for this row's record, so the stamp is the sort position its
+            // bracket gave it (orderingKey). It outlives the bracket when a second board's older
+            // record moves first-seen, and the one entry here, away.
+            guard row.capturedAt != nil else { return .unknown }
+            return .reconstructed(precisionSec: reconstructedPrecision(at: stamp))
         }
         return h.basis
     }

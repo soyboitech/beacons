@@ -31,6 +31,7 @@
       "q-detectors"
     ],
     "GLASSES": [
+      "q-capabilities",
       "q-match",
       "q-signal",
       "q-range",
@@ -59,7 +60,7 @@
         {
           "id": "q-capabilities",
           "q": "What can it detect, and what can it not?",
-          "a": "it detects known wifi and bluetooth broadcasts from some license plate readers (ALPR), Remote ID drones, body cams, and trackers such as AirTags that are away from their owner. recording glasses are experimental. it can also flag some network camera brands. trackers and network cameras are off until you turn them on. you can also watch one exact device address, even if the beacon doesn't recognize the device.\n\nit can't detect gear that is wired, cellular-only, or not broadcasting. it can't hear gear that uses only 5 GHz wifi, unless you build your own ESP32-C5 board. it can also miss a short broadcast.\n\nan empty screen means nothing it recognizes was heard in range. it doesn't mean nothing is there."
+          "a": "it detects known wifi and bluetooth broadcasts from some license plate readers (ALPR), Remote ID drones, body cams, recording glasses, and trackers such as AirTags that are away from their owner. of the glasses, only Meta's (Ray-Ban and Oakley) are confirmed so far, and a Meta match can also be a Quest headset. glasses broadcast rarely, so the beacon will often miss a pair someone is wearing. it can also flag some network camera brands. trackers and network cameras are off until you turn them on. you can also watch one exact device address, even if the beacon doesn't recognize the device.\n\nit can't detect gear that is wired, cellular-only, or not broadcasting. it can't hear gear that uses only 5 GHz wifi, unless you build your own ESP32-C5 board. it can also miss a short broadcast.\n\nan empty screen means nothing it recognizes was heard in range. it doesn't mean nothing is there."
         },
         {
           "id": "q-detectors",
@@ -181,7 +182,7 @@
         {
           "id": "q-match",
           "q": "What does the match percentage mean, and why does a 'Strong match' still say verify?",
-          "a": "it tells you how specific the evidence is. it is not the chance that the device is really there, and it does not tell you how close it is. under 50 is 'Weak match, verify', 50 to 79 is 'Partial match', and 80 and up is 'Strong match'.\n\na match of any strength asks you to verify if only the hardware address matched. the 'matched on' row shows this. 'OUI · VENDOR ONLY' means the maker is known, such as Axon or Hikvision, but not which of its products this is. 'OUI · CHIPSET ONLY' means only the radio chip is known. Flock cameras use that chip, but so do routers and home cameras. follow the CONFIRM IT checklist: look around, and check whether the device is still there on a second pass.\n\na desert mode row says 'Not a match' because it lists ordinary devices that fit no signature. a device you watch always matches, because you added it yourself. that is not new evidence.\n\nwhatever the number, a match means a radio that fits a known signature is on nearby. it does not mean a camera is recording, or that it is pointed at you."
+          "a": "it tells you how specific the evidence is. it is not the chance that the device is really there, and it does not tell you how close it is. under 50 is 'Weak match, verify', 50 to 79 is 'Partial match', and 80 and up is 'Strong match'.\n\na match of any strength asks you to verify if only the hardware address matched. the 'matched on' row shows this. 'OUI · VENDOR ONLY' means the maker is known, such as Axon or Hikvision, but not which of its products this is. 'OUI · CHIPSET ONLY' means only the maker of the radio inside is known. Flock cameras use that maker's radios, but so do laptops. if that row says only 'OUI match', the address matched, but the saved record does not keep the maker's name. follow the CONFIRM IT checklist: look around, and check whether the device is still there on a second pass.\n\na desert mode row says 'Not a match' because it lists ordinary devices that fit no signature. a device you watch always matches, because you added it yourself. that is not new evidence.\n\nwhatever the number, a match means a radio that fits a known signature is on nearby. it does not mean a camera is recording, or that it is pointed at you."
         },
         {
           "id": "q-alpr-quiet",

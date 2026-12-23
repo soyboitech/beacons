@@ -98,7 +98,7 @@ final class DetectionDetailTimeTests: XCTestCase {
     func testDossierValueKeepsEachMiddleDotOnItsWordsLine() {
         XCTAssertEqual(dossierValueForDisplay(dossierConfidenceLine(type: .flockCamera, confidence: 80)),
                        "Strong match\u{00A0}\u{00B7} 80%")
-        XCTAssertEqual(dossierValueForDisplay(methodChipLabel(type: .axonBodyCam, method: .oui, maker: "Axon")),
+        XCTAssertEqual(dossierValueForDisplay(methodChipLabel(type: .axonBodyCam, method: .oui, maker: "Axon", ouiVendor: nil)),
                        "OUI\u{00A0}\u{00B7} VENDOR ONLY")
         XCTAssertEqual(dossierValueForDisplay("3 \u{00B7} first 4m ago \u{00B7} derived"),
                        "3\u{00A0}\u{00B7} first 4m ago\u{00A0}\u{00B7} derived")
@@ -180,12 +180,48 @@ final class DetectionDetailTimeTests: XCTestCase {
     /// retired "NAME MATCH". TWIN: android DetailTimeLabelsTest
     /// methodChipLabelPrefersVendorOnlyOverChipsetOnly.
     func testMethodChipLabelKeepsEachLabelsOwnCasing() {
-        XCTAssertEqual(methodChipLabel(type: .axonBodyCam, method: .oui, maker: "Axon"), "OUI · VENDOR ONLY")
-        XCTAssertEqual(methodChipLabel(type: .flockCamera, method: .oui, maker: nil), "OUI · CHIPSET ONLY")
-        XCTAssertEqual(methodChipLabel(type: .tracker, method: .name, maker: nil), "device name")
-        XCTAssertEqual(methodChipLabel(type: .recordingGlasses, method: .mfgID, maker: "Meta"), "manufacturer ID")
-        XCTAssertEqual(methodChipLabel(type: .flockCamera, method: .ssid, maker: nil), "SSID")
-        XCTAssertEqual(methodChipLabel(type: .drone, method: .remoteID, maker: nil), "Remote ID")
+        XCTAssertEqual(methodChipLabel(type: .axonBodyCam, method: .oui, maker: "Axon", ouiVendor: "Axon"), "OUI · VENDOR ONLY")
+        XCTAssertEqual(methodChipLabel(type: .flockCamera, method: .oui, maker: nil, ouiVendor: "Liteon"), "OUI · CHIPSET ONLY")
+        XCTAssertEqual(methodChipLabel(type: .tracker, method: .name, maker: nil, ouiVendor: nil), "device name")
+        XCTAssertEqual(methodChipLabel(type: .recordingGlasses, method: .mfgID, maker: "Meta", ouiVendor: nil), "manufacturer ID")
+        XCTAssertEqual(methodChipLabel(type: .flockCamera, method: .ssid, maker: nil, ouiVendor: nil), "SSID")
+        XCTAssertEqual(methodChipLabel(type: .drone, method: .remoteID, maker: nil, ouiVendor: nil), "Remote ID")
+    }
+
+    /// A probe row with no name matched on the sender's address alone, so every screen and
+    /// export calls it an OUI match and CONFIRM IT shows; the label says whose block it was: a chip
+    /// maker's (the four Liteon blocks, which laptops use too) or Flock's own. A probe that asked
+    /// for a Flock network stays a probe, also when a replay lost the name and the block is not in
+    /// the table, and a replayed camera claims neither. Wrong inputs: the raw method fails the
+    /// Liteon rows, a missing name or table test the two probes, `maker` for `blockOwner` Flock's
+    /// own block. TWIN: android DetailTimeLabelsTest anAddressOnlyProbeReadsAsAnAddressMatch.
+    func testAnAddressOnlyProbeReadsAsAnAddressMatch() throws {
+        func row(_ block: String, _ meth: Int, name: String? = nil, type: DeviceType = .flockCamera) throws -> Detection {
+            var json: [String: Any] = ["t": type.rawValue, "s": 1, "meth": meth, "c": 72,
+                                       "mac": "\(block):00:00:01", "rssi": -93, "n": 1]
+            if let name { json["name"] = name }
+            return try Detection.decodeWireJSON(JSONSerialization.data(withJSONObject: json))
+        }
+        func label(_ d: Detection) -> String {
+            methodChipLabel(type: d.type, method: d.matchedOn, maker: d.blockOwner, ouiVendor: d.ouiVendor)
+        }
+        for block in ["24:b2:b9", "f4:6a:dd", "d8:f3:bc", "c0:35:32"] {
+            let liteon = try row(block, 6)
+            XCTAssertEqual(label(liteon), "OUI · CHIPSET ONLY", block)
+            XCTAssertEqual(DetectionRow.subtitle(for: liteon), "WiFi · OUI match", block)
+            XCTAssertEqual(liteon.method, .probe, "the board's own answer is kept")
+        }
+        for meth in [1, 6] {
+            let own = try row("b4:1e:52", meth)
+            XCTAssertEqual(label(own), "OUI · VENDOR ONLY")
+            XCTAssertEqual(own.blockOwner, "Flock Safety")
+            XCTAssertNil(own.maker, "the block's owner never becomes a row title")
+        }
+        for probe in [try row("c0:35:32", 6, name: "Flock-A1B2C3"), try row("02:11:22", 6)] {
+            XCTAssertEqual(probe.matchedOn, .probe)
+            XCTAssertEqual(label(probe), "probe request")
+        }
+        XCTAssertEqual(label(try row("44:19:b6", 1, type: .networkCamera)), "OUI match")
     }
 
     /// A Desert-mode row matched no signature, so no dossier line calls it a match, whatever
@@ -196,9 +232,9 @@ final class DetectionDetailTimeTests: XCTestCase {
     /// assertion; dropping an arm fails its Desert assertion. TWIN: android DetailTimeLabelsTest
     /// nearbyDeviceRowsClaimNoSignature.
     func testNearbyDeviceRowsClaimNoSignature() {
-        XCTAssertEqual(methodChipLabel(type: .nearbyDevice, method: .ssid, maker: nil), "no signature")
-        XCTAssertEqual(methodChipLabel(type: .nearbyDevice, method: .none, maker: nil), "no signature")
-        XCTAssertEqual(methodChipLabel(type: .flockCamera, method: .ssid, maker: nil), "SSID")
+        XCTAssertEqual(methodChipLabel(type: .nearbyDevice, method: .ssid, maker: nil, ouiVendor: nil), "no signature")
+        XCTAssertEqual(methodChipLabel(type: .nearbyDevice, method: .none, maker: nil, ouiVendor: nil), "no signature")
+        XCTAssertEqual(methodChipLabel(type: .flockCamera, method: .ssid, maker: nil, ouiVendor: nil), "SSID")
         XCTAssertEqual(dossierConfidenceLine(type: .nearbyDevice, confidence: 0), "Not a match")
         XCTAssertEqual(dossierConfidenceLine(type: .unknown, confidence: 0), "Weak match, verify \u{00B7} 0%")
         XCTAssertEqual(dossierFlaggedLine(type: .nearbyDevice, methodLabel: "SSID", sourceLabel: "WiFi"),

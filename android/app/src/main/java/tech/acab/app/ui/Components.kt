@@ -528,14 +528,6 @@ fun BufferHealthBanner(notice: BufferHealthNotice) {
     )
 }
 
-/** Plain overline marks (C10): no fill, no border, no tracking. The instrument face (R16), as
- *  iOS ExpTag sets it. Built once, not per composition. */
-private val TagStyle = AcabTypography.labelSmall.telemetry()
-
-/** The one EXP tag for experimental detectors: amber text, matching on both platforms. */
-@Composable
-fun ExpTag(modifier: Modifier = Modifier) = Text("EXP", modifier, color = Acab.warn, style = TagStyle)
-
 /** What a buffered row says instead of an age when the board recorded only the order of a
  *  sighting and nothing bounds it. Never fabricate the pseudo-stamp into "24 years ago". */
 const val APPROX_TIME = "time unknown · offline buffer"
@@ -543,18 +535,35 @@ const val APPROX_TIME = "time unknown · offline buffer"
 /** Within the last six days, a weekday or bare clock reading is unambiguous and much easier
  *  to read than a full date. Past that it isn't, so the date comes back. The same window as
  *  iOS TimeBasisCopy.isRecent, so both platforms flip format on the same record. */
-private fun isRecentStamp(atMs: Long): Boolean {
-    val age = System.currentTimeMillis() - atMs
+private fun isRecentStamp(atMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean {
+    val age = nowMs - atMs
     return age >= 0 && age < 6 * 86_400_000L
 }
 
-/** Clock for a reconstructed stamp, e.g. "~14:32:07", or "~Mar 4, 14:32:07" once it's older
- *  than the recency window. The tilde is the dense shorthand for "derived"; the qualifier
- *  line under the value spells it out. Format mirrors iOS TimeBasisCopy.value. Locale.US
- *  pins the month names and 24-hour clock the way iOS's en_US_POSIX formatter does. */
-fun reconTimeText(atMs: Long): String =
-    "~" + DateTimeFormatter.ofPattern(if (isRecentStamp(atMs)) "HH:mm:ss" else "MMM d, HH:mm:ss", Locale.US)
-        .format(Instant.ofEpochMilli(atMs).atZone(ZoneId.systemDefault()))
+/** "14:32:07" today, "Tue 14:32:07" within the last six days, "Mar 4, 14:32:07" past that: a bare
+ *  clock on another day would read as today's. Locale.US pins the month names and 24-hour clock
+ *  the way iOS's en_US_POSIX formatter does. TWIN: iOS TimeBasisCopy.instant. */
+fun instantText(atMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val zone = ZoneId.systemDefault()
+    val at = Instant.ofEpochMilli(atMs).atZone(zone)
+    val pattern = when {
+        at.toLocalDate() == Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate() -> "HH:mm:ss"
+        isRecentStamp(atMs, nowMs) -> "EEE HH:mm:ss"
+        else -> "MMM d, HH:mm:ss"
+    }
+    return DateTimeFormatter.ofPattern(pattern, Locale.US).format(at)
+}
+
+/** [instantText] for a reconstructed stamp, e.g. "~14:32:07". The tilde is the dense shorthand for
+ *  "derived"; the qualifier line under the value spells it out. Mirrors iOS TimeBasisCopy.value. */
+fun reconTimeText(atMs: Long): String = "~" + instantText(atMs)
+
+/** True when a row's last-seen clock time was worked out by the board, not read off this phone: the
+ *  row came from a replay (a live sighting replaces it and clears [offline]), or the stamp is the
+ *  replayed first-seen itself, which is what a row saved before "_ls" existed reloads with
+ *  (storedLastSeen). [firstSeen] is the FIRST-seen basis. TWIN: iOS BLEManager.timeBasis(for:stamp:). */
+internal fun lastSeenIsDerived(stampMs: Long, offline: Boolean, firstSeen: TimeBasis?): Boolean =
+    offline || (firstSeen as? TimeBasis.Reconstructed)?.atMs == stampMs
 
 /** Day + clock at minute resolution for a bracket endpoint, e.g. "Tue 14:00", falling back to
  *  "Mar 4, 14:00" past the recency window (a bare weekday stops being unambiguous). Minutes,

@@ -109,6 +109,26 @@ extension Detection {
         guard hex.count >= 6 else { return nil }
         return OUIVendors.table[String(hex.prefix(6))]
     }
+
+    /// What this row's match rests on, the answer the screens and exports give. Flock's own block
+    /// and the four Liteon ones (flock_signatures.h) match on the sender's address alone, yet
+    /// arrive as `probe`, which used to read as a device asking for a Flock network. So a probe row
+    /// with no name (the board drops the network a Liteon probe asked for), from a block in the
+    /// table, is an OUI match. The table check is for replays, which can lose a name to the frame
+    /// size (HIST_TRIM_NAME): from a block outside the table such a row stays a probe. A Liteon row
+    /// that lost a Flock name can't be told apart. A Desert row matched nothing: its page says so
+    /// from the type, not from this. `method` stays as the board sent it.
+    /// TWIN: android OuiVendors.kt `matchedOn`.
+    var matchedOn: DetectionMethod {
+        method == .probe && (name ?? "").isEmpty && ouiVendor != nil ? .oui : method
+    }
+
+    /// The company whose OWN address block this is: the maker the payload names, else a registrant
+    /// that is not a chip maker (Flock's b41e52, which arrives with no maker). For wording an OUI
+    /// match only; row titles keep `maker`. TWIN: android OuiVendors.kt `blockOwner`.
+    var blockOwner: String? {
+        maker ?? ouiVendor.flatMap { isChipsetRegistrant($0) ? nil : $0 }
+    }
 }
 
 /// Which body-cam signature actually fired. Body cam is the one category that carries

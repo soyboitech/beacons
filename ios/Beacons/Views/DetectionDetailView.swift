@@ -175,23 +175,23 @@ func dossierHeroSubtitle(node: String, makerOrVendor: String, headline: String) 
 /// other method reads its own label verbatim, with its own casing ("device name", "manufacturer
 /// ID", "SSID", "Remote ID"), never lowercased and never a telegram that says match twice.
 ///
-/// Some OUI hits land on the maker's OWN registered block (Axon, Utility, Motorola Solutions, and
-/// every camera brand in netcam_signatures.h), not a chipset shared with unrelated gear, so
-/// "chipset only" would understate what we know. What's uncertain is which of the vendor's
-/// products this is, which is why it keeps the amber weak-match treatment. Keyed on `maker`
-/// rather than bodyCamSignature so network cameras stop sitting on the wrong side of this exact
-/// distinction.
+/// Some OUI hits land on the maker's OWN registered block (Flock, Axon, Utility, Motorola
+/// Solutions, and every camera brand in netcam_signatures.h), not a chipset shared with unrelated
+/// gear, so "chipset only" would understate what we know. What's uncertain is which of the
+/// vendor's products this is, which is why it keeps the amber weak-match treatment. `maker` is
+/// Detection.blockOwner. With no owner, "chipset only" needs a chip maker's block in the table:
+/// a replayed camera or drone lost the detail that named its maker, so it reads "OUI match".
 ///
 /// A Desert-mode row (nearbyDevice) matched nothing, yet desert_detect.cpp stamps its WiFi rows
 /// with method SSID and its BLE rows with none, so the method label would read "SSID" or
 /// "unknown" on a row no signature claimed. It reads "no signature" instead, keyed on the type.
 /// TWIN: android DetailScreen.kt `methodChipLabel`.
-func methodChipLabel(type: DeviceType, method: DetectionMethod, maker: String?) -> String {
+func methodChipLabel(type: DeviceType, method: DetectionMethod, maker: String?, ouiVendor: String?) -> String {
     if type == .nearbyDevice { return "no signature" }
     switch method {
-    case .oui where maker != nil: return "OUI \u{00B7} VENDOR ONLY"
-    case .oui:                    return "OUI \u{00B7} CHIPSET ONLY"
-    default:                      return method.label
+    case .oui where maker != nil:     return "OUI \u{00B7} VENDOR ONLY"
+    case .oui where ouiVendor != nil: return "OUI \u{00B7} CHIPSET ONLY"
+    default:                          return method.label
     }
 }
 
@@ -384,7 +384,6 @@ struct DetectionDetailView: View {
             titleBlock
             primaryActions
             matchQualityPanel
-            if d.type.isExperimental { experimentalNote }
             if showConfirmIt { confirmItPanel }
             signalPanel
             statGrid
@@ -675,19 +674,6 @@ struct DetectionDetailView: View {
         }
     }
 
-    private var experimentalNote: some View {
-        Section {
-            Label {
-                Text("Experimental detector. \(d.type.experimentalNoun) signatures are not field-verified yet, so treat this as a maybe.")
-                    .font(ACABTheme.font(.subheadline)).foregroundStyle(ACABTheme.warn)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(ACABTheme.warn)
-            }
-        }
-        .listRowBackground(ACABTheme.bg2)
-    }
-
     // MARK: Match quality (1d / F12)
 
     /// RELATED HELP: the FAQ answers that speak to THIS category, deep-linked.
@@ -747,8 +733,9 @@ struct DetectionDetailView: View {
             // the RSSI graph means" control and the Technical details disclosure, so an (i) here
             // read as a help button that did nothing (C12-09). TWIN: android DetailScreen.kt MatchQualityPanel's confidence icon
             // (Icons.Outlined.Speed, the same gauge idea; Warning below 50).
-            dossierRow("matched on", methodChipLabel(type: d.type, method: d.method, maker: d.maker),
-                       glyph: "touchid", glyphColor: d.method == .oui ? ACABTheme.warn : ACABTheme.dim)
+            dossierRow("matched on", methodChipLabel(type: d.type, method: d.matchedOn, maker: d.blockOwner,
+                                                     ouiVendor: d.ouiVendor),
+                       glyph: "touchid", glyphColor: d.matchedOn == .oui ? ACABTheme.warn : ACABTheme.dim)
             dossierRow("confidence", dossierConfidenceLine(type: d.type, confidence: d.confidence),
                        glyph: confidenceIsWeak ? "exclamationmark.triangle.fill" : "gauge.medium",
                        glyphColor: confidenceIsWeak ? ACABTheme.warn : ACABTheme.dim)
@@ -785,15 +772,12 @@ struct DetectionDetailView: View {
     /// Returns Text so the OUI vendor name can render semibold inside the dim line.
     private var matchExplainer: Text {
         // Body cam covers six signatures of very different weight under one label, so the
-        // generic per-method line is too vague here (and its "shared chipset" wording is
-        // wrong for a vendor's own OUI block). Name the signature that fired instead.
+        // generic per-method line is too vague here. Name the signature that fired instead.
         if let sig = d.bodyCamSignature { return signatureExplainer(sig) }
         // Replayed from the offline buffer: StoredDet (firmware det_log.h) has no detail
         // field, so bodyCamSignature is nil for a buffered body-cam hit even though the
-        // method and confidence survived. Do NOT fall through to the .oui branch below,
-        // which would confidently assert "shared chipset" wording that is simply wrong for
-        // a vendor's own OUI block, and flatly false if the original hit was the conf-90
-        // BWCDEVICE payload tag. Say what we actually still know instead.
+        // method and confidence survived. An address match goes on to the .oui branch below,
+        // which names the block's owner. For the rest, say what we actually still know.
         //
         // Gated on the row REALLY being a replay (isHistory, the wire "hist" flag), not on the
         // detail being absent (J3): a live hit with no recognized signature string (a board
@@ -802,32 +786,32 @@ struct DetectionDetailView: View {
         // row. That case gets its own sentence, which claims nothing about the buffer.
         // TWIN: android DetailScreen.kt's match explainer, the same two sentences under the
         // same two conditions.
-        if d.type == .axonBodyCam {
+        if d.type == .axonBodyCam && d.matchedOn != .oui {
             return Text(dossierBodyCamFallbackLine(isReplay: d.isHistory))
         }
         // Desert mode's ambient rows match no signature but still carry a method (SSID on WiFi),
         // so the per-method lines below would claim a match. TWIN: android DetailScreen.kt
         // plainMatchLine, the same branch in the same place.
         if d.type == .nearbyDevice { return Text(dossierNearbyDeviceLine(detail: d.detail, label: d.desertLabel)) }
-        switch d.method {
+        switch d.matchedOn {
         case .oui:
             // An OUI block is one of two very different things and the copy has to say which.
-            // When `maker` resolved, the block is the MAKER'S OWN registration (Hikvision's
-            // 44:19:B6, Axon's 00:25:DF), so the old "only the radio chipset matched" line was
-            // flatly false, and would have contradicted a row now titled "Hikvision" on the
-            // same screen. What stays open is which of that maker's products this is.
-            if let m = d.maker {
+            // When `blockOwner` resolved, the block is the MAKER'S OWN registration (Hikvision's
+            // 44:19:B6, Axon's 00:25:DF, Flock's B4:1E:52), so the old "only the radio chipset
+            // matched" line was flatly false, and would have contradicted a row now titled
+            // "Hikvision" on the same screen. What stays open is which of that maker's products
+            // this is.
+            if let m = d.blockOwner {
                 return Text("Matched \(Text(m).font(ACABTheme.font(.footnote, weight: .semibold)))'s own registered MAC block. That names the maker, not which of their products this is.")
             }
-            // No maker: the block really does name a chipset vendor, which Flock shares with
-            // plenty of consumer gear, so spell out how thin the evidence is.
-            let isFlock = d.type == .flockCamera || d.type == .flockRaven
-            let part = isFlock ? "a part Flock shares with routers and home cameras"
-                               : "a part shared with routers and home cameras"
+            // No owner, but the table knows the block: a chip maker's, which only the Flock rules
+            // match (Liteon). Laptops have that maker's radios too (docs/signatures.md), so spell
+            // out how thin the evidence is.
             if let vendor = d.ouiVendor {
-                return Text("Only the radio chipset matched: \(Text(vendor).font(ACABTheme.font(.footnote, weight: .semibold))), \(part). The name and service IDs didn't match.")
+                return Text("Only the hardware address matched. It's registered to \(Text(vendor).font(ACABTheme.font(.footnote, weight: .semibold))), which makes radios for Flock cameras and also for laptops.")
             }
-            return Text("Only the radio chipset matched, \(part). The name and service IDs didn't match.")
+            // Neither: a replayed camera or drone, whose record doesn't keep the maker's name.
+            return Text("Only the hardware address matched. That points to a maker, not to which of their products this is.")
         case .name:        return Text("The name this device broadcasts matched a known signature.")
         case .serviceUUID: return Text("The device advertises a service UUID tied to this hardware.")
         case .mfgID:       return Text("The manufacturer ID in the advertisement matched a known signature.")
@@ -871,7 +855,7 @@ struct DetectionDetailView: View {
     /// Weak and OUI-only hits get an active checklist instead of a passive
     /// false-positive note. The two toggles are per-visit UI state and nothing persists; the
     /// star row wires to the real watch action through toggleWatch().
-    private var showConfirmIt: Bool { d.method == .oui || d.confidence < 50 }
+    private var showConfirmIt: Bool { d.matchedOn == .oui || d.confidence < 50 }
 
     private var confirmItPanel: some View {
         Section {
@@ -1071,7 +1055,8 @@ struct DetectionDetailView: View {
         // So: Maker = who built it (payload-derived, absorbing the old Brand row), OUI
         // vendor = who owns the MAC block, annotated when that is only the radio module.
         // When neither resolves NOTHING RENDERS, which is the actual fix.
-        let mk = d.maker ?? d.type.brand
+        // The category's brand stays off a chip maker's block: that match can't say who built it.
+        let mk = d.maker ?? (d.matchedOn == .oui && d.blockOwner == nil ? nil : d.type.brand)
         if let m = mk { idRow("Maker", m) }
         if let o = d.ouiVendor, o != mk {
             idRow("OUI vendor", isChipsetRegistrant(o) ? "\(o) \u{00B7} chipset" : o)
@@ -1175,17 +1160,18 @@ struct DetectionDetailView: View {
                           note: sampleNow ? nil : TimeBasisCopy.note(for: basis))
     }
 
-    /// A live stamp keeps the relative "4m ago" the rest of the screen speaks in. Anything
-    /// derived switches to an absolute reading or a range, because "4m ago" quietly asserts a
+    /// A live stamp reads as its clock time and the relative "4m ago" the rest of the screen speaks
+    /// in. Anything derived has only its own reading or range, because "4m ago" quietly asserts a
     /// precision no reconstruction has.
     private func timeValue(_ basis: TimeBasis, _ date: Date?) -> String {
-        if case .exact = basis { return relativeAgo(date) }
-        return TimeBasisCopy.value(for: basis, stamp: date)
+        let value = TimeBasisCopy.value(for: basis, stamp: date)
+        if case .exact = basis { return "\(value) \u{00B7} \(relativeAgo(date))" }
+        return value
     }
 
     private var whyFlagged: some View {
         Label {
-            Text(dossierFlaggedLine(type: d.type, methodLabel: d.method.label, sourceLabel: d.source.label))
+            Text(dossierFlaggedLine(type: d.type, methodLabel: d.matchedOn.label, sourceLabel: d.source.label))
                 .font(ACABTheme.font(.subheadline)).foregroundStyle(ACABTheme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {

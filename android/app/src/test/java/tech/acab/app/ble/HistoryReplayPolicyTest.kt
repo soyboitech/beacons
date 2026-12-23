@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import tech.acab.app.model.Detection
 import tech.acab.app.model.DeviceType
+import tech.acab.app.model.matchedOn
 
 class HistoryReplayPolicyTest {
     @Test fun cleanDrainMayCheckpointItsHighestReceivedSequence() {
@@ -145,6 +146,26 @@ class HistoryReplayPolicyTest {
         assertNull(replayKeepingLiveDetail(untaggedReplay, tagged).detail)
         // No row to keep from: the replay as it came.
         assertEquals(replay, replayKeepingLiveDetail(replay, null))
+    }
+
+    /** One Liteon radio that asks for a Flock network, then sends a probe with no name, stays a
+     *  probe request. Wrong inputs: filing the frame bare turns the row into an OUI match; keeping
+     *  a name some other method matched makes one up. TWIN: iOS testANamelessProbeKeepsTheNetworkAskedFor. */
+    @Test fun aNamelessProbeKeepsTheNetworkAskedFor() {
+        val named = decode(
+            """{"t":1,"s":1,"meth":6,"c":72,"mac":"c0:35:32:00:00:01","rssi":-60,"name":"Flock-A1B2C3","det":"named","n":1}""")
+        val bare = decode(
+            """{"t":1,"s":1,"meth":6,"c":72,"mac":"c0:35:32:00:00:01","rssi":-90,"det":"bare","n":2}""")
+        assertEquals(1, bare.matchedOn)
+        val filed = keepingProbedName(bare, named)
+        assertEquals(6, filed.matchedOn)
+        assertEquals("Flock-A1B2C3", filed.name)
+        assertEquals("named", filed.detail)
+        assertEquals("everything else is the new frame's", -90, filed.rssi)
+        assertEquals(bare, keepingProbedName(bare, null))
+        val byName = decode(
+            """{"t":1,"s":0,"meth":2,"c":80,"mac":"c0:35:32:00:00:01","rssi":-60,"name":"FS Ext Battery","n":1}""")
+        assertEquals(bare, keepingProbedName(bare, byName))
     }
 
     /** The other half of the same rows: the relaunch relabelled their live first-seen as

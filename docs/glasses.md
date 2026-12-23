@@ -7,7 +7,7 @@ ground-truth capture (three Meta glasses, Ray-Ban and Oakley, worn through a 70-
 *while worn*, so `0x01AB` was un-gated: a bare `0x01AB` hit now emits at confidence 45 (the
 apps' weak-match "verify this" band, with the Quest caveat kept), token or no token. The
 other shared IDs stay gated: `0x058E` (Meta Quest), TCL's `0x0BC6`, and Jieli's `0x05D6`. A
-Quest on its own still stays silent; a `0x058E` advert only emits when it co-signals the
+Quest heard only on `0x058E` still stays silent; that ID only emits when it co-signals the
 `META_RB_GLASS` token that marks the glasses (see the gate below), and `0x0BC6` / `0x05D6`
 have no token to rescue them. The Luxottica, Snap and Vuzix IDs ship enabled but capped at 49,
 inside the apps' weak-match band, and report the vendor rather than the type ("Luxottica
@@ -15,6 +15,14 @@ device, possible glasses", "Snap device, possible glasses", "Vuzix equipment, ty
 company ID names the vendor, not the device, and none of the three has ever been heard in a
 capture. Still capture-pending: the `META_RB_GLASS` token's exact byte framing, and
 worn-advertising confirmation for Luxottica, Snap and Vuzix.
+
+**No longer labelled experimental in the apps (owner decision, 2026-12-22, from app 2.3.3).** That day
+the owner stood at a store's glasses display with a capture running. `0x01AB` was heard from five
+rotating addresses, only in the minutes at the display, and the beacon flagged all five, at 45. Quest
+headsets passed on the way (`0xFEB8`) were heard but not flagged, because the capture build had that
+row gated; firmware 2.3.0 does flag them. The label went because Meta's signature has now been seen
+twice beside real glasses. It does not mean every brand is confirmed, and worn glasses broadcast
+rarely: in the 2026-07-31 capture three worn pairs were heard twice in 70 minutes. The apps say both.
 
 **The detector reads THREE surfaces, not just manufacturer data.** Most of this page was written
 when it read one, so read it with that in mind: the company-ID material below is current and
@@ -96,7 +104,7 @@ bare shared-ID match would re-alert on every rotation and the per-MAC Ignore cou
 silence it, a permanent false alarm on hardware with tens of millions of units.
 
 So the shipped firmware **gates the bare shared-ID match off** for `0x058E`, TCL's `0x0BC6`,
-and Jieli's `0x05D6`. A Quest on its own does not flag as recording glasses. `0x01AB` is the
+and Jieli's `0x05D6`. A Quest heard only on `0x058E` does not flag as recording glasses. `0x01AB` is the
 exception: it was un-gated on the 2026-07-31 ground-truth capture, so a bare `0x01AB` advert
 now emits as a weak match at confidence 45 ("Meta: possible recording glasses or Quest"),
 token or not. A gated `0x058E` advert only emits when it also carries the `META_RB_GLASS`

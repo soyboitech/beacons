@@ -299,7 +299,7 @@ extension ACABTheme {
     static let telemetryTracking: CGFloat = 0.8
 
     /// Pure: whether a label is an instrument identifier (the C2 rule: uppercase identifiers are
-    /// chrome, anything with a lowercase letter is copy). "6 ON · 1 EXP" is; "radios, detectors,
+    /// chrome, anything with a lowercase letter is copy). "6 ON · TRACKERS ON" is; "radios, detectors,
     /// desert mode" is not. A string with no letters at all (a bare count) is not a label.
     static func isInstrumentLabel(_ text: String) -> Bool {
         text.contains(where: \.isLetter) && !text.contains(where: \.isLowercase)

@@ -164,6 +164,13 @@ internal fun replayKeepingLiveDetail(replay: Detection, row: Detection?): Detect
     )
 }
 
+/** A radio that asked for a network by name and then sent a probe with no name keeps the name, so
+ *  `matchedOn` doesn't flip between "probe request" and an address match with every frame. TWIN:
+ *  iOS `keepingProbedName(_:over:)` in BLEManager.swift; each HistoryReplayPolicy suite tests it. */
+internal fun keepingProbedName(live: Detection, row: Detection?): Detection =
+    if (live.method == 6 && live.name.isNullOrEmpty() && row?.method == 6 && !row.name.isNullOrEmpty())
+        live.copy(name = row.name, detail = row.detail) else live
+
 /** The "_tq" tag for a persisted row that has no histTime. A replayed row with none has a
  *  first-seen read off the phone clock: heard live, then replaced by a newer replay. It is tagged
  *  "e" (Exact), because the reload reads an untagged offline row as one written before "_tq"
@@ -1346,7 +1353,8 @@ internal data class DetectionExportRowSnapshot(
     /** When the row was last heard, frozen with the rest of the row so a paused Log keeps its
      *  Active cut and time sections as they were at the pause. Not a CSV column:
      *  [AcabBleManager.renderDetectionsCsv] never reads it. No second time basis sits beside it:
-     *  the Log's trust rule is the row's own offline flag plus [timeBasis], live and paused alike.
+     *  the row's own offline flag plus [timeBasis] answer for it (lastSeenIsDerived), live and
+     *  paused alike.
      *  TWIN: iOS BLEManager.CSVRowInput.lastSeen (iOS also freezes lastSeenBasis, because its Log
      *  resolves the basis of this stamp rather than reading the offline flag). */
     val lastSeenMs: Long? = null,
@@ -1754,22 +1762,11 @@ internal val LOG_ACTIVE_SECTION_HEADER = "heard in the last ${ACTIVE_NEARBY_WIND
  * docs/map-performance.md promise "15 minutes" in hardcoded copy a constant edit would not touch. */
 internal const val MAP_RECENT_WINDOW_MS = 15 * 60_000L
 
-/** A map age is actionable only when it names a point in time. Bracketed/unknown replay rows use
- * a real-looking sort slot internally, but that slot must never make the Recent map. A row heard
- * live after replay is no longer offline and its current lastSeen is this phone's exact clock,
- * even though the retained first-seen basis remains historical. */
-internal fun trustworthyMapLastSeen(
-    stamp: Long?,
-    basis: TimeBasis?,
-    rowOffline: Boolean,
-): Long? {
-    if (stamp == null || stamp <= AcabBleManager.HIST_PSEUDO_BASE) return null
-    if (!rowOffline) return stamp
-    return when (basis) {
-        is TimeBasis.Bracketed, TimeBasis.Unknown -> null
-        null, TimeBasis.Exact, is TimeBasis.Reconstructed -> stamp
-    }
-}
+/** A map age is actionable only when it names a point in time. A replay the board had no time for
+ * keeps an ordering stamp as its last-seen (isApproxTime), and that must never make the Recent map.
+ * Any other last-seen is a time, this phone's or the board's, whatever the first-seen basis says. */
+internal fun trustworthyMapLastSeen(stamp: Long?): Long? =
+    stamp?.takeIf { it > AcabBleManager.HIST_PSEUDO_BASE }
 internal const val DEFAULT_HERE_RADIUS_METERS = 50.0
 
 internal fun lastSeenIsNearby(
@@ -2098,7 +2095,7 @@ internal val DEMO_SAMPLE_ROWS: List<String> = listOf(
     // different Detection id, plus its own rssi and its own spot on the map). iOS also
     // carries "rnd": true here; Android has no `rnd` wire field and derives randomization
     // from the LAA bit instead (Models.kt), and 0x1A has it set, so both read randomized.
-    """{"t":9,"s":0,"meth":3,"c":60,"mac":"1A:2B:3C:4D:5E:6F","rssi":-71,"det":"Meta: possible recording glasses or Quest","cid":1422,"lat":37.7795,"lon":-122.4193,"n":2,"new":true}""",
+    """{"t":9,"s":0,"meth":3,"c":45,"mac":"1A:2B:3C:4D:5E:6F","rssi":-71,"det":"Meta: possible recording glasses or Quest","cid":427,"lat":37.7795,"lon":-122.4193,"n":2,"new":true}""",
     // Branded IP-camera OUI seen on the host WiFi (matched by source MAC), so the NETCAM
     // tile and NETWORK CAM map chip both show up on the tour. The MAC is a real Hikvision
     // block, so this row demonstrates the maker-led title end to end. Wire values are the
@@ -6374,7 +6371,7 @@ class AcabBleManager(private val context: Context) {
                 observedAt - previousLastSeen > MAP_RECENT_WINDOW_MS) {
                 noteSpatialEvidenceChanged()
             }
-            file(d, observedAt)   // appends this sample to the RSSI trend
+            file(keepingProbedName(d, store[d.id]), observedAt)   // appends this sample to the RSSI trend
             // Record only after the live row is filed. History uses fileHistory and can never
             // enter this ledger, so a replay-only bracketed row cannot be relabeled `exact` by a
             // capture merely because it arrived between Start and Stop.
@@ -7688,16 +7685,7 @@ class AcabBleManager(private val context: Context) {
     internal fun mapLastSeenSnapshot(dets: List<Detection>): Map<String, Long> =
         synchronized(storeLock) {
             val out = HashMap<String, Long>(dets.size)
-            for (d in dets) {
-                // The geometry caller may intentionally hold an older Detection value while
-                // ordinary live fields stay hot. In particular, a replay row can be heard live
-                // without moving its pin; consult the store's current offline flag so its exact
-                // new lastSeen is not rejected under the retained historical firstSeen basis.
-                val current = store[d.id] ?: d
-                trustworthyMapLastSeen(
-                    lastSeenAt[d.id], histTime[d.id]?.basis, current.offline,
-                )?.let { out[d.id] = it }
-            }
+            for (d in dets) trustworthyMapLastSeen(lastSeenAt[d.id])?.let { out[d.id] = it }
             out
         }
     fun rssiTrend(id: String): List<Int> = synchronized(storeLock) { rssiHistory[id]?.toList() } ?: emptyList()
@@ -7780,9 +7768,7 @@ class AcabBleManager(private val context: Context) {
                 val coordinate = mapCoordinateForDetection(
                     d.type, d.lat, d.lon, capturedLoc[d.id],
                     mapWireFallbackAllowed(d.offline, demo, d.gpsAgeSec))
-                val seen = trustworthyMapLastSeen(
-                    lastSeenAt[d.id], histTime[d.id]?.basis, d.offline)
-                MapDetectionEvidence(d, coordinate, seen)
+                MapDetectionEvidence(d, coordinate, trustworthyMapLastSeen(lastSeenAt[d.id]))
             }
         }
     }

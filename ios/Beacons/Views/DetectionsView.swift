@@ -175,8 +175,8 @@ struct LogSection { let title: String?; let rows: [Detection] }
 /// Under the Active segment (decision L6) every shown row was heard in the last 45 s, so the
 /// header would only repeat the segment: the rows come back as ONE untitled section, with no
 /// per-row work at all. All and New keep the three sections.
-/// TWIN: Android `logSections` in LogScreen.kt (contracts 3.4; its `!d.offline` arm is the
-/// Android spelling of "this row's last-seen stamp is a live clock reading").
+/// TWIN: Android `logSections` in LogScreen.kt (contracts 3.4; it takes no basis, because an
+/// ordering stamp there is never from today).
 func logSections(_ shown: [Detection], scope: StatusScope, activeIDs: Set<String>,
                  stamp: (String) -> Date?, basis: (String) -> TimeBasis, now: Date,
                  calendar: Calendar) -> [LogSection] {
@@ -1503,6 +1503,9 @@ struct DetectionsView: View {
         // a plain timestamp, so the caveat has to travel with it (DetectionRow's provenance
         // overline). This is the FIRST-seen basis; the time sections use the last-seen one.
         let basis = paused ? (frozenExport?.basis(for: d.id) ?? .unknown) : ble.timeBasis(for: d.id)
+        let stamp = lensMemo.stamps[d.id]
+        let time = logRowTime(stamp, basis: paused ? (frozenExport?.lastSeenBasis(for: d.id) ?? .unknown)
+                                                   : ble.timeBasis(for: d.id, stamp: stamp))
         if selecting {
             let selected = selection.contains(d.id)
             Button { toggle(d) } label: {
@@ -1510,7 +1513,7 @@ struct DetectionsView: View {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                         .font(ACABTheme.font(.title3))
                         .foregroundStyle(selected ? ACABTheme.tint : ACABTheme.faint)
-                    DetectionRow(detection: d, timeBasis: basis, isMuted: ble.isIgnored(d))
+                    DetectionRow(detection: d, timeBasis: basis, isMuted: ble.isIgnored(d), time: time)
                 }
             }
             .buttonStyle(.plain)
@@ -1519,7 +1522,7 @@ struct DetectionsView: View {
             #if targetEnvironment(macCatalyst)
             // A bare row, not a button: the list takes the click and the arrow keys (logList), and
             // a button would take the click from it. Every selected row gets the bar and the trait.
-            DetectionRow(detection: d, timeBasis: basis, isMuted: ble.isIgnored(d))
+            DetectionRow(detection: d, timeBasis: basis, isMuted: ble.isIgnored(d), time: time)
                 .overlay(alignment: .leading) {
                     if selection.contains(d.id) {
                         Rectangle().fill(ACABTheme.tint).frame(width: 3)
@@ -1531,7 +1534,7 @@ struct DetectionsView: View {
             // the bg2 text surface and gets a leading tint bar (a non-text mark) plus the
             // isSelected trait, its spoken form.
             Button { selectedDetail = d } label: {
-                DetectionRow(detection: d, timeBasis: basis, isMuted: ble.isIgnored(d))
+                DetectionRow(detection: d, timeBasis: basis, isMuted: ble.isIgnored(d), time: time)
             }
             .buttonStyle(.plain)
             .overlay(alignment: .leading) {
@@ -1547,7 +1550,7 @@ struct DetectionsView: View {
             // DetectionDetailView for every row in the List, so fast-scrolling thousands of
             // rows spiked memory/CPU and crashed the app.
             NavigationLink(value: d) {
-                DetectionRow(detection: d, timeBasis: basis, isMuted: ble.isIgnored(d))
+                DetectionRow(detection: d, timeBasis: basis, isMuted: ble.isIgnored(d), time: time)
             }
         }
     }

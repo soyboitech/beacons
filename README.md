@@ -115,7 +115,7 @@ every board is built from the same detector engine and has the same detector swi
 | **Flock Raven** audio sensors | Bluetooth | on | matches services that only Raven units were seen to use in field captures |
 | **Remote ID drones** | Bluetooth + Wi-Fi | on | a broadcast can include where the drone is, and where its pilot is. a separate, opt-in vendor match flags drones without Remote ID, but it may be a controller or other gear from that maker |
 | **body cams** (Axon and Utility BodyWorn) | Bluetooth + Wi-Fi | on | Axon's device tag is the strongest match; other Axon matches can be a dock or other Axon gear. a separate, opt-in match for Motorola Solutions and WatchGuard Video is broad and weak |
-| **smart or recording glasses** | Bluetooth | on | experimental. a maker's ID alone (Meta, Luxottica, Snap, or Vuzix) is a weak match, and Meta's can also be a headset |
+| **smart or recording glasses** | Bluetooth | on | a maker's ID alone (Meta, Luxottica, Snap, or Vuzix) is a weak match, and Meta's can also be a headset |
 | **item trackers** | Bluetooth | off | Find My, Find Hub, Tile, and SmartTag. Find My and Find Hub count only once separated from their owner, and a Find My match can also be an offline iPhone, iPad, Mac, or AirPods. the board never beeps for trackers |
 | **network cameras** | Wi-Fi | off | matches the maker, so it may be a camera, recorder, doorbell, or hub |
 | **nearby devices** (desert mode) | Bluetooth + Wi-Fi | off | lists ordinary devices too, such as phones, earbuds, and TVs, with a guess at what each one is. a guess is not a match |

@@ -147,6 +147,7 @@ import tech.acab.app.ui.theme.telemetry
 import java.io.File
 import java.text.Normalizer
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -472,7 +473,7 @@ internal fun logScopeSegmentLabel(scope: LogScope, count: Int): String = when (s
 /** Header of the second time section: rows heard earlier on the local calendar day. */
 internal const val LOG_EARLIER_TODAY_HEADER = "earlier today"
 
-/** Header of the third time section: older days, and every row whose stamp cannot be trusted. */
+/** Header of the third time section: older days, and every row with no known time. */
 internal const val LOG_OLDER_HEADER = "older"
 
 /** One time section of the Log under the Newest sort: its header and its rows in feed order. A
@@ -483,23 +484,20 @@ internal data class LogSection(val title: String?, val rows: List<Detection>)
 /** Splits [shown] (newest first) into up to three sections, empty ones left out:
  *  1. [LOG_ACTIVE_SECTION_HEADER]: live rows in [activeIds];
  *  2. [LOG_EARLIER_TODAY_HEADER]: the rest whose last-seen stamp ([stampMs]) falls on the local
- *     calendar day of [nowMs] in [zone] AND can be trusted;
- *  3. [LOG_OLDER_HEADER]: everything else (older days, no stamp, an untrusted stamp).
- *  A live row's stamp is this phone's clock, so it is always trusted. An offline replay is trusted
- *  only when [basis] is Exact or Reconstructed, the basis rule trustworthyMapLastSeen applies for
- *  the Map. [basis] is the FIRST-seen basis (timeBasisMap), so the live arm is what files a row first
- *  replayed as a bracket and then heard live today under "earlier today", as iOS does. The day
- *  bounds are computed once per call, so no per-row date is built. [nowMs] only fixes the day.
+ *     calendar day of [nowMs] in [zone];
+ *  3. [LOG_OLDER_HEADER]: everything else (older days, no stamp, a replay the board had no time for:
+ *     its ordering stamp is from 2001). The FIRST-seen basis says nothing about this stamp.
+ *  The day bounds are computed once per call, so no per-row date is built. [nowMs] only fixes the day.
  *  Under [LogScope.Active] (decision L6) every shown row was heard in the last 45 s, so the header
  *  would only repeat the segment: the rows come back as ONE untitled section, with no per-row work
  *  at all. All and New keep the three sections.
- *  TWIN: iOS `logSections(_:scope:activeIDs:stamp:basis:now:calendar:)` in DetectionsView.swift. */
+ *  TWIN: iOS `logSections(_:scope:activeIDs:stamp:basis:now:calendar:)` in DetectionsView.swift,
+ *  which asks for the stamp's basis because an ordering key there can fall on any day. */
 internal fun logSections(
     shown: List<Detection>,
     scope: LogScope,
     activeIds: Set<String>,
     stampMs: (String) -> Long?,
-    basis: (String) -> TimeBasis,
     nowMs: Long,
     zone: ZoneId,
 ): List<LogSection> {
@@ -516,8 +514,7 @@ internal fun logSections(
             continue
         }
         val stamp = stampMs(d.id)
-        val trustworthy = !d.offline || basis(d.id).let { it is TimeBasis.Exact || it is TimeBasis.Reconstructed }
-        if (trustworthy && stamp != null && stamp >= dayStart && stamp < dayEnd) earlier.add(d) else older.add(d)
+        if (stamp != null && stamp >= dayStart && stamp < dayEnd) earlier.add(d) else older.add(d)
     }
     return buildList {
         if (active.isNotEmpty()) add(LogSection(LOG_ACTIVE_SECTION_HEADER, active))
@@ -841,12 +838,12 @@ fun LogScreen(
     val todayStartMs = remember(today, zone) { today.atStartOfDay(zone).toInstant().toEpochMilli() }
     // `scope` is a key of its own: two segments can cut EQUAL lists (sample data, where every row is
     // Active), and only the scope then says whether the Active segment's untitled section applies.
-    val sections = remember(shown, scope, activeIds, timeBases, today, sort, stamps, zone, todayStartMs) {
+    val sections = remember(shown, scope, activeIds, today, sort, stamps, zone, todayStartMs) {
         // logSections reads its day argument only to fix the local day. Passing the tick here
         // would subscribe this body to the 1 s tick (contracts 3.3); todayStartMs already carries
         // the evaluation day: the pause instant's day while paused, the tick's day otherwise.
         if (sort != LogSort.Newest) null
-        else logSections(shown, scope, activeIds, { stamps[it] }, { timeBases[it] ?: TimeBasis.Exact }, todayStartMs, zone)
+        else logSections(shown, scope, activeIds, { stamps[it] }, todayStartMs, zone)
     }
     val columnSpan = remember { LogColumnSpan() }
     // O(1) invalidation token; only visible lazy rows evaluate isIgnored. Building a 5,000-row
@@ -1123,6 +1120,8 @@ fun LogScreen(
                                     isLast = index == shown.lastIndex,
                                     highlighted = selectedId != null && d.id == selectedId,
                                     timeBasis = timeBases[d.id],
+                                    stampMs = stamps[d.id],
+                                    today = today,
                                     muteRevision = muteRevision,
                                     ble = ble,
                                     selectMode = selectMode,
@@ -1156,6 +1155,8 @@ fun LogScreen(
                                         isLast = index == rows.lastIndex,
                                         highlighted = selectedId != null && d.id == selectedId,
                                         timeBasis = timeBases[d.id],
+                                        stampMs = stamps[d.id],
+                                        today = today,
                                         muteRevision = muteRevision,
                                         ble = ble,
                                         selectMode = selectMode,
@@ -1569,6 +1570,8 @@ private fun LogListRow(
     isLast: Boolean,
     highlighted: Boolean,
     timeBasis: TimeBasis?,
+    stampMs: Long?,
+    today: LocalDate,
     muteRevision: Int,
     ble: AcabBleManager,
     selectMode: Boolean,
@@ -1578,8 +1581,10 @@ private fun LogListRow(
 ) {
     val muted = remember(d.id, d.mac, muteRevision) { ble.isMutedForProjection(d) }
     val overline = remember(d.offline, muted, timeBasis) { logRowOverline(d.offline, muted, timeBasis) }
+    // [today] is a key because the line leaves the day out only while it is today's.
+    val time = remember(stampMs, d.offline, timeBasis, today) { logRowTime(stampMs, d.offline, timeBasis) }
     PanelSegment(isFirst, isLast, highlighted) {
-        DetectionRow(d, overline, selectMode, wide, checked, muted, isLast, onClick = { onRowClick(d) })
+        DetectionRow(d, overline, time, selectMode, wide, checked, muted, isLast, onClick = { onRowClick(d) })
     }
 }
 
@@ -1645,6 +1650,7 @@ internal fun logRowStateDescription(selectMode: Boolean, checked: Boolean, muted
 private fun DetectionRow(
     d: Detection,
     overline: String?,
+    time: String?,
     selectMode: Boolean,
     wide: Boolean,
     checked: Boolean,
@@ -1664,7 +1670,7 @@ private fun DetectionRow(
         .semantics { if (stateText != null) stateDescription = stateText }
         .padding(horizontal = 8.dp, vertical = 8.dp)
     if (LocalDensity.current.fontScale >= DETECTION_ROW_STACK_FONT_SCALE) {
-        StackedDetectionRow(d, overline, selectMode, wide, checked, rowModifier)
+        StackedDetectionRow(d, overline, time, selectMode, wide, checked, rowModifier)
         // A stacked row is several lines tall with no card around it, so a rule between rows
         // says where one device ends and the next begins (the compact rows need none: each is
         // one line band). Outside the clickable node, so it is neither tapped nor spoken.
@@ -1691,6 +1697,7 @@ private fun DetectionRow(
             Text(d.titleName, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface)
             DetectionRowSupporting(d)
+            time?.let { DetectionRowTime(it) }
         }
         Spacer(Modifier.size(16.dp))
         DetectionRowSignal(d)
@@ -1710,6 +1717,7 @@ private fun DetectionRow(
 private fun StackedDetectionRow(
     d: Detection,
     overline: String?,
+    time: String?,
     selectMode: Boolean,
     wide: Boolean,
     checked: Boolean,
@@ -1733,7 +1741,28 @@ private fun StackedDetectionRow(
         Text(detectionRowSubtitle(d), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (d.confidence > 0) ConfidenceText(d.confidence)
+        time?.let { DetectionRowTime(it) }
     }
+}
+
+/** The Log row's time line: "last seen 14:32:07", with the day once it is not today, and "~" or a
+ *  range when the board's buffer left the time derived ([lastSeenIsDerived]). [basis] is the
+ *  FIRST-seen one, so its range speaks only for an offline row with no clock time. null without a
+ *  stamp. TWIN: iOS `logRowTime` in DetectionRow.swift. */
+internal fun logRowTime(stampMs: Long?, offline: Boolean, basis: TimeBasis?): String? {
+    if (stampMs == null) return null
+    val text = when {
+        stampMs <= AcabBleManager.HIST_PSEUDO_BASE -> basis.takeIf { offline }?.primaryText() ?: APPROX_TIME
+        lastSeenIsDerived(stampMs, offline, basis) -> reconTimeText(stampMs)
+        else -> instantText(stampMs)
+    }
+    return if (text == APPROX_TIME) text else "last seen $text"
+}
+
+@Composable
+private fun DetectionRowTime(time: String) {
+    Text(keepingMiddleDotsAttached(time), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Select-mode check. Decorative: the row itself is the checkbox and carries the checked state
