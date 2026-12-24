@@ -1524,6 +1524,21 @@ internal fun otaUserCancellationAllowed(phase: OtaPhase, imageEnded: Boolean): B
 
 internal const val OTA_HOLD_PROMOTION_TIMEOUT_MS = 5_000L
 
+/** How much of the image may be on its way without an answer from the board. */
+internal const val OTA_UNANSWERED_BYTES = 8 * 1024
+
+/** Which image chunks ask the board for an answer (a write with response). The write callback alone
+ *  paces us too loosely: a Pixel 8a on Android 17 took the chunks three times as fast as the link
+ *  sent them, the end control waited behind the rest past Android's 30 s limit for an answer, and
+ *  the phone cut the link (2026-12-24). The board answers in order, so an answer proves everything
+ *  before it arrived, and the last chunk always asks, so nothing waits ahead of the end control. */
+internal fun otaChunkAsksForAnswer(index: Int, count: Int, chunkSize: Int): Boolean =
+    index == count - 1 || (index + 1) % (OTA_UNANSWERED_BYTES / chunkSize) == 0
+
+/** TWIN: iOS otaHandleDisconnect's mid-stream failure. */
+private const val OTA_LINK_LOST_MESSAGE = "Lost the connection to the board during the update. " +
+    "It's still on the firmware it had, so it's safe. Reconnect and try again."
+
 /** Current firmware replies carry no wire session token. This is the minimum ownership gate every
  * S3 OTA reply must pass before its phase-specific checks run. */
 internal fun otaReplyBelongsToArmedSession(
@@ -3632,7 +3647,7 @@ class AcabBleManager(private val context: Context) {
     // The running update coroutine (download -> verify -> stream -> finish), null when idle.
     private var otaJob: Job? = null
     // The image being sent, split into (mtu-3) chunks the moment "ready" lands; streamed one
-    // chunk per onCharacteristicWrite callback so the platform's back-pressure paces us.
+    // chunk per onCharacteristicWrite callback, never far ahead of the board (otaChunkAsksForAnswer).
     private var otaChunks: List<ByteArray> = emptyList()
     private var otaChunkIdx = 0
     private var otaTotalBytes = 0
@@ -4966,7 +4981,7 @@ class AcabBleManager(private val context: Context) {
                     midOta -> {
                         // Dropped mid-transfer, before the end control: nothing was committed.
                         // Surface a retryable failure rather than a silent hang.
-                        failOta("Lost the connection to the board during the update. It's still on the firmware it had, so it's safe. Reconnect and try again.")
+                        failOta(OTA_LINK_LOST_MESSAGE)
                     }
                 }
             }
@@ -5077,16 +5092,16 @@ class AcabBleManager(private val context: Context) {
                     handleConfigWriteResult(g, purpose, status == BluetoothGatt.GATT_SUCCESS)
                 }
             }
-            // A finished OTA-image chunk is our back-pressure signal: the controller accepted
-            // the last packet, so queue the next one. A non-success status means the buffer
-            // rejected it; abort the run rather than silently dropping bytes.
+            // The phone took the last OTA-image chunk (or the board answered it, see
+            // otaChunkAsksForAnswer), so queue the next one. A non-success status means the link is
+            // gone: Android ends a waiting write before it reports the disconnect.
             if (c.uuid == AcabProfile.OTA) {
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    failOta("The board stopped accepting data. The update was not applied.")
+                    failOta(OTA_LINK_LOST_MESSAGE)
                 } else {
-                    // Each accepted chunk is real byte progress; advance the stall clock here so
-                    // the watchdog tracks bytes, not the board's ~64KB-spaced "prog" notifies (on a
-                    // 20-byte-MTU link, one prog interval can otherwise outrun the stall timeout).
+                    // At most OTA_UNANSWERED_BYTES can still wait in the phone, so a callback is byte
+                    // progress. Advance the stall clock here: the board's "prog" notifies come ~64 KB
+                    // apart, and on a 20-byte-MTU link that can outrun the stall timeout.
                     otaLastProgressAt = System.currentTimeMillis()
                     sendNextOtaChunk()
                 }
@@ -5342,7 +5357,7 @@ class AcabBleManager(private val context: Context) {
     //   startOta() downloads the .bin off the main thread, checks size + SHA-256, computes the
     //   zlib CRC-32, then writes the begin control to the Config char. The board replies "ready"
     //   on the OTA char; we stream the image as WRITE_NO_RESPONSE chunks of (mtu - 3) bytes,
-    //   one per onCharacteristicWrite callback (the platform's back-pressure paces us). "prog"
+    //   one per onCharacteristicWrite callback, every 8 KB one with an answer. "prog"
     //   notifies move the bar; "done" means the board took the image and is rebooting. The
     //   existing reconnect logic re-establishes the link; finishReady() then confirms the new
     //   version (disarming rollback) or reports that the board rolled back and is safe.
@@ -5724,7 +5739,6 @@ class AcabBleManager(private val context: Context) {
     private fun beginStreaming() {
         otaChunkIdx = 0
         otaStreaming = true
-        // One chunk goes out per write callback, so the connection interval bounds throughput.
         // A hint only (no state depends on it); settleOtaLink hands the link back to BALANCED.
         gatt?.let { g -> runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } }
         sendNextOtaChunk()
@@ -5742,8 +5756,9 @@ class AcabBleManager(private val context: Context) {
         }
     }
 
-    /** Queue the next image chunk as a WRITE_NO_RESPONSE op, or, once the last chunk is out,
-     *  write the end control to commit the image. Paced one chunk per write callback. */
+    /** Queue the next image chunk, or, once the last chunk is out, write the end control to commit
+     *  the image. One chunk per write callback; otaChunkAsksForAnswer picks the ones that wait for
+     *  the board. */
     private fun sendNextOtaChunk() {
         if (!otaStreaming) return
         if (otaChunkIdx >= otaChunks.size) {
@@ -5755,16 +5770,22 @@ class AcabBleManager(private val context: Context) {
             writeConfig(JSONObject().put("ota", JSONObject().put("end", true)))
             return
         }
-        val chunk = otaChunks[otaChunkIdx++]
+        val idx = otaChunkIdx++
+        val chunk = otaChunks[idx]
+        val asks = otaChunkAsksForAnswer(idx, otaChunks.size, chunk.size)
         enqueueGatt { g ->
             val c = charOf(g, AcabProfile.OTA)
             if (c == null) { onGattOpComplete(); failOta("Lost the update channel. Nothing was applied."); return@enqueueGatt }
+            val writeType = if (asks && c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) {
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            } else {
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            }
             val queued = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                g.writeCharacteristic(c, chunk, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) ==
-                    BluetoothStatusCodes.SUCCESS
+                g.writeCharacteristic(c, chunk, writeType) == BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION") c.value = chunk
-                @Suppress("DEPRECATION") c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                @Suppress("DEPRECATION") c.writeType = writeType
                 @Suppress("DEPRECATION") g.writeCharacteristic(c)
             }
             // A synchronous rejection (stack busy) fires NO write callback, so the op slot would

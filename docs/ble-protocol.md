@@ -46,7 +46,7 @@ the two firmware mains and the `ACAB_BLE_NAME` / `ACAB_FW_LABEL` flags in
 | **Detections** | `acab0101-6f75-6973-7079-000000000000` | `NOTIFY` (encrypted) |
 | **Config** | `acab0102-6f75-6973-7079-000000000000` | `WRITE` (encrypted) |
 | **Status** | `acab0103-6f75-6973-7079-000000000000` | `READ`, `NOTIFY` (encrypted) |
-| **OTA** | `acab0104-6f75-6973-7079-000000000000` | `WRITE_NR` (encrypted), `NOTIFY` |
+| **OTA** | `acab0104-6f75-6973-7079-000000000000` | `WRITE_NR`, `WRITE` (encrypted), `NOTIFY` |
 
 **Config takes WRITE, not write-without-response.** The board creates it as
 `WRITE | WRITE_ENC` (`acab_ble_service.cpp`), so a client that issues WRITE_NO_RESPONSE has its
@@ -931,8 +931,13 @@ and results notify on the **OTA** characteristic.
    answers `{"ota":"ready","size":N}` or `{"ota":"err","e":"..."}`. Scanning pauses for
    the transfer.
 3. Stream the raw image bytes to the OTA characteristic with write-without-response, in
-   chunks of at most (negotiated MTU - 3). Pace against the platform's write-queue
-   back-pressure; the board notifies `{"ota":"prog","rx":<bytes>,"pct":<n>}` every 64 KB.
+   chunks of at most (negotiated MTU - 3), and let only a few KB of them wait in the phone. On
+   iOS, `canSendWriteWithoutResponse` paces the stream. Android's write callback is not enough: a
+   Pixel 8a on Android 17 took the chunks three times as fast as the link sent them, so `end`
+   waited behind most of the image for longer than the 30 s Android allows for an answer, and the
+   phone dropped the link. The Android app therefore sends one chunk in every 8 KB, and always the
+   last one, as a write with response. The board notifies
+   `{"ota":"prog","rx":<bytes>,"pct":<n>}` every 64 KB.
 4. `{"ota":{"end":true}}`. The board verifies size + CRC + image signature, points the
    bootloader at the new slot, arms rollback, notifies `{"ota":"done"}`, and reboots.
    On any failure it notifies `{"ota":"err","e":"crc|size|image|sig|..."}` and stays on the

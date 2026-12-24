@@ -82,6 +82,24 @@ class OtaSafetyPolicyTest {
     }
 
     @Test
+    fun `at most 8 KB of the image wait without an answer, and none ahead of the end control`() {
+        val image = 1_037_920
+        for (chunkSize in listOf(20, 182, 244, 509, 514)) {
+            val count = (image + chunkSize - 1) / chunkSize
+            var waiting = 0
+            var answers = 0
+            for (index in 0 until count) {
+                waiting += chunkSize
+                assertTrue("$waiting bytes at $chunkSize", waiting <= 8 * 1024)
+                if (otaChunkAsksForAnswer(index, count, chunkSize)) { waiting = 0; answers++ }
+            }
+            assertEquals("ahead of the end control at $chunkSize", 0, waiting)
+            // Each answer costs a round trip, so there must not be many more than needed.
+            assertTrue("$answers answers at $chunkSize", answers <= 2 * image / OTA_UNANSWERED_BYTES)
+        }
+    }
+
+    @Test
     fun `the reconnect after an update leaves a client alone once its link is up`() {
         // Still looking for the board: the next attempt replaces it.
         assertFalse(otaReconnectKeepsClient(ConnState.CONNECTING, secureReadyArmed = false, sessionWasReady = false))
