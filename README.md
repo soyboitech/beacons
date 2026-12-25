@@ -158,7 +158,7 @@ open a detection to see how it matched. treat weak matches as leads to check.
 every app has the same four tabs. **Status**, **Map**, and **Log** are [pictured above](#what-it-looks-like). **Beacon** has the board's detectors, alerts, radios, offline buffer, and firmware updates, plus this device's notifications, Live Mode, and display settings.
 
 - the **Map** shows sightings that have a location, from the last 45 seconds, the last 15 minutes, or all history, plus the community-mapped cameras.
-- the **Log** exports CSV or GPX. it holds 5,000 detections (10,000 from app 2.3.3), so export what you need to keep.
+- the **Log** exports CSV or GPX. it holds 10,000 detections (5,000 before app 2.3.3), so export what you need to keep.
 
 a drone that broadcasts its own position is pinned where it is; most other pins show where you were when the board heard the signal. the mapped cameras are reference data, so a missing one does not mean there is no camera.
 
@@ -274,7 +274,7 @@ pio device monitor -b 115200
 
 ## project status
 
-the source here is usually ahead of what is published. the store listings, the app's firmware screen, and the DIY flasher show what you can install today. app 2.4.0, the first with CarPlay, is in the source but not in the stores yet; app 2.3.3 comes before it, without CarPlay.
+the source here is usually ahead of what is published. the store listings, the app's firmware screen, and the DIY flasher show what you can install today. app 2.4.0, the first with CarPlay, is in the source but not in the stores yet.
 
 new firmware goes to the beacon and the OUI-Spy. the published Mesh-Detect and ESP32-C5 firmware is 2.2.3.
 
