@@ -45,16 +45,18 @@ see below), not our code. Nor are the libraries that the firmware and the apps l
 
 ## A note on licensing
 
-Two third-party *sources* are vendored into this repo. The first is
+Three third-party *sources* are vendored into this repo. The first is
 opendroneid-core-c, which is cleanly Apache-2.0; its license travels with the one
 vendored copy at `firmware/lib/acab_core/opendroneid/` (the bench simulator at
 `firmware/src/odid-sim/` compiles that same source). The second is the compiled **ESP Web
 Tools** flasher bundle at `web/vendor/esp-web-tools/` (Apache-2.0; the bundle also
 compiles in Lit, BSD-3-Clause; Material Web, esptool-js, and the Improv WiFi SDK, all
 Apache-2.0; pako, MIT with parts of zlib; atob-lite, MIT; and Espressif's flasher stubs,
-GPL-2.0-or-later). Minification strips its per-file license headers, so the full license
-texts are kept alongside the bundle at `web/vendor/esp-web-tools/LICENSE`, and the
-soyboi.tech site repo carries the same license file next to its identical copy.
+GPL-2.0-or-later, the one for the ESP8266 with miniz, MIT). Minification strips its
+per-file license headers, so the full license texts are kept alongside the bundle at
+`web/vendor/esp-web-tools/LICENSE`, and the soyboi.tech site repo carries the same license
+file next to its identical copy. The third is the unmodified source code of those flasher
+stubs at `web/vendor/flasher-stub-source/`.
 The two OFL-1.1 typefaces bundled with the apps and the website are covered in the
 Fonts section below. The firmware and the apps also link libraries that are pulled at
 build time rather than vendored here; the Linked libraries section below names them, and

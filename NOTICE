@@ -97,9 +97,10 @@ The web flasher (web/) redistributes the compiled ESP Web Tools bundle
 bundle also compiles in Lit (BSD 3-Clause), Material Web (Apache-2.0),
 esptool-js (Apache-2.0) with Espressif's flasher stubs, small programs that run
 on the chip while it is flashed (GNU General Public License, version 2 or
-later), the Improv WiFi SDK (Apache-2.0), pako (MIT, with parts of zlib), and
-atob-lite (MIT). The license texts, and where the stubs' source code is, are
-retained alongside the bundle at web/vendor/esp-web-tools/LICENSE.
+later; the one for the ESP8266 contains miniz, MIT), the Improv WiFi SDK
+(Apache-2.0), pako (MIT, with parts of zlib), and atob-lite (MIT). The license
+texts, and where the stubs' source code is, are retained alongside the bundle
+at web/vendor/esp-web-tools/LICENSE.
 
 This project runs on Colonel Panic's OUI-Spy hardware. Earlier releases ported
 detection code from oui-spy; the signatures have since been re-sourced from public

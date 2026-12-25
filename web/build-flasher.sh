@@ -46,7 +46,7 @@ done
 # dynamic imports - the exact runtime failure this guard was written for. Compare content, not
 # just names: a chunk that is tracked but edited-and-uncommitted ships its OLD bytes, which an
 # existence test cannot see either.
-_VENDOR_DIR="web/vendor/esp-web-tools"
+_VENDOR_DIR="web/vendor"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 _IN_HEAD="$(git -C "$ROOT" ls-tree -r --name-only HEAD -- "$_VENDOR_DIR" 2>/dev/null || true)"
 # One `git status` answers both directions and the bytes: empty output means HEAD, the index and

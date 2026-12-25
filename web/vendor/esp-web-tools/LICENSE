@@ -18,7 +18,10 @@ below). The compiled bundle also includes code from these libraries:
     later (full text at the end of this file). Copyright 2016 Cesanta
     Software Limited. Copyright 2016-2022 Espressif Systems (Shanghai) CO
     LTD. Source code: release v1.3.0, and v1.5.1 for the ESP32-C5, of
-    https://github.com/espressif/esptool-legacy-flasher-stub
+    https://github.com/espressif/esptool-legacy-flasher-stub, also here:
+    ../flasher-stub-source/esptool-legacy-flasher-stub-1.3.0.tar.gz
+    and, for the ESP32-C5,
+    ../flasher-stub-source/esptool-legacy-flasher-stub-1.5.1.tar.gz
   - miniz, inside the stub for the ESP8266
     (https://github.com/richgel999/miniz) - MIT License
   - Improv WiFi SDK (https://github.com/improv-wifi/sdk-serial-js) - Apache

@@ -31,7 +31,8 @@ web/
 ├── changelog.json                # the release notes customers see (firmware/tools/RELEASE.md)
 ├── build-flasher.sh              # rebuilds the flashable firmware files
 ├── vendor/
-│   └── esp-web-tools/            # self-hosted ESP Web Tools 10.2.1 (see below)
+│   ├── esp-web-tools/            # self-hosted ESP Web Tools 10.2.1 (see below)
+│   └── flasher-stub-source/      # source code of the GPL-licensed flasher stubs in it
 └── firmware/                     # per-part images, one set of four per build
     ├── acab-oui-spy-{bootloader,partitions,boot_app0,app}.bin
     ├── acab-mesh-detect-{bootloader,partitions,boot_app0,app}.bin
@@ -74,8 +75,8 @@ To refresh it on an esp-web-tools bump:
 1. Resolve the new exact version: `curl -sI "https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"` and read the `location:` redirect.
 2. Recursively pull every `./chunk.js?module` reachable from `install-button.js` into `vendor/esp-web-tools/`, then strip the `?module` query from every import.
 3. Verify no `?module` and no bare (non-`./`) imports remain, and that every referenced chunk exists on disk, before committing. A half-vendored graph 404s at runtime.
-4. Update `vendor/esp-web-tools/LICENSE` (version, library list, release of the flasher stubs) and the paragraphs about the flasher in `NOTICE` and `CREDITS.md`.
-5. Keep the sibling site repo's `vendor/esp-web-tools/` in lockstep: `soyboi.tech/flash.html` and `flash-revb.html` load a byte-identical copy of the same 28 files.
+4. Update `vendor/esp-web-tools/LICENSE` (version, library list, release of the flasher stubs) and the paragraphs about the flasher in `NOTICE` and `CREDITS.md`, and replace the archives in `vendor/flasher-stub-source/` with the source of the new stubs. To find their release, compare each `stub_flasher_*.js` with the `esp*.json` files on the release pages of espressif/esptool-legacy-flasher-stub; the README in esptool-js names an older source.
+5. Keep the sibling site repo's `vendor/esp-web-tools/` in lockstep: `soyboi.tech/flash.html` and `flash-revb.html` load a byte-identical copy of the same 28 files. Copy `vendor/flasher-stub-source/` there too.
 
 ## Which browsers work
 
@@ -133,8 +134,8 @@ It aborts rather than publish something it cannot stand behind:
   window. `--unsigned-usb-only` continues here too, with an empty sig, on your explicit say-so.
   The flag defines the output, so it deliberately leaves signatures empty even when a usable key
   is present; moving the same USB-only command to another machine cannot silently turn OTA back on.
-- **The vendored ESP Web Tools graph is not what HEAD would deploy.** Every file under
-  `web/vendor/esp-web-tools/` has to have exactly the same path set and bytes in HEAD as it has on
+- **The vendored files are not what HEAD would deploy.** Every file under
+  `web/vendor/` has to have exactly the same path set and bytes in HEAD as it has on
   disk. That is deliberately two-way: a new untracked chunk and a tracked chunk deleted locally
   both fail. Pages deploys from the pushed commit, so either mismatch can make the flash button
   404 partway through its dynamic imports. Only `install-button.js` keeps a stable name across
