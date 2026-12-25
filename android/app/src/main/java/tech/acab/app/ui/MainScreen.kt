@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -138,8 +139,21 @@ internal fun TabTopBar(content: @Composable () -> Unit) {
 @Composable
 private fun TabTopBarHost(slot: TabTopBarSlot, consumeStatusInset: Boolean) {
     val c = slot.content ?: return
-    Box(if (consumeStatusInset) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier) { c() }
+    // Every new bar is composed twice. Compose ignores an update of the tab's own bar lambda (the
+    // one [TabTopBar] holds) that lands in the frame of its first composition, and then never hears
+    // of a later one either: after a connect the Status pill could stay on WAITING until a tab
+    // switch (Pixel 8a, 2026-12-24). The second pass runs once the first is applied, so it picks
+    // up what the first one missed.
+    var applied by remember(slot) { mutableStateOf(false) }
+    SideEffect { applied = true }
+    CompositionLocalProvider(LocalTopBarApplied provides applied) {
+        Box(if (consumeStatusInset) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier) { c() }
+    }
 }
+
+/** Read by nobody. Static on purpose: only a changed static local makes Compose run the whole bar
+ *  again instead of skipping it (see [TabTopBarHost]). */
+private val LocalTopBarApplied = staticCompositionLocalOf { false }
 
 /** String round-trip for the nullable Log-lens seed. LogFilter is a sealed interface, not
  *  Parcelable, so rememberSaveable needs this by hand; null itself round-trips (the framework
