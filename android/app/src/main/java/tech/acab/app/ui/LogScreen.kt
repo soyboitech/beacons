@@ -1121,6 +1121,7 @@ fun LogScreen(
                                     highlighted = selectedId != null && d.id == selectedId,
                                     timeBasis = timeBases[d.id],
                                     stampMs = stamps[d.id],
+                                    demo = demo && !paused,
                                     today = today,
                                     muteRevision = muteRevision,
                                     ble = ble,
@@ -1156,6 +1157,7 @@ fun LogScreen(
                                         highlighted = selectedId != null && d.id == selectedId,
                                         timeBasis = timeBases[d.id],
                                         stampMs = stamps[d.id],
+                                        demo = demo && !paused,
                                         today = today,
                                         muteRevision = muteRevision,
                                         ble = ble,
@@ -1571,6 +1573,7 @@ private fun LogListRow(
     highlighted: Boolean,
     timeBasis: TimeBasis?,
     stampMs: Long?,
+    demo: Boolean,
     today: LocalDate,
     muteRevision: Int,
     ble: AcabBleManager,
@@ -1580,9 +1583,14 @@ private fun LogListRow(
     onRowClick: (Detection) -> Unit,
 ) {
     val muted = remember(d.id, d.mac, muteRevision) { ble.isMutedForProjection(d) }
-    val overline = remember(d.offline, muted, timeBasis) { logRowOverline(d.offline, muted, timeBasis) }
-    // [today] is a key because the line leaves the day out only while it is today's.
-    val time = remember(stampMs, d.offline, timeBasis, today) { logRowTime(stampMs, d.offline, timeBasis) }
+    val overline = remember(d.offline, muted, timeBasis, stampMs) {
+        logRowOverline(d.offline, muted, logRowTimeBasis(stampMs, d.offline, timeBasis))
+    }
+    // [today] is a key because the line leaves the day out only while it is today's. Sample rows are
+    // stamped once, so they say "now", as their details do (dossierLastSeenValue).
+    val time = remember(stampMs, d.offline, timeBasis, today, demo) {
+        if (demo) "last seen now" else logRowTime(stampMs, d.offline, timeBasis)
+    }
     PanelSegment(isFirst, isLast, highlighted) {
         DetectionRow(d, overline, time, selectMode, wide, checked, muted, isLast, onClick = { onRowClick(d) })
     }
@@ -1759,10 +1767,21 @@ internal fun logRowTime(stampMs: Long?, offline: Boolean, basis: TimeBasis?): St
     return if (text == APPROX_TIME) text else "last seen $text"
 }
 
+/** What [logRowTime]'s time is worth, for the word above the title. [basis] is the FIRST-seen one,
+ *  so it speaks only for a row whose last sighting has no clock time either. null (no word) for a
+ *  time this phone measured. TWIN: iOS DetectionsView.row, which passes the last-seen basis. */
+internal fun logRowTimeBasis(stampMs: Long?, offline: Boolean, basis: TimeBasis?): TimeBasis? = when {
+    stampMs == null -> null
+    stampMs <= AcabBleManager.HIST_PSEUDO_BASE -> basis.takeIf { offline } ?: TimeBasis.Unknown
+    lastSeenIsDerived(stampMs, offline, basis) -> TimeBasis.Reconstructed(stampMs, 0)
+    else -> null
+}
+
 @Composable
 private fun DetectionRowTime(time: String) {
     Text(keepingMiddleDotsAttached(time), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { contentDescription = time.replace("~", "about ") })
 }
 
 /** Select-mode check. Decorative: the row itself is the checkbox and carries the checked state

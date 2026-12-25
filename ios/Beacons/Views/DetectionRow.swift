@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The provenance words above a Log row's title, in ONE order on both phones: OFFLINE (where the
-/// row came from), MUTED (why a retained row is absent from nearby surfaces), then what its
-/// first-seen time is worth (TimeBasisCopy.tag: RECON / RANGE / NO TIME). nil when no word applies.
+/// row came from), MUTED (why a retained row is absent from nearby surfaces), then what its time
+/// is worth (TimeBasisCopy.tag: RECON / RANGE / NO TIME). nil when no word applies.
 /// TWIN: Android `logRowOverline` in LogScreen.kt (contracts 3.6), same words, same order.
 func logRowOverline(offline: Bool, muted: Bool, basis: TimeBasis) -> String? {
     var words: [String] = []
@@ -25,8 +25,8 @@ func logRowTime(_ stamp: Date?, basis: TimeBasis) -> String? {
 /// confidence, when it was last seen, and the current signal number. MapTabView's cluster sheet draws it too.
 struct DetectionRow: View {
     let detection: Detection
-    /// How honest the row's timestamp is. .exact adds no time word. Every caller passes the row's
-    /// first-seen basis (the Log's row(_:), MapTabView's cluster sheet).
+    /// How honest the row's last-seen stamp is. .exact adds no time word. MapTabView's lists print no
+    /// time and pass it too, so a device has the same word there as in the Log.
     var timeBasis: TimeBasis = .exact
     /// Active mute state is supplied only by the Log. Other call sites keep their active-surface
     /// presentation and default to false.
@@ -161,6 +161,7 @@ struct DetectionRow: View {
                 .font(ACABTheme.font(.footnote, tabular: true))
                 .foregroundStyle(ACABTheme.dim)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(time.replacingOccurrences(of: "~", with: "about "))
         }
     }
 

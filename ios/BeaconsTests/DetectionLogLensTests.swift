@@ -215,7 +215,7 @@ final class DetectionLogLensTests: XCTestCase {
         XCTAssertEqual(output.unseenIDs, [strong.id])
         XCTAssertEqual(output.rows.first?.firstSeen, timestamp)
         XCTAssertEqual(output.rows.first?.loc?.longitude, fix.longitude)
-        XCTAssertEqual(output.basis(for: strong.id), .unknown)
+        XCTAssertEqual(output.rows.first?.basis, .unknown)
         XCTAssertEqual(input.rows.count, 3, "reviewing never mutates the frozen source snapshot")
     }
 
@@ -452,8 +452,8 @@ final class DetectionLogLensTests: XCTestCase {
                                   calendar: Calendar(identifier: .gregorian)).isEmpty)
     }
 
-    /// The provenance overline names OFFLINE, then MUTED, then the first-seen time word, and is nil
-    /// when no word applies. MUTED appended before OFFLINE fails the first assertion.
+    /// The provenance overline names OFFLINE, then MUTED, then the time word, and is nil when no
+    /// word applies. MUTED appended before OFFLINE fails the first assertion.
     func testRowOverlineNamesProvenanceInOneOrder() {
         XCTAssertEqual(logRowOverline(offline: true, muted: true, basis: .reconstructed(precisionSec: 2)),
                        "OFFLINE \u{00B7} MUTED \u{00B7} RECON")

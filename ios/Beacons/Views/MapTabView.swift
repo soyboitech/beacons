@@ -2065,7 +2065,7 @@ struct MapTabView: View {
                     Section {
                         ForEach(snap.located, id: \.id) { d in
                             Button { selectFromPane(d) } label: {
-                                DetectionRow(detection: d, timeBasis: ble.timeBasis(for: d.id))
+                                DetectionRow(detection: d, timeBasis: ble.timeBasis(for: d.id, stamp: ble.lastSeenDate(for: d.id)))
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint("Opens detection details")
@@ -5032,7 +5032,7 @@ private struct ClusterListSheet: View {
                 Section {
                     ForEach(cluster.members, id: \.id) { d in
                         Button { onPick(d) } label: {
-                            DetectionRow(detection: d, timeBasis: ble.timeBasis(for: d.id))
+                            DetectionRow(detection: d, timeBasis: ble.timeBasis(for: d.id, stamp: ble.lastSeenDate(for: d.id)))
                         }
                         .buttonStyle(.plain)
                     }
@@ -5080,7 +5080,7 @@ private struct MacClusterPane: View {
             Section {
                 ForEach(rows, id: \.id) { d in
                     Button { onPick(d) } label: {
-                        DetectionRow(detection: d, timeBasis: ble.timeBasis(for: d.id))
+                        DetectionRow(detection: d, timeBasis: ble.timeBasis(for: d.id, stamp: ble.lastSeenDate(for: d.id)))
                     }
                     .buttonStyle(.plain)
                 }

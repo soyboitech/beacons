@@ -5493,18 +5493,14 @@ final class BLEManager: NSObject, ObservableObject {
         var detections: [Detection] { rows.map(\.d) }
         var ids: Set<String> { Set(rows.map { $0.d.id }) }
 
-        func basis(for id: String) -> TimeBasis? {
-            rowByID[id]?.basis
-        }
-
         /// The frozen last-seen stamp, for the paused Log. TWIN: Android
         /// DetectionExportSnapshot.lastSeenMsById.
         func lastSeen(for id: String) -> Date? {
             rowByID[id]?.lastSeen
         }
 
-        /// The basis of the frozen last-seen stamp (not `basis(for:)`, which is the first-seen
-        /// one), for the paused Log's "earlier today" rule.
+        /// The basis of the frozen last-seen stamp (not the row's `basis`, which is the first-seen
+        /// one), for the paused Log's rows and its "earlier today" rule.
         func lastSeenBasis(for id: String) -> TimeBasis? {
             rowByID[id]?.lastSeenBasis
         }
@@ -8057,8 +8053,7 @@ final class BLEManager: NSObject, ObservableObject {
         return h.basis
     }
 
-    /// The basis on the row's first-sighting stamp, which is the one the log and the export
-    /// lead with.
+    /// The basis on the row's first-sighting stamp, which is the one the export leads with.
     func timeBasis(for id: String) -> TimeBasis { timeBasis(for: id, stamp: firstSeenAt[id]) }
 
     /// Drain bookkeeping for ONE replayed record, filed or not. Ignored-MAC records run this
@@ -8902,7 +8897,9 @@ extension BLEManager: CBCentralManagerDelegate {
             }
             connectionState = (central.state == .poweredOn) ? .idle : .unknown
         }
-        writeWidgetSummary(force: true)   // home widget goes to "not connected" until the reconnect handshake completes
+        // Home widget goes to "not connected" until the reconnect handshake completes. A reconnect
+        // that failed on the way changed nothing there, and iOS allows only so many forced reloads a day.
+        writeWidgetSummary(force: wasReady || connectionState != .connecting)
         stopLocationIfIdle()   // no-op while Drive mode is on: a dropout must not cost us the residency
     }
 }

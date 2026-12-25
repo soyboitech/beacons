@@ -319,7 +319,7 @@ final class ExportTests: XCTestCase {
         manager.testSeedContributionDetection(d, firstSeen: Date(timeIntervalSince1970: 0),
                                               lastSeen: now)
         let snapshot = manager.detectionExportSnapshot()
-        XCTAssertEqual(snapshot.basis(for: d.id), .unknown)
+        XCTAssertEqual(snapshot.rows.first?.basis, .unknown)
         XCTAssertEqual(snapshot.lastSeenBasis(for: d.id), .exact)
         XCTAssertEqual(snapshot.lastSeen(for: d.id), now)
     }

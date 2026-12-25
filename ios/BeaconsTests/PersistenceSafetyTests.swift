@@ -576,12 +576,18 @@ final class BufferKeyDurabilityTests: XCTestCase {
     }
 
     /// A drain that ends before the saved log was read is dated when the log lands
-    /// (ExportTests.testAReplayBeforeTheLogLandsEndsAsOneAfterIt). FAILS if it is dated at once.
+    /// (ExportTests.testAReplayBeforeTheLogLandsEndsAsOneAfterIt). FAILS if it is dated at once, or
+    /// if it still waits after the sample tour dropped its rows: its cursor would be saved without
+    /// them, and the board would not send them again.
     func testADrainIsNotDatedBeforeTheLogIsRead() {
         let ble = BLEManager(defaults: isolatedDefaults())
         ble.testOweProtectedLoad(log: ownFile())
         ble.testEndHistory(syncStartedAt: Date())
         XCTAssertTrue(ble.testHistoryResolveHeldForLoad)
+        #if targetEnvironment(simulator)   // exitDemo ends every Live Activity of the app
+        ble.exitDemo()
+        XCTAssertFalse(ble.testHistoryResolveHeldForLoad)
+        #endif
     }
 
     /// The mute and watch lists wait for the same load. FAILS if a list is saved while the saved

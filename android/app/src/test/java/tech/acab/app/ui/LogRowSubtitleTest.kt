@@ -71,4 +71,23 @@ class LogRowSubtitleTest {
         assertEquals("an ordering stamp is not a time", APPROX_TIME, logRowTime(1_000L, offline = true, basis = null))
         assertNull(logRowTime(null, offline = false, basis = null))
     }
+
+    /** FAILS IF the word above a row (RECON, RANGE, NO TIME) is worked out from its first sighting
+     *  while the line below prints the last one. LogListRow's call is not driven. */
+    @Test
+    fun theTimeWordIsAboutTheTimeTheRowPrints() {
+        val now = System.currentTimeMillis()
+        fun word(stamp: Long?, offline: Boolean, first: TimeBasis?) =
+            logRowOverline(offline = false, muted = false, basis = logRowTimeBasis(stamp, offline, first))
+        val range = TimeBasis.Bracketed(null, now)
+        for (first in listOf(null, range, TimeBasis.Unknown, TimeBasis.Reconstructed(now - 60_000L, 2)))
+            assertNull("heard live, first seen: $first", word(now, offline = false, first))
+        assertEquals("RECON", word(now, offline = false, TimeBasis.Reconstructed(now, 2)))
+        for (first in listOf(null, range, TimeBasis.Unknown, TimeBasis.Reconstructed(now - 60_000L, 2)))
+            assertEquals("replayed with a clock, first seen: $first", "RECON", word(now, offline = true, first))
+        assertEquals("RANGE", word(1_000L, offline = true, range))
+        assertEquals("NO TIME", word(1_000L, offline = true, TimeBasis.Unknown))
+        assertEquals("NO TIME", word(1_000L, offline = false, range))
+        assertNull(word(null, offline = false, null))
+    }
 }
