@@ -24,10 +24,16 @@
           "text": "with non-broadcasting drones turned on, the beacon now recognizes gear from the drone maker Performance Drone Works."
         },
         {
+          "text": "a Meta Quest headset should no longer show up as possible recording glasses. Desert mode still lists it as a nearby device."
+        },
+        {
           "text": "a faulty battery reading no longer shows as a full battery. the battery level is hidden instead.",
           "builds": [
             "beacon board rev-B"
           ]
+        },
+        {
+          "text": "use app 2.3.3 or later with this firmware. on iPhone and Mac, an older app can lose the date a device was first seen."
         }
       ]
     },

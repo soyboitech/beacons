@@ -43,11 +43,12 @@
 //        one each for Hikvision, Dahua and Ezviz. All stay at confidence 65. DRONE OUI (opt-in):
 //        Performance Drone Works.
 //        RELEASE ORDER: apps 2.3.3 first. In Desert mode with the phone on vibrate, older apps
-//        buzz for each device the board sends again at a connect.
+//        buzz for each device the board sends again at a connect. On a board with a faulty battery
+//        reading they also hide Wi-Fi Eco, so an eco that is on stays on until the app is updated.
 //        SECURITY FIX, S3 BUILDS: closed gaps in the two-minute pairing window (peer_bond.h).
 //        No partition, fw label, OTA receiver, signing key, BLE proto, RING_FORMAT, wire-key or
 //        NVS-key change. nRF app unchanged (v3). The C5 builds move to pioarduino 55.03.313.
-//        beacon-board: RAM 78860 bytes (same as 2.3.0), flash 1038033 bytes (+536).
+//        beacon-board: RAM 78860 bytes (same as 2.3.0), flash 1038049 bytes (+552).
 // 2.3.0: battery sounds, longer uptime and Desert labels. A beacon with a battery plays a soft two-note
 //        chime when it reaches 10% and again at 5%, and at 0% a longer chime, then turns itself off
 //        (battery_cue.h has the rules; the app keeps trying to reconnect); charging it does not turn it back
