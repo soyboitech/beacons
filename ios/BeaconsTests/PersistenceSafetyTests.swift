@@ -188,7 +188,7 @@ final class PersistenceSafetyTests: XCTestCase {
         XCTAssertEqual(removals, 0)
     }
 
-    // MARK: protected file state (the Mac's locked-screen launch)
+    // MARK: protected file state (a launch with the screen locked)
 
     /// Only "no such file" may load as empty. FAILS if a permission failure (what a locked Mac
     /// answers for a file that is there: NSCocoaErrorDomain 257) or any failure the rule does not
@@ -209,7 +209,7 @@ final class PersistenceSafetyTests: XCTestCase {
     }
 
     /// The same rule against the errors Foundation really raises, for both reads the app makes:
-    /// the whole file (the loaders) and one byte through a FileHandle (the Mac's launch check). A
+    /// the whole file (the loaders) and one byte through a FileHandle (the launch check). A
     /// file with no read permission stands in for the locked screen: it fails with the same 257.
     func testProtectedFileStateOnRealFiles() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -488,7 +488,7 @@ final class BufferKeyDurabilityTests: XCTestCase {
     /// The barrier on the real manager. init(defaults:) starts the launch load, which hops through
     /// persistQueue and back to main, so right after init the barrier is up and the store is
     /// empty: a checkpoint is refused (false, synchronously) and remembered. Once the load lands,
-    /// on whichever arm this host's file takes (rows, no file, unreadable), the barrier is down and
+    /// on whichever arm this host's file takes (rows, no file, not decodable), the barrier is down and
     /// the remembered checkpoint has run. The hook checkpoints only an empty store, so even a
     /// broken barrier writes nothing to the host app's log. FAILS if the load never raises the
     /// barrier (first assertion), if persistDetections ignores it (the refused flag stays false),
@@ -511,5 +511,90 @@ final class BufferKeyDurabilityTests: XCTestCase {
         }
         XCTAssertFalse(ble.testPersistedLoadPending)
         XCTAssertFalse(ble.testCheckpointRefusedDuringLoad, "the refused checkpoint ran once")
+    }
+
+    /// A path for a file of the test's own, gone after it.
+    private func ownFile() -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    /// The same barrier when iOS relaunched the app with the phone locked: the saved log has not
+    /// been read and no load is running, yet a session can file rows (iOS completes the connect the
+    /// ended process had parked). Here a replay arrives then, on a log file of the test's own.
+    /// FAILS if the file loses the saved row, before the unlock or while it cannot be opened, if the
+    /// unlock does not add the new row, or if the resume cursor is not committed with it (the board
+    /// would send that row again).
+    func testAReplayOnALockedPhoneJoinsTheSavedLogAtTheUnlock() throws {
+        try XCTSkipUnless(UIApplication.shared.isProtectedDataAvailable, "the unlock is simulated here")
+        let log = ownFile()
+        func lockedLaunch(_ defaults: UserDefaults) -> BLEManager {
+            let ble = BLEManager(defaults: defaults)
+            ble.testOweProtectedLoad(log: log)
+            return ble
+        }
+        func replay(_ name: String, mac: String, into ble: BLEManager) {
+            ble.testReceive(#"{"hist":"begin","n":1,"from":1,"gen":7}"#)
+            ble.testReceive(#"{"t":1,"s":1,"meth":6,"c":72,"mac":"\#(mac)","rssi":-67,"name":"\#(name)","n":1,"hist":true,"seq":1,"at":\#(Int(Date().timeIntervalSince1970))}"#)
+            ble.testReceive(#"{"hist":"end","n":1}"#)
+        }
+        func unlock(within seconds: TimeInterval = 5, until done: () -> Bool) {
+            NotificationCenter.default.post(
+                name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+            let deadline = Date().addingTimeInterval(seconds)
+            while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        }
+        func savedNames() throws -> [String] {
+            let rows = try JSONSerialization.jsonObject(with: Data(contentsOf: log)) as? [[String: Any]]
+            return (rows ?? []).compactMap { ($0["detection"] as? [String: Any])?["name"] as? String }.sorted()
+        }
+        func mode(_ bits: Int) throws {
+            try FileManager.default.setAttributes([.posixPermissions: bits], ofItemAtPath: log.path)
+        }
+
+        let earlier = lockedLaunch(isolatedDefaults())
+        unlock { !earlier.testPersistedLoadPending }
+        replay("earlier", mac: "00:00:5e:00:53:01", into: earlier)
+        XCTAssertEqual(try savedNames(), ["earlier"])
+
+        let defaults = isolatedDefaults()
+        let cursor = { defaults.string(forKey: "acab.replayCursorV2") }
+        let ble = lockedLaunch(defaults)
+        replay("while locked", mac: "00:00:5e:00:53:02", into: ble)
+        XCTAssertEqual(try savedNames(), ["earlier"], "nothing is saved before the log was read")
+        XCTAssertNil(cursor())
+
+        try mode(0)
+        unlock(within: 0.3) { false }
+        try mode(0o600)
+        XCTAssertEqual(try savedNames(), ["earlier"], "a log that cannot be opened is not a missing one")
+
+        unlock { cursor() != nil }
+        XCTAssertEqual(try savedNames(), ["earlier", "while locked"])
+        XCTAssertEqual(cursor(), "7:1")
+    }
+
+    /// A drain that ends before the saved log was read is dated when the log lands
+    /// (ExportTests.testAReplayBeforeTheLogLandsEndsAsOneAfterIt). FAILS if it is dated at once.
+    func testADrainIsNotDatedBeforeTheLogIsRead() {
+        let ble = BLEManager(defaults: isolatedDefaults())
+        ble.testOweProtectedLoad(log: ownFile())
+        ble.testEndHistory(syncStartedAt: Date())
+        XCTAssertTrue(ble.testHistoryResolveHeldForLoad)
+    }
+
+    /// The mute and watch lists wait for the same load. FAILS if a list is saved while the saved
+    /// one is still unread: the file would keep only what this launch knows.
+    func testAListIsNotSavedOverOneThatWasNeverRead() throws {
+        try XCTSkipUnless(UIApplication.shared.isProtectedDataAvailable, "the lists load at launch")
+        let url = ownFile()
+        let ble = BLEManager(defaults: isolatedDefaults())
+        XCTAssertTrue(ble.testPersistManagedList(to: url), "control: saved once the lists are read")
+        try FileManager.default.removeItem(at: url)
+        ble.testOweProtectedLoad(log: ownFile())
+        XCTAssertFalse(ble.testPersistManagedList(to: url))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertTrue(ble.managedListSavePending, "the save is owed, not dropped")
     }
 }
