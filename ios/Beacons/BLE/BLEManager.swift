@@ -2892,13 +2892,12 @@ final class BLEManager: NSObject, ObservableObject {
     /// Tokens for the block observers registered in init(defaults:), so deinit can remove them.
     /// See observe().
     private var notificationObservers: [NSObjectProtocol] = []
-    /// True once loadProtectedFilesIfAvailable has read the lists and the history. Until then no
-    /// central exists, so nothing can be filed or pushed over empty lists (see that function).
+    /// True once loadProtectedFilesIfAvailable has read the lists and the history. Until then the
+    /// lists and the store are not the saved ones, and nothing may be written over those files
+    /// (savedLogPending, persistManagedList).
     private var protectedFilesLoaded = false
-    #if targetEnvironment(macCatalyst)
     /// The pending retry of a load that found the files unreadable (scheduleProtectedLoadRetry).
     private var protectedLoadRetryTimer: Timer?
-    #endif
     private var lastPublish = Date.distantPast     // when we last pushed to @Published
     // ~3 Hz ceiling on UI updates. Above 5,000 rows half that: each pass costs about twice as much
     // (measured on an iPhone 17 Pro). TWIN: schedulePublish in AcabBleManager.kt.
@@ -3030,7 +3029,7 @@ final class BLEManager: NSObject, ObservableObject {
             // the whole process, with green toggles over a dead feature.
             self.notifier.refreshAuthorization()
             self.locationAuthorizationStatus = self.locationManager.authorizationStatus
-            self.loadProtectedFilesIfAvailable()   // no-op unless the launch began locked
+            self.loadProtectedFilesIfAvailable()   // no-op unless the load is still owed
             self.retryPendingDetectionClear(checkpointCurrentStoreOnSuccess: true)
             self.retryManagedListPersistence()
             // If permission changed in Settings while the first-use manager was deferred, create
@@ -3166,24 +3165,25 @@ final class BLEManager: NSObject, ObservableObject {
 
     /// Reads the mute and watch lists and the detection history, once. A lock-screen intent can
     /// cold-launch the app while the phone is locked, when these protected files (closed, under
-    /// completeFileProtectionUnlessOpen) cannot be opened, and every load here treats an unreadable
-    /// file like a missing one. The
-    /// next save would then replace the real lists and the real history. So nothing is read, and
-    /// no board session starts (armReconnect, the only automatic connect, waits on this), until
-    /// protected data is available. The central itself is created locked: iOS relaunches the app
-    /// for Bluetooth restoration with the phone in a pocket and drops the held link unless a
-    /// central with the restore identifier checks in within 15 s (bluetoothd's resurrection timer).
+    /// completeFileProtectionUnlessOpen) cannot be opened. Read then, they would look missing, and
+    /// the next save would replace the real lists and the real history. So nothing is read, no save
+    /// touches these files and armReconnect starts no session until protected data is available.
+    /// The central itself is created locked: iOS relaunches the app for Bluetooth restoration with
+    /// the phone in a pocket and drops the held link unless a central with the restore identifier
+    /// checks in within 15 s (bluetoothd's resurrection timer).
+    /// A session can still run locked: iOS completes the connect the ended process had parked and
+    /// hands it over (measured 2026-12-24, iOS 27.2.1). Its rows wait in the store for the load. The
+    /// unlock does not wake a suspended app, so that can be the next time the user opens it, and
+    /// live rows are lost if the process ends first.
     /// TWIN: Android's managedListsReady gate.
     private func loadProtectedFilesIfAvailable() {
         guard !protectedFilesLoaded, UIApplication.shared.isProtectedDataAvailable else { return }
-        #if targetEnvironment(macCatalyst)
         // The Mac answers isProtectedDataAvailable true with its screen locked, while every read of
         // these files fails and a write over them succeeds (measured 2026-12-10, macOS 27.2). So
         // the files answer for themselves, and no notification is waited for: the load is tried
         // again until they open. Not while sample data is up either: this would put the real lists
         // under the tour's, and exitDemo would then restore the empty lists the tour saved.
         guard !demoMode, protectedFilesReadable() else { scheduleProtectedLoadRetry(); return }
-        #endif
         protectedFilesLoaded = true
         loadIgnored()
         pruneExpiredMutes()
@@ -3193,10 +3193,9 @@ final class BLEManager: NSObject, ObservableObject {
         // on failure loadPersistedDetections stays gated and foregrounding retries.
         retryPendingDetectionClear()
         loadPersistedDetections()   // bring back any history filed in a past session
-        armReconnect()   // a board restored while locked has been waiting for these files
+        armReconnect()   // a board restored while locked may be waiting for these files
         if driveModeOn, !sessionHeldForUpdate { driveModeLinkLost() }   // its counter's grace starts now
     }
-    #if targetEnvironment(macCatalyst)
 
     /// False while any protected file is there but cannot be opened (protectedFileState). One byte
     /// is enough to ask, so the launch pays nothing for a large log. Touches no manager state, so
@@ -3212,12 +3211,12 @@ final class BLEManager: NSObject, ObservableObject {
 
     /// Try the load again shortly, and keep trying while the files stay unreadable (each failed
     /// attempt lands back here). Until one succeeds protectedFilesLoaded is false, which holds off
-    /// auto-reconnect and, on the Mac, every write to these files (persistManagedList,
-    /// persistDetections).
+    /// auto-reconnect and every write to these files (persistManagedList, persistDetections). On a
+    /// locked iPhone it stops at isProtectedDataAvailable, and the unlock notification takes over.
     private func scheduleProtectedLoadRetry() {
         guard protectedLoadRetryTimer == nil else { return }
-        // ponytail: a 2 s poll for as long as a load is owed, so for as long as the screen stays
-        // locked. macOS posts nothing at the unlock (measured 2026-12-10: no protected-data, app
+        // ponytail: a 2 s poll for as long as a load is owed, so on the Mac for as long as the screen
+        // stays locked. macOS posts nothing at the unlock (measured 2026-12-10: no protected-data, app
         // or scene notification reached a copy launched under the lock). Swap this for a
         // notification if one ever arrives dependably.
         protectedLoadRetryTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) {
@@ -3226,7 +3225,6 @@ final class BLEManager: NSObject, ObservableObject {
             self?.loadProtectedFilesIfAvailable()
         }
     }
-    #endif
 
     // MARK: - Intent
 
@@ -3683,8 +3681,9 @@ final class BLEManager: NSObject, ObservableObject {
     /// Activity. Guarded so we never stomp a live link and only fire while the radio is on; when
     /// the radio is off we defer and centralManagerDidUpdateState re-arms on .poweredOn.
     private func armReconnect() {
-        // protectedFilesLoaded: a session pushes the mute/watch lists and files detections, so it
-        // waits for them; loadProtectedFilesIfAvailable re-arms once they load.
+        // protectedFilesLoaded: a session pushes the mute/watch lists and files detections, so none
+        // is started before they load; loadProtectedFilesIfAvailable re-arms once they do. A connect
+        // iOS already holds can still complete before that (see there).
         guard let central, let target = reconnectTarget, protectedFilesLoaded,
               central.state == .poweredOn,
               connectionState != .connected else { return }
@@ -4099,8 +4098,8 @@ final class BLEManager: NSObject, ObservableObject {
                 // The counts stay as the old process left them until the session is ready.
                 driveModeLinkLost()
             } else {
-                // Relaunched locked: no session can start before unlock, so the grace waits for
-                // loadProtectedFilesIfAvailable, and a phone left locked in a pocket keeps its counter.
+                // Relaunched locked: armReconnect waits for the unlock, so the grace does too
+                // (loadProtectedFilesIfAvailable), and a phone left locked in a pocket keeps its counter.
                 liveActivity.setConnected(false)
             }
         case .dismissed:
@@ -4274,8 +4273,8 @@ final class BLEManager: NSObject, ObservableObject {
     /// Write the shared summary and (budget-permitting, or when forced) reload the widget.
     /// `force` is used on the connect/disconnect edges so the connected flag flips promptly.
     private func writeWidgetSummary(force: Bool = false) {
-        // Before the protected files load (a launch while locked) the store is empty, and a summary
-        // of it would reset the widget's count for today to 0.
+        // Before the protected files load (a launch while locked) the store holds at most the rows
+        // heard since, and a summary of those would replace the widget's count for today.
         guard protectedFilesLoaded, let d = widgetDefaults else { return }
         if !force {
             let since = Date().timeIntervalSince(lastWidgetSample)
@@ -5029,13 +5028,9 @@ final class BLEManager: NSObject, ObservableObject {
         scheduleRetryOnFailure: Bool = true,
         scrubPendingLegacyOnSuccess: Bool = true
     ) -> Bool {
-        #if targetEnvironment(macCatalyst)
-        // Never over a list this launch has not read yet: on the Mac the window can be in use
-        // while the load is still owed (loadProtectedFilesIfAvailable).
+        // Never over a list this launch has not read yet: the Mac's window, or a session on a locked
+        // phone, can be in use while the load is still owed (loadProtectedFilesIfAvailable).
         let saved = protectedFilesLoaded && writeProtectedList(value, to: url)
-        #else
-        let saved = writeProtectedList(value, to: url)
-        #endif
         managedListPersistenceState.record(kind, succeeded: saved)
         managedListSavePending = managedListPersistenceState.hasPendingWrites
         if saved {
@@ -6914,6 +6909,9 @@ final class BLEManager: NSObject, ObservableObject {
 
     /// Where we checkpoint filed detections so replayed history survives a relaunch.
     private var persistURL: URL? {
+        #if DEBUG
+        if let testLogURL { return testLogURL }
+        #endif
         guard let dir = try? FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask,
             appropriateFor: nil, create: true) else { return nil }
@@ -6988,9 +6986,12 @@ final class BLEManager: NSObject, ObservableObject {
     private var savedStoreRevision: UInt64 = 0
     /// The load (launch, or exitDemo's reload) still on its way to applyLoadedRows: its gate token,
     /// nil when none is pending. While set, persistDetections refuses. Only the load that set it
-    /// clears it (finishPersistedLoad), on every arm: rows applied, no file or an unreadable one, a
-    /// token a Clear invalidated, a pending tombstone.
+    /// clears it (finishPersistedLoad): rows applied, no file or one that cannot be decoded, a token
+    /// a Clear invalidated, a pending tombstone. Files that cannot be opened leave it for the retry.
     private var persistedLoadPendingToken: UInt64?
+    /// The saved log is not in the store yet: its load is running, or still owed because the files
+    /// could not be opened (loadProtectedFilesIfAvailable).
+    private var savedLogPending: Bool { !protectedFilesLoaded || persistedLoadPendingToken != nil }
     /// A checkpoint the load barrier refused; the load's landing runs one checkpoint for it.
     private var checkpointRefusedDuringLoad = false
     /// A drain ended while the load was pending; the load's landing dates its rows.
@@ -7014,23 +7015,16 @@ final class BLEManager: NSObject, ObservableObject {
         guard persistedDetectionLoadAllowed(
             clearPending: persistedDetectionClearTombstone.isPending
         ) else { completion?(false); return }
-        #if targetEnvironment(macCatalyst)
-        // The saved log has not been read yet (loadProtectedFilesIfAvailable), so the store is not
-        // the whole log: the same refusal as refuseUntilLoaded below, replayed when the load lands.
-        guard protectedFilesLoaded else {
-            checkpointRefusedDuringLoad = true
-            completion?(false)
-            return
-        }
-        #endif
-        switch detectionCheckpointStep(loadPending: persistedLoadPendingToken != nil,
+        switch detectionCheckpointStep(loadPending: savedLogPending,
                                        storeIsEmpty: store.isEmpty,
                                        revision: storeRevision, savedRevision: savedStoreRevision) {
         case .refuseUntilLoaded:
-            // A remembered board can reconnect inside the launch load's window, and its first live
-            // row checkpoints at once (lastLiveCheckpoint starts at distantPast). Written now, the
-            // file would hold those rows alone until the next checkpoint, and a kill in between
-            // lost the saved history. finishPersistedLoad re-runs this once the load lands.
+            // A remembered board can reconnect inside the launch load's window (hours long when the
+            // app was relaunched on a locked phone), and its first live row checkpoints at once
+            // (lastLiveCheckpoint starts at distantPast). Written now, the file would hold those
+            // rows alone: the saved history is lost at once if the load has not read it yet, or at a
+            // kill before the next checkpoint if it has. finishPersistedLoad re-runs this once the
+            // load lands.
             checkpointRefusedDuringLoad = true
             completion?(false)
             return
@@ -7110,8 +7104,10 @@ final class BLEManager: NSObject, ObservableObject {
     /// only advances contiguously, it is captured before the snapshot, and the tuple is written only
     /// after that snapshot landed, so it never names a row the file lacks. handleHistEnd adopts only
     /// on a complete drain; at the retry cap (deferIncomplete) it keeps the old tuple unless a
-    /// mid-drain checkpoint already adopted the generation. Android twin: checkpointHistory in
-    /// AcabBleManager.kt, the same adoption at the same two sites.
+    /// mid-drain checkpoint already adopted the generation. finishPersistedLoad adopts it for a drain
+    /// that ended before the saved log was read, by the mid-drain rule. Android twin:
+    /// checkpointHistory in AcabBleManager.kt, the same adoption at the first two sites (its connect
+    /// waits for the load).
     private func checkpointHistory(adoptsGeneration: Bool) {
         let cursor = lastGoodSeq
         let generation = activeLogGeneration
@@ -7250,7 +7246,6 @@ final class BLEManager: NSObject, ObservableObject {
         // race a checkpoint write of the same file. exitDemo() re-runs this after clearing the tour.
         persistQueue.async { [weak self] in
             guard let self else { return }
-            #if targetEnvironment(macCatalyst)
             // The screen can lock between the launch check and this read, and exitDemo's reload
             // makes no check of its own. An unreadable file is not a missing one: leave the load
             // barrier up (no finishPersistedLoad), so no checkpoint replaces the file, and run the
@@ -7262,7 +7257,6 @@ final class BLEManager: NSObject, ObservableObject {
                 }
                 return
             }
-            #endif
             guard let url = self.persistURL, let data = try? Data(contentsOf: url) else {
                 // No file (a fresh install), or a read that failed outright (a decode failure is
                 // the arm below): nothing will land, so the store is all there is and checkpoints
@@ -7319,14 +7313,17 @@ final class BLEManager: NSObject, ObservableObject {
     private func finishPersistedLoad(_ token: UInt64) {
         guard persistedLoadPendingToken == token else { return }
         persistedLoadPendingToken = nil
-        if historyResolveHeldForLoad {
+        let drainEnded = historyResolveHeldForLoad
+        if drainEnded {
             historyResolveHeldForLoad = false
             resolveBracketedHistory()
             publishDetections()
         }
         guard checkpointRefusedDuringLoad else { return }
         checkpointRefusedDuringLoad = false
-        checkpointLive()
+        // A drain's checkpoint commits its resume cursor too. With the rows alone saved, the board
+        // would send them all again at the next connect.
+        if drainEnded { checkpointHistory(adoptsGeneration: true) } else { checkpointLive() }
     }
 
     #if DEBUG
@@ -7337,6 +7334,26 @@ final class BLEManager: NSObject, ObservableObject {
     /// not landed (it hops through persistQueue and back to main).
     var testPersistedLoadPending: Bool { persistedLoadPendingToken != nil }
     var testCheckpointRefusedDuringLoad: Bool { checkpointRefusedDuringLoad }
+    var testHistoryResolveHeldForLoad: Bool { historyResolveHeldForLoad }
+    /// A log file of the test's own in place of the host app's (testOweProtectedLoad).
+    private var testLogURL: URL?
+    /// The state of a launch that began with the phone locked: the load is owed, and the one init
+    /// started never lands. The log and the widget store go, because the unlock saves both.
+    func testOweProtectedLoad(log: URL) {
+        persistQueue.sync {}   // init's load reads persistURL there
+        testLogURL = log
+        persistedDetectionLoadGate.invalidate()
+        protectedFilesLoaded = false
+        persistedLoadPendingToken = nil
+        widgetDefaults = nil
+    }
+    /// One notify as the board sends it. Returns once a save it started is on disk.
+    func testReceive(_ json: String) { ingestDetection(Data(json.utf8)); persistQueue.sync {} }
+    /// A list save into a file of the test's own, never the host app's. True when it was written.
+    func testPersistManagedList(to url: URL) -> Bool {
+        persistManagedList([WatchedDevice](), to: url, kind: .watched,
+                           scheduleRetryOnFailure: false, scrubPendingLegacyOnSuccess: false)
+    }
     func testCheckpointEmptyStore(completion: @escaping (Bool?) -> Void) {
         guard store.isEmpty else { completion(nil); return }
         persistDetections { completion($0) }
@@ -7937,7 +7954,7 @@ final class BLEManager: NSObject, ObservableObject {
     private func resolveBracketedHistory() {
         // Before the saved log is in, a sort time made up here would pass for a clock reading in
         // applyLoadedRows and replace a saved one. finishPersistedLoad runs this once it has landed.
-        guard persistedLoadPendingToken == nil else { historyResolveHeldForLoad = true; return }
+        guard !savedLogPending else { historyResolveHeldForLoad = true; return }
         let anchoredBoots = histAnchoredBoots.keys.sorted()
         // Group the still-unknown rows by the boot that captured them, then walk each group in
         // seq order so the ordering keys we hand out below stay in capture order.
@@ -8419,6 +8436,9 @@ final class BLEManager: NSObject, ObservableObject {
         // clearDetections(), which deletes the file. Board off is exactly when the user is offered
         // the tour, so this one-tap path used to be the unguarded way to lose a real log.
         resetDetectionState()
+        // A replay held for the launch load lost its rows to the tour. Its resume cursor must not be
+        // saved without them, so the board sends them again.
+        historyResolveHeldForLoad = false
         loadPersistedDetections()
         if let radioState = central?.state {
             switch radioState {
