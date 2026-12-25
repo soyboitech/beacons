@@ -176,7 +176,7 @@ two findings:
 closing this needs a dual-band receiver. the ESP32-S3 has no 5 GHz PHY, so it cannot become one,
 which makes this a hardware question rather than a firmware one. the C5 sniffer already runs a
 netcam OUI list generated from `netcam_signatures.h`, though the copy lags the header: all 180 of
-its blocks are in `CAMERA_VENDOR_OUI`, which now holds 197, and it matches any of the three
+its blocks are in `CAMERA_VENDOR_OUI`, which now holds 207, and it matches any of the three
 address fields rather than the board's source-address rule. the
 [ESP32-C5 builds](#the-esp32-c5-builds-usb-only) below are such a receiver: they run the board's
 own detectors, that source-address rule included, on both bands.

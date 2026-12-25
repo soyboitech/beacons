@@ -23,15 +23,17 @@
  * 2026-08-07 (a direct standards-oui.ieee.org/oui/oui.csv pull). The 2026-09-01 additions
  * were checked against the same MA-L registry and standards-oui.ieee.org/oui28/mam.csv.
  * The 2026-10-03 additions were checked against Wireshark's IEEE-derived manuf file (see
- * VENDOR NOTES). No commodity-module silicon, so it passes the no-shared-silicon rule the rest of the
+ * VENDOR NOTES), and the 2026-12-21 additions against standards-oui.ieee.org/oui/oui.csv.
+ * No commodity-module silicon, so it passes the no-shared-silicon rule the rest of the
  * OUI tables follow.
  *
  * Two precisions, because the wording here used to overstate two things. "The vendor's OWN"
- * is not literally true for every row: Anker/eufy registers as Fantasia Trading LLC, and much
- * Amcrest hardware is Dahua-built and may transmit under a Dahua block instead. And the
- * registrant name is NOT in each row comment any more. The table is now sorted by OUI for the
- * binary search, which breaks per-vendor grouping, so the per-vendor reasoning that used to sit
- * inline lives in VENDOR NOTES immediately below. Read that before adding or trusting a block.
+ * is not literally true for every row: Anker/eufy registers as Fantasia Trading LLC and Smart
+ * Innovation LLC, and much Amcrest hardware is Dahua-built and may transmit under a Dahua block
+ * instead. And the registrant name is NOT in each row comment any more. The table is now sorted
+ * by OUI for the binary search, which breaks per-vendor grouping, so the per-vendor reasoning
+ * that used to sit inline lives in VENDOR NOTES immediately below. Read that before adding or
+ * trusting a block.
  *
  * WYZE WAS ADDED 2026-07-31, reversing the exclusion this header used to state. The old reason
  * ("Wyze's own OUIs also cover plugs / bulbs / locks") is true but is a reason to LABEL the hit
@@ -134,15 +136,16 @@ struct NetcamPrefix {
 // src: IEEE MA-L; the separately listed MA-M block uses the same vendor caveat.
 // eufy, via Anker. THE WEAKEST ENTRIES IN THIS TABLE, and labelled to say so. There is no
 // "eufy" or "Anker" registrant in the IEEE registry at all - Anker registers as Fantasia
-// Trading LLC, which covers their ENTIRE catalogue: USB chargers, PowerCore banks,
-// Soundcore speakers, Nebula projectors, eufy vacuums and locks, and eufy cameras. So this
-// OUI means "an Anker product", NOT "a camera", and plenty of Anker WiFi gear is not one.
+// Trading LLC and as Smart Innovation LLC (2026-12-21 note below). Fantasia Trading covers
+// their ENTIRE catalogue: USB chargers, PowerCore banks, Soundcore speakers, Nebula
+// projectors, eufy vacuums and locks, and eufy cameras. So this OUI means "an Anker
+// product", NOT "a camera", and plenty of Anker WiFi gear is not one.
 // The vendor label deliberately reads "Anker/eufy" so the app's detail string carries that
 // ambiguity to the user rather than hiding it behind a camera claim. If a capture shows
 // these firing mostly on vacuums and speakers, delete them. src: IEEE MA-L.
 // ---- added 2026-08-02, every block re-confirmed against a fresh standards-oui.ieee.org pull --
 // Hangzhou Ezviz Software Co.,Ltd. - 14 MA-L blocks at the initial addition, plus
-// 38:F2:5D in the 2026-09-01 refresh below.
+// 38:F2:5D in the 2026-09-01 refresh and 08:53:B1 in the 2026-12-21 one, both below.
 // Ezviz is Hikvision's CONSUMER brand and holds its OWN registrations, so the Hikvision blocks
 // above never catch an Ezviz camera: a real hole, not a duplicate. The registrant is a camera
 // company, so the block is narrow in the way this file demands. src: IEEE MA-L.
@@ -196,6 +199,20 @@ struct NetcamPrefix {
 // camera. One Canary address (D8:42:E2) appears in our captures, as a probe request. No visual
 // confirmation, so every new row has validated=0.
 // ---------------------------------------------------------------------------------------
+// 2026-12-21 EUFY'S SECOND REGISTRANT, plus five blocks missing from four listed registrants:
+//   8C8580, 102CB1, 2C8D48, 0417B6, 90BFD9  Smart Innovation LLC
+//   4C0BF5, 5CD19C                          Fantasia Trading LLC
+//   B4717E                                  Hangzhou Hikvision Digital Technology Co.,Ltd.
+//   401233                                  ZHEJIANG DAHUA TECHNOLOGYCO.,LTD
+//   0853B1                                  Hangzhou Ezviz Software Co.,Ltd.
+// The table now holds every MA-L block these five registrants have. The registry does not say
+// that Smart Innovation LLC is Anker; public reports do. One finds a eufy doorbell and its
+// HomeBase hub both on 90BFD9, one puts eufy indoor devices on 8C8580, and in a third a router
+// names a eufy doorbell "Smart Innovation LLC" (links: docs/signatures.md). Our own captures
+// hear all five of its blocks over WiFi. A hit may be the HomeBase and not a camera, and
+// whether the name also covers Anker's other gear is not known, so these rows keep the
+// "Anker/eufy" label. No visual confirmation, so every new row has validated=0.
+// ---------------------------------------------------------------------------------------
 
 // Registry-confirmed camera-brand OUIs (IEEE MA-L). The original 19 were verified 2026-07-17
 // and the 24 consumer blocks (Ring/Wyze/Anker-eufy) on 2026-07-31, both against the live
@@ -207,9 +224,9 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     // that vendor (and possibly its neighbours) undetectable. A static_assert below fails the
     // build if the order is ever broken, so add entries anywhere and let the check catch you.
     //
-    // Hikvision and Dahua are the vendor's COMPLETE MA-L set as of the 2026-08-07 registry pull
-    // (86 and 33 blocks). They were 7 and 6, which is why a Hikvision camera could sit on the air
-    // and match nothing: the table held under a tenth of the blocks the company actually owns.
+    // Hikvision and Dahua are the vendor's COMPLETE MA-L set as of the 2026-12-21 registry pull
+    // (87 and 34 blocks). Until 2026-08-07 they were 7 and 6, which is why a Hikvision camera could
+    // sit on the air and match nothing: the table held under a tenth of the blocks the company owns.
     // Vivotek
     { { 0x00, 0x02, 0xd1 }, "Vivotek", 0 },
     // Samsung Techwin
@@ -227,11 +244,17 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     // Hikvision
     { { 0x00, 0xbc, 0x99 }, "Hikvision", 0 },
     { { 0x04, 0x03, 0x12 }, "Hikvision", 0 },
+    // Anker/eufy
+    { { 0x04, 0x17, 0xb6 }, "Anker/eufy", 0 },
+    // Hikvision
     { { 0x04, 0xee, 0xcd }, "Hikvision", 0 },
     // Juan OEM
     { { 0x08, 0x3a, 0x2f }, "Juan OEM", 0 },
     // Hikvision
     { { 0x08, 0x3b, 0xc1 }, "Hikvision", 0 },
+    // Ezviz
+    { { 0x08, 0x53, 0xb1 }, "Ezviz", 0 },
+    // Hikvision
     { { 0x08, 0x54, 0x11 }, "Hikvision", 0 },
     { { 0x08, 0xa1, 0x89 }, "Hikvision", 0 },
     { { 0x08, 0xcc, 0x81 }, "Hikvision", 0 },
@@ -243,6 +266,8 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     { { 0x0c, 0xa6, 0x4c }, "Ezviz", 0 },
     // Hikvision
     { { 0x10, 0x12, 0xfb }, "Hikvision", 0 },
+    // Anker/eufy
+    { { 0x10, 0x2c, 0xb1 }, "Anker/eufy", 0 },
     // Dahua
     { { 0x14, 0xa7, 0x8b }, "Dahua", 0 },
     // Uniview
@@ -270,6 +295,9 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     // Hikvision
     { { 0x24, 0xb1, 0x05 }, "Hikvision", 0 },
     { { 0x28, 0x57, 0xbe }, "Hikvision", 0 },
+    // Anker/eufy
+    { { 0x2c, 0x8d, 0x48 }, "Anker/eufy", 0 },
+    // Hikvision
     { { 0x2c, 0xa5, 0x9c }, "Hikvision", 0 },
     // Wyze
     { { 0x2c, 0xaa, 0x8e }, "Wyze", 0 },
@@ -292,6 +320,7 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     // Dahua
     { { 0x3c, 0xe3, 0x6b }, "Dahua", 0 },
     { { 0x3c, 0xef, 0x8c }, "Dahua", 0 },
+    { { 0x40, 0x12, 0x33 }, "Dahua", 0 },
     { { 0x40, 0x7a, 0xa4 }, "Dahua", 0 },
     // Hikvision
     { { 0x40, 0xac, 0xbf }, "Hikvision", 0 },
@@ -307,6 +336,8 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     { { 0x48, 0x78, 0x5b }, "Hikvision", 0 },
     // Uniview
     { { 0x48, 0xea, 0x63 }, "Uniview", 0 },
+    // Anker/eufy
+    { { 0x4c, 0x0b, 0xf5 }, "Anker/eufy", 0 },
     // Dahua
     { { 0x4c, 0x11, 0xbf }, "Dahua", 1 },
     // Hikvision
@@ -339,6 +370,8 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     { { 0x5c, 0x34, 0x5b }, "Hikvision", 0 },
     // Ring
     { { 0x5c, 0x47, 0x5e }, "Ring", 0 },
+    // Anker/eufy
+    { { 0x5c, 0xd1, 0x9c }, "Anker/eufy", 0 },
     // Dahua
     { { 0x5c, 0xf5, 0x1a }, "Dahua", 0 },
     // Ezviz
@@ -391,12 +424,17 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     // Hikvision
     { { 0x88, 0xde, 0x39 }, "Hikvision", 0 },
     { { 0x8c, 0x22, 0xd2 }, "Hikvision", 0 },
+    // Anker/eufy
+    { { 0x8c, 0x85, 0x80 }, "Anker/eufy", 0 },
+    // Hikvision
     { { 0x8c, 0xe7, 0x48 }, "Hikvision", 0 },
     // Dahua
     { { 0x8c, 0xe9, 0xb4 }, "Dahua", 0 },
     { { 0x90, 0x02, 0xa9 }, "Dahua", 0 },
     // Ring
     { { 0x90, 0x48, 0x6c }, "Ring", 0 },
+    // Anker/eufy
+    { { 0x90, 0xbf, 0xd9 }, "Anker/eufy", 0 },
     // Hikvision
     { { 0x94, 0xe1, 0xac }, "Hikvision", 0 },
     // Ezviz
@@ -454,6 +492,7 @@ static constexpr NetcamOui CAMERA_VENDOR_OUI[] = {
     // Dahua
     { { 0xb4, 0x4c, 0x3b }, "Dahua", 0 },
     // Hikvision
+    { { 0xb4, 0x71, 0x7e }, "Hikvision", 0 },
     { { 0xb4, 0xa3, 0x82 }, "Hikvision", 0 },
     // Axis
     { { 0xb8, 0xa4, 0x4f }, "Axis", 0 },

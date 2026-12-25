@@ -643,6 +643,42 @@ Counts below deduplicate full WiFi MAC addresses across `firmware/tools/detectio
 All 4 entries keep `validated=0` and `NETCAM_OUI_CONFIDENCE` (65). The Canary MA-M row lives
 in `CAMERA_VENDOR_PREFIX` and keeps all 28 registered bits.
 
+### eufy's second registrant (2026-12-21)
+
+Anker, which owns eufy, registers its blocks under two other names, and the table had only the
+first, Fantasia Trading LLC. These 10 assignments add the second and the blocks missing from four
+registrants already listed. OUI-Master-Database supplied the leads; each was checked against the
+[IEEE MA-L registry](https://standards-oui.ieee.org/oui/oui.csv) that day, and the table now holds
+every block these five registrants have.
+
+| Vendor label | Exact IEEE registrant | Registered prefixes |
+|---|---|---|
+| Anker/eufy | Smart Innovation LLC | `8C:85:80:00:00:00/24`, `10:2C:B1:00:00:00/24`, `2C:8D:48:00:00:00/24`, `04:17:B6:00:00:00/24`, `90:BF:D9:00:00:00/24` |
+| Anker/eufy | Fantasia Trading LLC | `4C:0B:F5:00:00:00/24`, `5C:D1:9C:00:00:00/24` |
+| Hikvision | Hangzhou Hikvision Digital Technology Co.,Ltd. | `B4:71:7E:00:00:00/24` |
+| Dahua | ZHEJIANG DAHUA TECHNOLOGYCO.,LTD | `40:12:33:00:00:00/24` |
+| Ezviz | Hangzhou Ezviz Software Co.,Ltd. | `08:53:B1:00:00:00/24` |
+
+The registry does not say that Smart Innovation LLC is Anker. Public reports do:
+
+- `90:BF:D9`: a [security write-up](https://adepts.of0x.cc/eufy-doorbell-hacking/) finds a eufy
+  doorbell and its HomeBase hub both on this block.
+- `8C:85:80`: an owner on [eufy's forum](https://community.eufy.com/t/psa-indoor-cam-2k-mac-address-wrong/252715)
+  says eufy indoor devices start with it.
+- No block given: another owner's router
+  [lists a eufy doorbell](https://community.eufy.com/t/mac-address-for-wired-2k-doorbelll/338055)
+  as a "Smart Innovation LLC" device.
+
+`2C:8D:48` and `04:17:B6` have the same registered address as those two blocks. `10:2C:B1` is
+registered at a Bellevue, WA address that
+[shipping records](https://panjiva.com/Power-Mobile-Life-Llc/86373080) give for Power Mobile Life
+LLC, which imports from Anker Innovations.
+
+Our own captures hear all five Smart Innovation blocks over WiFi, and none of the other five. No
+device was visually confirmed as a camera, so all 10 entries keep `validated=0` and
+`NETCAM_OUI_CONFIDENCE` (65). A hit may be the HomeBase and not a camera, and whether this
+registrant also covers Anker's other products is not known, so the label stays "Anker/eufy".
+
 ### ADMITTED 2026-08-05: Arlo, and the base-station SSID rule
 
 The first netcam vendor admitted on **our own field capture** rather than on a registry pull.
@@ -777,6 +813,7 @@ drone one, so it lives in the body-cam section below.
 | UAV Navigation | MAC OUI, no RID decoded | MA-M `B4:4D:43:A` | IEEE (UAV Navigation) |
 | Shield AI | MAC OUI, no RID decoded | `14:DD:48` | IEEE (Shield AI) |
 | Anduril | MAC OUI, no RID decoded | MA-M `E8:B4:70:C` | IEEE (Anduril Industries) |
+| Performance Drone Works | MAC OUI, no RID decoded | `C8:50:91` | IEEE (Performance Drone Works) |
 
 Every block above is the vendor's OWN corporate IEEE registration, not commodity module
 silicon, so each passes the same no-shared-silicon rule that keeps the Falcon Wi-Fi OUI list at

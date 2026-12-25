@@ -104,9 +104,9 @@ CANARIES = {
     # 2.3.0: no new text reaches every production image either. The battery sounds are in the
     # beacon boards only, and the Desert labels travel as the number "k".
     "2.3.0": None,
-    # 2.3.1: the scanner and BLE service changes add no text. The battery fault line is in the
-    # beacon boards only.
-    "2.3.1": None,
+    # 2.3.1: the drone maker added on 2026-12-21 (drone_signatures.h), in every image through the
+    # shared core. It also catches a 2.3.1 image built before that day, without the new blocks.
+    "2.3.1": ["Performance Drone Works"],
 }
 
 HERE = os.path.dirname(os.path.abspath(__file__))

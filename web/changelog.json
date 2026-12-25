@@ -10,6 +10,12 @@
           "text": "the beacon could stay silent about a camera, drone or body cam it first heard while your phone was connecting or disconnecting. now it alerts you."
         },
         {
+          "text": "with network cameras turned on, the beacon can now spot more eufy devices, such as doorbells, indoor cameras and the HomeBase hub, and some Hikvision, Dahua and Ezviz devices it missed before."
+        },
+        {
+          "text": "with non-broadcasting drones turned on, the beacon now recognizes gear from the drone maker Performance Drone Works."
+        },
+        {
           "text": "a faulty battery reading no longer shows as a full battery. the battery level is hidden instead.",
           "builds": [
             "beacon board rev-B"

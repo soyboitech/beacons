@@ -38,11 +38,15 @@
 //        0xFEB8; Desert mode still lists it as a nearby device.
 //        A battery reading above 4300 mV is a fault, not a cell: the board reports no percent and
 //        no charging, and prints one line on the serial console.
+//        NETCAM (opt-in): ten more registry-checked MA-L blocks, 197 -> 207. Seven are Anker/eufy,
+//        five of them under Smart Innovation LLC, a registrant the table had missed; the rest are
+//        one each for Hikvision, Dahua and Ezviz. All stay at confidence 65. DRONE OUI (opt-in):
+//        Performance Drone Works.
 //        RELEASE ORDER: apps 2.3.3 first. In Desert mode with the phone on vibrate, older apps
 //        buzz for each device the board sends again at a connect.
 //        No partition, fw label, OTA receiver, signing key, BLE proto, RING_FORMAT, wire-key or
 //        NVS-key change. nRF app unchanged (v3). The C5 builds move to pioarduino 55.03.313.
-//        beacon-board: RAM 78860 bytes (same as 2.3.0), flash 1037889 bytes (+392).
+//        beacon-board: RAM 78860 bytes (same as 2.3.0), flash 1038033 bytes (+536).
 // 2.3.0: battery sounds, longer uptime and Desert labels. A beacon with a battery plays a soft two-note
 //        chime when it reaches 10% and again at 5%, and at 0% a longer chime, then turns itself off
 //        (battery_cue.h has the rules; the app keeps trying to reconnect); charging it does not turn it back
