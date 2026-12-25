@@ -50,10 +50,11 @@ opendroneid-core-c, which is cleanly Apache-2.0; its license travels with the on
 vendored copy at `firmware/lib/acab_core/opendroneid/` (the bench simulator at
 `firmware/src/odid-sim/` compiles that same source). The second is the compiled **ESP Web
 Tools** flasher bundle at `web/vendor/esp-web-tools/` (Apache-2.0; the bundle also
-compiles in Lit, BSD-3-Clause, plus Material Web, esptool-js, and the Improv WiFi
-SDK, all Apache-2.0). Minification strips its per-file license headers, so the full
-license text is kept alongside the bundle at `web/vendor/esp-web-tools/LICENSE`, and
-the soyboi.tech site repo carries the same license file next to its identical copy.
+compiles in Lit, BSD-3-Clause; Material Web, esptool-js, and the Improv WiFi SDK, all
+Apache-2.0; pako, MIT with parts of zlib; atob-lite, MIT; and Espressif's flasher stubs,
+GPL-2.0-or-later). Minification strips its per-file license headers, so the full license
+texts are kept alongside the bundle at `web/vendor/esp-web-tools/LICENSE`, and the
+soyboi.tech site repo carries the same license file next to its identical copy.
 The two OFL-1.1 typefaces bundled with the apps and the website are covered in the
 Fonts section below. The firmware and the apps also link libraries that are pulled at
 build time rather than vendored here; the Linked libraries section below names them, and
@@ -76,7 +77,7 @@ other OUI-Spy repositories.
 
 ## Linked libraries
 
-Versions, copyright lines and license texts are in `NOTICE`.
+Copyright lines, license texts and most versions are in `NOTICE`.
 
 - **ESP32 firmware:** the Arduino core for ESP32 (LGPL-2.1-or-later) and ESP-IDF
   (Apache-2.0), NimBLE-Arduino (Apache-2.0, with TinyCrypt and other BSD-licensed parts
@@ -103,9 +104,9 @@ License 1.1**, which permits free commercial use, bundling, and embedding:
 - **JetBrains Mono**, copyright 2020 The JetBrains Mono Project Authors
   (JetBrains, github.com/JetBrains/JetBrainsMono), OFL-1.1.
 
-The OFL's only redistribution condition is that this copyright and license notice
-accompany the font files; this section satisfies it. The fonts are not sold on their
-own, and no Reserved Font Name is used for anything modified.
+The OFL asks that its text and these copyright lines accompany every copy; they are in
+`LICENSES/OFL-1.1.txt`. The fonts are not sold on their own, and no Reserved Font Name is
+used for anything modified.
 
 ## Keeping signatures fresh
 

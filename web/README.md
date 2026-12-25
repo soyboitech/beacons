@@ -74,7 +74,8 @@ To refresh it on an esp-web-tools bump:
 1. Resolve the new exact version: `curl -sI "https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"` and read the `location:` redirect.
 2. Recursively pull every `./chunk.js?module` reachable from `install-button.js` into `vendor/esp-web-tools/`, then strip the `?module` query from every import.
 3. Verify no `?module` and no bare (non-`./`) imports remain, and that every referenced chunk exists on disk, before committing. A half-vendored graph 404s at runtime.
-4. Keep the sibling site repo's `vendor/esp-web-tools/` in lockstep: `soyboi.tech/flash.html` and `flash-revb.html` load a byte-identical copy of the same 28 files.
+4. Update `vendor/esp-web-tools/LICENSE` (version, library list, release of the flasher stubs) and the paragraphs about the flasher in `NOTICE` and `CREDITS.md`.
+5. Keep the sibling site repo's `vendor/esp-web-tools/` in lockstep: `soyboi.tech/flash.html` and `flash-revb.html` load a byte-identical copy of the same 28 files.
 
 ## Which browsers work
 

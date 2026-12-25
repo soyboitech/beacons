@@ -10,17 +10,25 @@ bench simulator at firmware/src/odid-sim/ compiles that same source).
 The ESP32 firmware binaries are built on the Arduino core for ESP32
 (espressif/arduino-esp32), licensed under the GNU Lesser General Public
 License, version 2.1 or later
-(https://github.com/espressif/arduino-esp32/blob/master/LICENSE.md), and
+(https://github.com/espressif/arduino-esp32/blob/2.0.17/LICENSE.md), and
 through it on ESP-IDF (Apache License, Version 2.0) and the components ESP-IDF
-bundles, each under its own license
-(https://docs.espressif.com/projects/esp-idf/en/latest/esp32/COPYRIGHT.html).
+bundles, each under its own license:
+  - ESP32-S3 images (the beacon board, OUI-Spy and Mesh-Detect): core 2.0.17
+    on ESP-IDF 4.4.7
+    (https://github.com/espressif/esp-idf/blob/v4.4.7/docs/en/COPYRIGHT.rst)
+  - ESP32-C5 images up to version 2.2.3: core 3.3.12 on ESP-IDF 5.5.5
+    (https://github.com/espressif/esp-idf/blob/v5.5.5/docs/en/COPYRIGHT.rst);
+    newer ones: core 3.3.13 on ESP-IDF 5.5.6
+    (https://github.com/espressif/esp-idf/blob/v5.5.6/docs/en/COPYRIGHT.rst)
+
 The sources and build files under firmware/ are what is needed to rebuild
 those images against a modified copy of the core.
 
 The ESP32 firmware binaries also link these permissively-licensed libraries at
 build time:
-  - NimBLE-Arduino (h2zero) - Apache License, Version 2.0, with BSD-licensed
-    parts that are listed under the BSD text below. Its own notices:
+  - NimBLE-Arduino 1.4.3, and 2.5.1 in the ESP32-C5 images (h2zero) - Apache
+    License, Version 2.0, with BSD-licensed parts that are listed under the BSD
+    text below. Its own notices, as in 2.5.1 (in 1.4.3 the years end in 2020):
       Copyright 2020-2026 Ryan Powell and esp-nimble-cpp, NimBLE-Arduino
       contributors. Some parts derive from esp32-snippets, Copyright 2017
       Neil Kolban.
@@ -29,7 +37,7 @@ build time:
       This product includes software developed at The Apache Software
       Foundation (http://www.apache.org/). Portions of this software were
       developed at Runtime Inc, copyright 2015.
-  - ArduinoJson (Benoit Blanchon) - MIT License
+  - ArduinoJson 7.4.3 (Benoit Blanchon) - MIT License
 
 The image for the beacon board's nRF52840 co-processor is built on the Adafruit
 nRF52 Arduino core in Seeed's release 1.1.1
@@ -43,7 +51,9 @@ licensed under the GNU Lesser General Public License, version 2.1 or later
 Written offer: for at least three years from the day you received that image,
 we will send you, for no more than the cost of sending it, the source code of
 the core and the object files needed to relink the image with a modified core.
-Write to support@soyboi.tech.
+Write to support@soyboi.tech. You may modify that image for your own use and
+reverse engineer it to debug such modifications; for the Arm library inside it,
+Arm's own license below applies.
 
 That image also links:
   - Bluefruit52Lib (Adafruit Industries) - MIT License and BSD 3-Clause License
@@ -85,8 +95,11 @@ The version numbers above are as of December 2026.
 The web flasher (web/) redistributes the compiled ESP Web Tools bundle
 (esphome/esp-web-tools), licensed under the Apache License, Version 2.0. The
 bundle also compiles in Lit (BSD 3-Clause), Material Web (Apache-2.0),
-esptool-js (Apache-2.0), and the Improv WiFi SDK (Apache-2.0). The license
-text is retained alongside the bundle at web/vendor/esp-web-tools/LICENSE.
+esptool-js (Apache-2.0) with Espressif's flasher stubs, small programs that run
+on the chip while it is flashed (GNU General Public License, version 2 or
+later), the Improv WiFi SDK (Apache-2.0), pako (MIT, with parts of zlib), and
+atob-lite (MIT). The license texts, and where the stubs' source code is, are
+retained alongside the bundle at web/vendor/esp-web-tools/LICENSE.
 
 This project runs on Colonel Panic's OUI-Spy hardware. Earlier releases ported
 detection code from oui-spy; the signatures have since been re-sourced from public
