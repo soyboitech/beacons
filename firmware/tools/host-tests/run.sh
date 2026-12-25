@@ -26,12 +26,13 @@ if [ "${1:-}" = "--sanitize" ]; then
     san="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g -O1"
     export ASAN_OPTIONS=detect_leaks=0
 fi
-# Print acab_scanner.cpp from the line starting with $1 up to the line starting with $2, or fail.
+# Print acab_scanner.cpp (or the core file named in $3) from the line starting with $1 up to the
+# line starting with $2, or fail.
 cut_scanner() {
     awk -v from="$1" -v to="$2" 'index($0, from) == 1 { on = 1 }
         on && index($0, to) == 1 { found = 1; exit }
         on { print }
-        END { exit !found }' "${CORE}/acab_scanner.cpp"
+        END { exit !found }' "${CORE}/${3:-acab_scanner.cpp}"
 }
 for t in test_*.cpp; do
     stem="${t#test_}"; stem="${stem%.cpp}"
@@ -69,6 +70,22 @@ for t in test_*.cpp; do
         # file-private tone helpers with host PWM/GPIO spies. Do not compile a second source copy.
         src=""
         extra_flags="-DACAB_HOST_TEST"
+    elif [ "$stem" = "live_notify" ]; then
+        # The real notifyCap, serializeDetection and acabBleNotifyDetection, cut from the live
+        # source, with the real ArduinoJson: the row sizes are the whole point. The library is the
+        # copy PlatformIO fetched for the build, so build (or `pio pkg install`) once first.
+        src=""
+        aj="$(ls -d ../../.pio/libdeps/*/ArduinoJson/src 2>/dev/null | head -1 || true)"
+        if [ -z "$aj" ]; then
+            echo "!! $t: no ArduinoJson under firmware/.pio/libdeps (run pio run, or pio pkg install -e beacon-board, in firmware/)"; fail=1; continue
+        fi
+        extra_flags="-Wno-unused -I$out -I$aj"
+        if ! { cut_scanner 'static size_t notifyCap() {' '// Queue one Detection-characteristic notification' acab_ble_service.cpp &&
+               cut_scanner 'static size_t serializeDetection(' '// Drive the offline-buffer replay' acab_ble_service.cpp &&
+               cut_scanner 'void acabBleNotifyDetection(' 'void acabBleStartAdvertising() {' acab_ble_service.cpp
+             } > "$out/live_notify_cut.inc"; then
+            echo "!! $t: a marker the live-notify cut uses is gone from acab_ble_service.cpp"; fail=1; continue
+        fi
     elif [ "$stem" = "mesh_link" ]; then
         # Same shape for the mesh-detect uplink: the test includes the real mesh_link.cpp so it
         # can drive the file-private buildText and read a host UART spy. No second source copy.

@@ -90,7 +90,8 @@ int main() {
     chk("no mandatory key is also an elidable key", disjoint);
 
     // The fields a parser or a person depends on. Named explicitly so removing one from the
-    // mandatory list fails here rather than in the field.
+    // mandatory list fails here rather than in the field. "Mandatory" is per level: the rung past
+    // the ladder may still take the phone's lat/lon off a non-drone row (test_live_notify.cpp).
     const char* mustHave[] = {"t", "mac", "rssi", "c", "lat", "lon", "id", "name", "new"};
     bool allPresent = true;
     for (const char* want : mustHave) {

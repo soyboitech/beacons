@@ -240,8 +240,8 @@ static volatile uint64_t gPairWindowUntilUs = 0;
 static volatile bool     gAdvIntended = false;
 
 // Live-notify MTU accounting, reported by the rate-limited serial warnings in
-// acabBleNotifyDetection. gNotifyElided: sent after dropping optional enrichment (cid, ch, RID).
-// gNotifyOverCap: even the minimal record did not fit, a lost live sighting.
+// acabBleNotifyDetection. gNotifyElided: sent shorter than the full record (the detect_elide.h
+// ladder, then the last rung past it). gNotifyOverCap: too long even so, a lost live sighting.
 static std::atomic<uint32_t> gNotifyElided{0};
 static std::atomic<uint32_t> gNotifyOverCap{0};
 // The same for the offline-buffer REPLAY: fully trimmed records that still did not fit, reported by
@@ -2005,8 +2005,9 @@ void acabBleNotifyDetection(const AcabDetection& d, bool isNew) {
     // optional enrichment one field at a time in the documented order until it fits, instead of
     // skipping the sighting. An elided field is LOST, not deferred: StoredDet persists none of
     // the elidable fields, so replay cannot restore them. The live notify's job is the alert,
-    // not the archive, and the fields it depends on are never elidable. See detect_elide.h.
+    // not the archive. See detect_elide.h; the one step past its ladder is below.
     uint8_t used = ACAB_ELIDE_NONE;
+    const char* lastRung = nullptr;   // what the step past the ladder gave up, for the serial line
     // Levels past KIND only drop Remote ID fields, each guarded by its own truthiness test in
     // serializeDetection, so a record with none of them stops after KIND instead of rebuilding the
     // same bytes seven more times (a GPS-stamped Desert Nearby row is the common case).
@@ -2023,12 +2024,28 @@ void acabBleNotifyDetection(const AcabDetection& d, bool isNew) {
         if (len == 0) return;
     }
     if (len > notifyCap()) {
-        // Even the minimal record does not fit. Rare, not impossible: on an iPhone link (182 B)
-        // a GPS-stamped Nearby row has nothing to elide, and with a 12-byte detail the name
-        // budget is about 24 chars, so a longer BLE local name (one such device in the
-        // 2026-09-02 Santa Barbara log) lands here. That is why every Desert label is held to
-        // its pre-2.0.7 width (test_desert.cpp). A gap in the live feed must stay visible rather than
-        // becoming silence. The serial warning below carries the running count.
+        // LAST RUNG, past the ladder. Without it such a row was skipped: the board beeped and a
+        // phone on a link with 185-byte packets showed nothing (an Arlo hub, a probe for a Flock
+        // network, a drone that sends an operator ID, a nearby device with a long name).
+        // A non-drone row gives up the phone's own fix, which handleDetection stamps on it at any
+        // age; both apps put the phone's current fix first anyway. lat, lon and gage leave as ONE
+        // step, as on the replay ladder (HIST_TRIM_FIX): both apps read a coordinate with no gage
+        // as a current fix. A drone's lat/lon is the aircraft, so that row gives up the operator
+        // ID in det instead. Pinned by test_live_notify.cpp.
+        AcabDetection s = d;
+        uint8_t lvl = used;                       // a drone row stays at the level it reached
+        if (s.type == ACAB_DRONE) { s.detail[0] = 0; lastRung = "det"; }
+        else { s.lat = 0; s.lon = 0; s.gpsAgeMs = 0; lastRung = "lat/lon/gage"; lvl = ACAB_ELIDE_NONE; }
+        // Without the fix there is room again: cid, ch and k come back when they fit.
+        do len = serializeDetection(s, isNew, buf, sizeof(buf), /*hist=*/false, 0, 0, 0, 0, lvl);
+        while (len > notifyCap() && lvl++ < used);
+        if (len == 0) return;
+    }
+    if (len > notifyCap()) {
+        // Even that does not fit: a name over 33 characters beside the longest detail (Meta), or
+        // text that is mostly characters JSON has to escape (test_live_notify.cpp holds both). A
+        // gap in the live feed must stay visible rather than becoming silence. The serial warning
+        // below carries the running count.
         gNotifyOverCap++;
         static uint32_t sLastWarn = 0;
         if (millis() - sLastWarn > 5000) {
@@ -2046,7 +2063,8 @@ void acabBleNotifyDetection(const AcabDetection& d, bool isNew) {
         if (millis() - sLastElideWarn > 5000) {
             sLastElideWarn = millis();
             Serial.printf("[ACAB] live notify elided through %s to fit MTU cap %u (%u total)\n",
-                          acabElideKey((AcabElidableField)(used - 1)), (unsigned)notifyCap(),
+                          lastRung ? lastRung : acabElideKey((AcabElidableField)(used - 1)),
+                          (unsigned)notifyCap(),
                           (unsigned)gNotifyElided);
         }
     }

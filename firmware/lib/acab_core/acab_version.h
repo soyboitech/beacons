@@ -34,6 +34,8 @@
 //        already knows: each goes out once, on its next sighting, as a new:false row, so without
 //        sound or light. A camera, drone or body cam first heard while a phone connects or
 //        disconnects had its row dropped and its beep with it; its next sighting beeps now.
+//        A live row too long for a link with 185-byte packets was skipped, though the board beeped. It
+//        now gives up the phone's own fix, or a drone's operator ID, and goes out (test_live_notify.cpp).
 //        A Quest headset no longer reports as possible recording glasses through service UUID
 //        0xFEB8; Desert mode still lists it as a nearby device.
 //        A battery reading above 4300 mV is a fault, not a cell: the board reports no percent and
@@ -48,7 +50,7 @@
 //        SECURITY FIX, S3 BUILDS: closed gaps in the two-minute pairing window (peer_bond.h).
 //        No partition, fw label, OTA receiver, signing key, BLE proto, RING_FORMAT, wire-key or
 //        NVS-key change. nRF app unchanged (v3). The C5 builds move to pioarduino 55.03.313.
-//        beacon-board: RAM 78860 bytes (same as 2.3.0), flash 1038049 bytes (+552).
+//        beacon-board: RAM 78860 bytes (same as 2.3.0), flash 1038201 bytes (+704).
 // 2.3.0: battery sounds, longer uptime and Desert labels. A beacon with a battery plays a soft two-note
 //        chime when it reaches 10% and again at 5%, and at 0% a longer chime, then turns itself off
 //        (battery_cue.h has the rules; the app keeps trying to reconnect); charging it does not turn it back

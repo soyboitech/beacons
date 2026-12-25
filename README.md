@@ -246,7 +246,7 @@ good places to start:
 these checks need no board:
 
 ```bash
-firmware/tools/host-tests/run.sh                  # the detectors
+firmware/tools/host-tests/run.sh                  # the detectors (build the firmware once first)
 python3 firmware/tools/check-signature-drift.py   # what the firmware and both apps must agree on
 (cd android && ./gradlew :app:testDebugUnitTest)  # the Android app
 ```

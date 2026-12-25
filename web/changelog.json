@@ -18,6 +18,9 @@
           "text": "the beacon could stay silent about a camera, drone or body cam it first heard while your phone was connecting or disconnecting. now it alerts you."
         },
         {
+          "text": "on some phones, a detection with a long name or many details could make the beacon beep without showing up in the app. now it shows up, if needed with fewer details."
+        },
+        {
           "text": "with network cameras turned on, the beacon can now spot more eufy devices, such as doorbells, indoor cameras and the HomeBase hub, and some Hikvision, Dahua and Ezviz devices it missed before."
         },
         {

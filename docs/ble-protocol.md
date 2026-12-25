@@ -192,7 +192,7 @@ sub-threshold hint instead (`meth:3`, `c:45`, `det:"mfg 0x09C8"`).
 | `rssi` | signal strength | dBm |
 | `name` | advertised name | optional. Also the THIRD rung of the replay trim ladder, so an absent `name` on a `hist:true` row can mean the frame was too big rather than that the device advertised none |
 | `id` | RID serial / operator id; on `t:3`, the unit's serial | optional (drones), and the FINAL last-resort replay trim rung. An absent `id` on `hist:true` can therefore mean transport-bounded, not "the aircraft broadcast none". On a `t:3` `"Axon Bluetooth ID"` row (firmware after 2.2.3) it is the 9-character serial from the advert, sent only when the MAC is on no known body-cam block: several cams share one fixed private address, so the serial is the identity there. The board dedups on it and both apps key the row on it, exactly as for a drone's UAS ID. A mute or a star of a row that carries `id` goes by that id as well (the id key, see `ignore`). On a known block the MAC is the identity and `id` stays absent |
-| `det` | detail (raven fw, ssid, drone op-id…) | optional. On `t:3` it names the source, which is how the app tells the six body-cam signals apart: `"BWC DEVICE"` (Axon service-data payload, conf 90, MAC-independent), `"Axon Bluetooth ID"` (2.2.2+: Axon's SIG service UUID `0xFE6B` as service data or company ID `0x034D` with a serial-shaped payload, conf 75, MAC-independent, BLE only; an app that predates the string shows the generic body-cam fallback), `"Axon OUI"` (conf 75 BLE / 65 from the Wi-Fi management-frame path, `s:1`), `"Utility BodyWorn"` (name 85 / OUI 70 on BLE, 65 on Wi-Fi), `"Motorola Solutions OUI"` (broad proxy, conf 45), `"WatchGuard Video OUI"` (2.1.0+, the same proxy and toggle on WatchGuard Video's block `00:1D:96`, conf 45; an app that predates the string shows the generic body-cam fallback). **Live-notify only**, same limit as `cid`: the offline buffer's fixed 64-byte record stores no detail, so a replay frame never carries `det` - an absent `det` on a `hist:true` row means "not stored", never "no detail existed" |
+| `det` | detail (raven fw, ssid, drone op-id…) | optional. On `t:3` it names the source, which is how the app tells the six body-cam signals apart: `"BWC DEVICE"` (Axon service-data payload, conf 90, MAC-independent), `"Axon Bluetooth ID"` (2.2.2+: Axon's SIG service UUID `0xFE6B` as service data or company ID `0x034D` with a serial-shaped payload, conf 75, MAC-independent, BLE only; an app that predates the string shows the generic body-cam fallback), `"Axon OUI"` (conf 75 BLE / 65 from the Wi-Fi management-frame path, `s:1`), `"Utility BodyWorn"` (name 85 / OUI 70 on BLE, 65 on Wi-Fi), `"Motorola Solutions OUI"` (broad proxy, conf 45), `"WatchGuard Video OUI"` (2.1.0+, the same proxy and toggle on WatchGuard Video's block `00:1D:96`, conf 45; an app that predates the string shows the generic body-cam fallback). **Live-notify only**, same limit as `cid`: the offline buffer's fixed 64-byte record stores no detail, so a replay frame never carries `det` - an absent `det` on a `hist:true` row means "not stored", never "no detail existed". From firmware 2.3.1 a live `t:4` row too long for the link drops `det` (the operator ID) as its last step, see below |
 | `cid` | BLE manufacturer company ID (Bluetooth SIG assigned #, integer) | optional; BLE only, present when the advert carried manufacturer-specific data. The field the glasses/tracker detectors key on; the app surfaces it in the detail screen + CSV so a miss is diagnosable. **Live-notify only, and first field elided** on a tight-MTU link (it is diagnostics, not alert content, see `detect_elide.h`). Replay frames NEVER carry it: the offline buffer's fixed 64-byte record does not store the company ID, so an elided `cid` is lost, not deferred - do not wait for a drain to recover it |
 | `ch` | WiFi channel the frame arrived on (integer) | optional; present, from firmware 2.2.0, on every live WiFi-received row on every build (a Remote ID drone heard over Wi-Fi, `s:2`, included), absent on BLE-received rows. `1`-`14` = 2.4 GHz, `36`-`165` = 5 GHz; only the beacon-c5 build hears 5 GHz, so the S3 builds send `1`-`13`. It is the channel the board was listening on (IDF `rx_ctrl.channel`), not one read from the frame: on 2.4 GHz a transmitter a few channels away is also heard, so the band is exact but the number can be off by a few. **Live-notify only, and the second field elided** on a tight-MTU link, after `cid` (BLE-only `cid` and WiFi-only `ch` never share a record, so on a WiFi row `ch` is in effect the first to go). Replay frames NEVER carry it: the offline buffer's fixed 64-byte record has no byte for the channel, so a replayed record's channel is `0` and `ch` is never emitted on a `hist:true` row |
 | `k` | what a Desert row likely is (integer, `AcabDesertKind` in `detection.h`) | optional; firmware 2.3.0+, `t:7` rows only, and absent when the board recognised nothing. Read from bytes only the board sees: `1` Tesla (its iBeacon UUID), `2` AirPods or Beats, `3` another Apple device, `4` Find My and nothing else, `5` an iBeacon that is not a Tesla, `6` Android (Google service `0xFEF3`), `7` Windows PC, `8` watch (its own GAP appearance), `9` Wi-Fi network, `10` Wi-Fi client looking for a network. On `10` the `name` is the network it WANTS, not what it is. iPhone, iPad, Mac and Apple Watch all read `3`: nothing in the advert separates them. Numbers are never reused; treat an unknown one as absent. **Live-notify only, and the third field elided** on a tight-MTU link, after `cid` and `ch` (on `10` the `name` goes and `k` stays), so a later row from the same address can lack it: keep the last one heard. Labels that need only the name or `cid` live in the apps (`DesertLabel.swift` / `DesertLabel.kt`) |
@@ -201,8 +201,9 @@ broadcast position; everything else = the DETECTOR's GPS. Consumers must branch 
 Exporting it as a device position on a non-drone row, or as an observer position on a drone
 row, are both wrong and both have shipped as bugs. Also the position rung of the replay trim ladder,
 which sheds the pair together with `gage`, so an absent position on a `hist:true` row can mean the
-frame was too big rather than that the board had no fix. |
-| `gage` | age (s) of the GPS fix behind `lat`,`lon` | optional. The board emits it whenever it recorded a nonzero fix age in **milliseconds**, so on a non-drone row it is present nearly always, LIVE rows included - it is not a marker for offline or Desert rows, and the live stamp is taken at any age. The value truncates to whole seconds, so a sub-second fix emits `gage: 0`. Absent means either the position is the device's own (a drone's broadcast coordinates) or the board recorded no age beside it at all - on a replay row, an age that was under a second when it was stored. On a `hist:true` row `gage` is shed by the position rung of the replay trim ladder, the same rung that sheds `lat`/`lon`, so a replayed coordinate always arrives with its age: the two never come apart |
+frame was too big rather than that the board had no fix. From firmware 2.3.1 a live non-drone row
+too long for the link sheds the same three keys as its last step (below). |
+| `gage` | age (s) of the GPS fix behind `lat`,`lon` | optional. The board emits it whenever it recorded a nonzero fix age in **milliseconds**, so on a non-drone row it is present nearly always, LIVE rows included - it is not a marker for offline or Desert rows, and the live stamp is taken at any age. The value truncates to whole seconds, so a sub-second fix emits `gage: 0`. Absent means either the position is the device's own (a drone's broadcast coordinates) or the board recorded no age beside it at all - on a replay row, an age that was under a second when it was stored. On a `hist:true` row `gage` is shed by the position rung of the replay trim ladder, the same rung that sheds `lat`/`lon`, so a replayed coordinate always arrives with its age: the two never come apart. The last step of a live row (below) drops the three together too |
 | `plat`,`plon` | drone operator location | optional |
 | `alt` | altitude (m MSL) | optional (drones) |
 | `spd` | horizontal speed (m/s) | optional (drones), int |
@@ -225,10 +226,13 @@ least-meaningful-first rather than dropping the sighting. The order is the contr
 Each level suppresses that field and every field before it, so `plat`/`plon` go LAST: a missing
 operator position on a drone row can mean the board squeezed it out, and reading it as "the
 aircraft broadcast no operator location" is a wrong conclusion about where a pilot is standing.
-On a **live** notify nothing outside that ladder is elided: every other key in the table is
-emitted whenever the board has it, `alt` included. An elided field is lost, not deferred: the
-offline buffer's fixed 64-byte record stores none of them, so a replay cannot restore what the
-live notify gave up.
+On a **live** notify every key outside that ladder is emitted whenever the board has it, `alt`
+included, with one last step from firmware 2.3.1 for a row that still does not fit. A non-drone row
+gives up `lat`, `lon` and `gage` together (the phone's own fix; both apps put their current one
+first) and gets `cid`, `ch` and `k` back if they fit now. A drone row keeps the aircraft's position
+and gives up `det`, the operator ID. Older firmware skipped such a row: the board beeped and the app
+got nothing. An elided field is lost, not deferred: the offline buffer's fixed 64-byte record stores
+neither `det` nor anything on the ladder, so a replay cannot restore what the live notify gave up.
 
 **A replayed record sheds a DIFFERENT set of keys, on a second ladder.** A `hist:true` frame
 carries none of the elidable RID fields above (the buffer never stored them), so when it still
@@ -710,13 +714,13 @@ via dedup).
 
 ### Replay trim ladder
 
-A replay frame that will not fit the peer is **degraded, not dropped**. This is the opposite
-trade from the live path and for a sharper reason: a live sighting that does not fit is one
-missed alert from a device that is usually still transmitting, while a replay record that does
-not fit may be the only retained evidence. The record layer therefore peeks without advancing;
-the BLE layer commits that exact `seq` only after NimBLE's host queue accepts a fitting notify.
-An MTU, serialization, queue, clear, or disconnect race can cause a duplicate on re-sync, but
-cannot advance past a frame the stack rejected.
+A replay frame that will not fit the peer is **degraded, not dropped**. A live row is shortened
+too, but one that is still too long after its last step is skipped: a live sighting that does
+not fit is one missed alert from a device that is usually still transmitting, while a replay
+record that does not fit may be the only retained evidence. The record layer therefore peeks
+without advancing; the BLE layer commits that exact `seq` only after NimBLE's host queue accepts
+a fitting notify. An MTU, serialization, queue, clear, or disconnect race can cause a duplicate
+on re-sync, but cannot advance past a frame the stack rejected.
 
 The board builds the full frame first. Only if it exceeds the peer's notify capacity does it
 rebuild down this ladder, one step at a time, stopping the moment the frame fits:
@@ -1113,7 +1117,7 @@ Permitted phrasing either way:
 
 - no live notify dropped at a full sink queue: the device's `new` edge re-arms for its next
   sighting, but a one-time advert never does
-- no live record over the notify cap even fully elided
+- no live record over the notify cap even after its last step
 - radio health for the relevant radio (below)
 - co-processor liveness sampled healthy throughout, on a dual-radio board
 
@@ -1224,8 +1228,8 @@ minus `end.n` shortfall is the only signal an app has - it says how many, never 
 
 | outcome | firmware count | visible on | evidence impact |
 |---|---|---|---|
-| live record fit only after shedding optional RID fields (`detect_elide.h`); also a non-drone row that shed only `cid` (BLE), `ch` (Wi-Fi) or `k` (Desert) | `gNotifyElided` | rate-limited USB serial warning | the alert went out, SHORT. Absent drone fields are "not sent", not "not broadcast"; a live row can lose `cid`, `ch` or `k` the same way |
-| live record over the notify cap even fully elided | `gNotifyOverCap` | rate-limited USB serial warning | live observation lost |
+| live record fit only after shedding optional RID fields (`detect_elide.h`); also a non-drone row that shed only `cid` (BLE), `ch` (Wi-Fi) or `k` (Desert), and from firmware 2.3.1 a row that took the last step (`lat`+`lon`+`gage`, or a drone's `det`) | `gNotifyElided` | rate-limited USB serial warning | the alert went out, SHORT. Absent drone fields are "not sent", not "not broadcast"; a live row can lose `cid`, `ch`, `k` or the phone's own fix the same way |
+| live record over the notify cap even after its last step | `gNotifyOverCap` | rate-limited USB serial warning | live observation lost |
 | replay record over the cap even at the fixed 159-byte core | `gDrainOverCap` | rate-limited USB serial warning | drain attempt blocked; the row was **not committed** and remains retryable. Indicates a sub-159-byte peer cap or schema/budget regression, not permanent loss |
 | replay record fit only after the *Replay trim ladder* shed keys | none | nowhere | the record went out, SHORT. Read an absent key as withheld, not as absent from the buffer |
 | deliver-only item refused by a full sink queue | `gSinkDropFirehose` / `gSinkDropSignature` in `acab_scanner.cpp` (`acabScannerSinkDropsFirehose` / `acabScannerSinkDropsSignature`) | the dual-radio beacon board's 5 s serial `[diag]` line, as `sinkdrop=<firehose>/<signature>`; OUI-Spy, beacon-c5 and Mesh-Detect print neither | the scanner re-arms the device's `new` edge, so its next sighting goes out as new; a one-time advert never does |

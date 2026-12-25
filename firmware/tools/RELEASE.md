@@ -1,6 +1,8 @@
 # Firmware release gate
 
 `release.sh` builds, stages, and verifies a release. It does not commit, tag, push, or publish.
+On a fresh checkout run `pio run -e beacon-board` in `firmware/` once before it: the host tests run
+ahead of the release builds, and `test_live_notify.cpp` needs the ArduinoJson a build downloads.
 
 For a beacon release, rev-A and rev-B are separate products at the artifact boundary:
 
