@@ -5278,7 +5278,13 @@ final class BLEManager: NSObject, ObservableObject {
             let evict = storeEvictionVictims(
                 rows: Array(sorted.reversed()), overflow: sorted.count - liveFeedCap, now: lastPublish,
                 id: { $0.id }, isAmbient: { $0.type == .nearbyDevice },
-                isWatched: { $0.isListed(in: watchedMacs) },
+                // A record without a clock counts as watched here, so another row goes instead: it has no
+                // place before resolveBracketedHistory gives it one at the end of its drain, and the
+                // board does not send it again. Without a boot number it never gets one: not kept.
+                isWatched: { d in
+                    d.isListed(in: watchedMacs)
+                        || self.histBasis[d.id].map { $0.basis == .unknown && $0.boot != nil } ?? false
+                },
                 // Only a first-seen stamp that is a clock reading counts toward a flood. A bracketed
                 // or unknown replay row is re-keyed near the sync time by resolveBracketedHistory,
                 // so counting it would let a large offline replay evict itself. Android keeps those
