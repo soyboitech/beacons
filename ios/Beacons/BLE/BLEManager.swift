@@ -2556,9 +2556,9 @@ final class BLEManager: NSObject, ObservableObject {
     var combinedCtx: CombinedUpdateContext?
     /// Drives the elapsed clock and polls the two sub-engines while the combined flow runs.
     var combinedTimer: Timer?
+    /// Keeps the device awake while any of the three update states runs (set up in init).
+    private var updateAwake: AnyCancellable?
     #if targetEnvironment(macCatalyst)
-    /// Holds this Mac awake while any of the three update states runs (set up in init).
-    private var macUpdateAwake: AnyCancellable?
     /// The number last put on the Dock (macUpdateDockBadge). Nil until init sends one, which
     /// replaces whatever a run that never reached willTerminate left there.
     private var macDockBadgeSent: Int?
@@ -3100,18 +3100,22 @@ final class BLEManager: NSObject, ObservableObject {
         @unknown default:
             connectionState = .unknown
         }
-        #if targetEnvironment(macCatalyst)
-        // A Mac that idles to sleep drops the link mid-update. While any update runs, hold off
-        // idle sleep of the Mac and its display, and App Nap while the window is hidden or
-        // minimized. Closing the lid still sleeps it: the update card says to keep the lid open.
+        // An update takes minutes, and nobody touches the device meanwhile. While any runs, hold off
+        // the auto-lock of an iPhone or iPad (the update card says not to lock it). A Mac that idles
+        // to sleep drops the link mid-update: hold off idle sleep of the Mac and its display, and App
+        // Nap while the window is hidden or minimized. Closing the lid still sleeps it: the card says
+        // to keep the lid open. TWIN: Android's update card, keepScreenOn.
         // @Published sends before the property changes, so read the values handed in.
+        #if targetEnvironment(macCatalyst)
         var activity: NSObjectProtocol?
-        macUpdateAwake = Publishers.CombineLatest3($otaState, $nrfDfuState, $combinedState)
+        #endif
+        updateAwake = Publishers.CombineLatest3($otaState, $nrfDfuState, $combinedState)
             .map { (ota: OTAState, nrf: NrfDfuState, combined: CombinedUpdatePhase) in
                 ota.isRunning || nrf.isRunning || combined.isRunning
             }
             .removeDuplicates()
             .sink { (running: Bool) in
+                #if targetEnvironment(macCatalyst)
                 if running, activity == nil {
                     activity = ProcessInfo.processInfo.beginActivity(
                         options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Beacon firmware update")
@@ -3119,7 +3123,11 @@ final class BLEManager: NSObject, ObservableObject {
                     ProcessInfo.processInfo.endActivity(held)
                     activity = nil
                 }
+                #else
+                ScreenHold.update.set(running)
+                #endif
             }
+        #if targetEnvironment(macCatalyst)
         macUpdateDockBadge()
         // Sent again once notifications may have been allowed: on each activation (System
         // Settings) and when the app's own prompt is allowed. The memo would otherwise hold back

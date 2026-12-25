@@ -327,4 +327,18 @@ final class OtaVersionGateTests: XCTestCase {
         XCTAssertEqual(shown.map(\.version), (6...15).reversed().map { "2.0.\($0)" })
         XCTAssertTrue(shown.allSatisfy { $0.notes.count == 12 && $0.notes.allSatisfy { $0.text.count == 300 } })
     }
+
+    /// FAILS if an iPhone may lock itself while an update runs, if the end of an update releases the
+    /// finder's hold too, or if the phone stays awake once both are released.
+    func testTheDeviceStaysAwakeWhileAnUpdateRuns() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.isMacCatalystApp, "a Mac holds a process activity instead")
+        let ble = BLEManager(defaults: isolatedDefaults())
+        ble.combinedState = .verifying
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        ScreenHold.finder.set(true)
+        ble.combinedState = .failed(reason: "")
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled, "the finder is still open")
+        ScreenHold.finder.set(false)
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    }
 }
