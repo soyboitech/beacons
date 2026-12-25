@@ -37,8 +37,8 @@ internal object BoardPresence {
 
     /** The board whose associate dialog this process has shown. Kept here, not in MainActivity: a
      *  rotation under the open dialog makes a new activity, which must not ask again and is the one
-     *  that gets the answer. Never cleared, so a dialog closed without an answer comes back with the
-     *  next start of the app. */
+     *  that gets the answer. Cleared only with the pairing (forgetDeclined), so a dialog closed
+     *  without an answer comes back with the next start of the app. */
     var asked: String? = null
 
     fun supported(context: Context): Boolean =
@@ -58,7 +58,7 @@ internal object BoardPresence {
         }
     }.getOrDefault(false)
 
-    /** The user turned the system dialog down for this board: never ask again for it. */
+    /** The user turned the system dialog down for this board: no more asking while it stays paired. */
     fun declined(context: Context, address: String): Boolean =
         prefs(context).getStringSet(KEY_DECLINED, emptySet()).orEmpty()
             .any { it.equals(address, ignoreCase = true) }
@@ -67,6 +67,16 @@ internal object BoardPresence {
         val set = prefs(context).getStringSet(KEY_DECLINED, emptySet()).orEmpty().toMutableSet()
         set += address.uppercase()
         prefs(context).edit().putStringSet(KEY_DECLINED, set).apply()
+    }
+
+    /** The user removed this board in the phone's Bluetooth settings, or has just paired it anew, so
+     *  Android's dialog may be offered for it again: the only way to take a "no" back. Both callers
+     *  are needed. The app looks for a missing pairing only while open and only for the last board,
+     *  and it does not see a pairing made in Android's settings. Main thread, like [asked]. */
+    fun forgetDeclined(context: Context, address: String) {
+        if (asked.equals(address, ignoreCase = true)) asked = null
+        val set = prefs(context).getStringSet(KEY_DECLINED, emptySet()).orEmpty()
+        prefs(context).edit().putStringSet(KEY_DECLINED, withoutAddress(set, address)).apply()
     }
 
     /** Idempotent. Throws inside runCatching when [address] is not associated. */
@@ -122,6 +132,10 @@ internal object BoardPresence {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
+
+/** [stored] without [address], however either is cased. */
+internal fun withoutAddress(stored: Set<String>, address: String): Set<String> =
+    stored.filterNot { it.equals(address, ignoreCase = true) }.toSet()
 
 /** Whether the associate dialog's result is the user's own "no". Android 13 and later have a code for
  *  it, and other codes for a dialog that closed without an answer (Back, say). On Android 12 every way

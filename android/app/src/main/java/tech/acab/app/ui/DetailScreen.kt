@@ -2292,12 +2292,13 @@ internal fun clockAndAgo(ms: Long?, ago: String, nowMs: Long): String =
 /** A real row's Last seen. A time from the board's buffer is a REAL ms value, so without the "~" it
  *  reads as if the phone had watched the clock ([lastSeenIsDerived]). It gets no "4m ago" either,
  *  which would claim a precision it doesn't have. A stamp at or below HIST_PSEUDO_BASE is an
- *  ordering key, not a time. TWIN: iOS DetectionDetailView.timeRow. */
+ *  ordering key, not a time, so the range speaks, as in [logRowTime]. TWIN: iOS
+ *  DetectionDetailView.timeRow. */
 internal fun lastSeenText(ms: Long?, offline: Boolean, firstSeen: TimeBasis, nowMs: Long): String {
     val measured = clockAndAgo(ms, relativeAgo(ms, nowMs), nowMs)
     return when {
         ms == null -> measured
-        ms <= AcabBleManager.HIST_PSEUDO_BASE -> APPROX_TIME
+        ms <= AcabBleManager.HIST_PSEUDO_BASE -> firstSeen.takeIf { offline }?.primaryText() ?: APPROX_TIME
         lastSeenIsDerived(ms, offline, firstSeen) -> "~${instantText(ms, nowMs)} · reconstructed"
         else -> measured
     }

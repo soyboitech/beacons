@@ -4574,6 +4574,54 @@ SHARED_SHAPES = (
               ("no infinite transition restarts it", r"rememberInfiniteTransition\(", 0))),
         ),
     },
+    {
+        "what": "a Log row's time, the word above it and its place all speak of last seen",
+        "why": "the row prints when the device was LAST seen, so the word above it (RECON, RANGE, NO"
+               " TIME) has to come from that time's basis: a device heard live since its replay is no"
+               " longer reconstructed. The unit tests drive the helpers, not these call lines",
+        "sides": (
+            ("iOS Log row", IOS_DETECTIONS_VIEW, None,
+             (("the basis is the printed stamp's", r": ble\.timeBasis\(for: d\.id, stamp: stamp\)"),
+              ("a paused row's is the frozen last-seen one",
+               r"\? \(frozenExport\?\.lastSeenBasis\(for: d\.id\) \?\? \.unknown\)"),
+              ("a sample row says now, a list paused before the tour does not",
+               r'ble\.demoMode && !paused \? "last seen now" : logRowTime\(stamp, basis: basis\)'),
+              ("every row gets that basis and that time",
+               r"\bDetectionRow\(detection: d, timeBasis: basis, isMuted: ble\.isIgnored\(d\), time: time\)", 3),
+              ("and no row is missing from that count", r"\bDetectionRow\(", 3))),
+            ("iOS row", IOS_DETECTION_ROW, None,
+             (("an estimate is spoken as about",
+               r'\.accessibilityLabel\(time\.replacingOccurrences\(of: "~", with: "about "\)\)'),)),
+            # Two of the three: the Mac's own list is outside what iphone_source reads.
+            ("iOS Map lists", IOS_MAP_TAB, None,
+             (("every list passes the last-seen basis",
+               r"\bDetectionRow\(detection: d, timeBasis: ble\.timeBasis\(for: d\.id,"
+               r" stamp: ble\.lastSeenDate\(for: d\.id\)\)\)", 2),
+              ("and no list is missing from that count", r"\bDetectionRow\(", 2))),
+            ("Android Log row", AND_LOG_SCREEN, None,
+             (("the word's basis is the printed stamp's",
+               r"logRowOverline\(d\.offline, muted, logRowTimeBasis\(stampMs, d\.offline, timeBasis\)\)"),
+              ("a sample row says now",
+               r'if \(demo\) "last seen now" else logRowTime\(stampMs, d\.offline, timeBasis\)'),
+              ("but not a list paused before the tour, wide or narrow", r"\bdemo = demo && !paused,", 2),
+              ("an estimate is spoken as about",
+               r'contentDescription = time\.replace\("~", "about "\)'))),
+            ("Android load", AND_BLE_MANAGER, None,
+             (("reloaded rows stand at their last sighting", r"\.sortedBy\(::reloadSortKey\)"),)),
+        ),
+    },
+    {
+        "what": "Android's stored \"Don't allow\" ends with the pairing (forgotten, or paired anew)",
+        "why": "nothing else in the app takes that answer back. Each call covers a way the other one"
+               " misses, and the unit tests reach neither",
+        "sides": (
+            ("forgotten", AND_BLE_MANAGER, r"private fun forgetRememberedBoard\((.*?)\n    \}",
+             (("the forgotten board's answer goes",
+               r"BoardPresence\.forgetDeclined\(context, expected\.address\)"),)),
+            ("paired anew", AND_BLE_MANAGER, r"BluetoothDevice\.BOND_BONDED -> \{(.*?)\n                \}",
+             (("the new pairing starts without one", r"BoardPresence\.forgetDeclined\(context, devAddress\)"),)),
+        ),
+    },
     # The 2026-09-26 UI review batch (decisions R19): the two places a category name is drawn
     # beside other lowercase-first rows now read DeviceType.inlineLabel (whose arms
     # check_inline_labels pins byte for byte), never `label`, which mixes Title Case ("ALPR

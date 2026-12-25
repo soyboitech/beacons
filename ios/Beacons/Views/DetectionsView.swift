@@ -1501,11 +1501,14 @@ struct DetectionsView: View {
     private func row(_ d: Detection) -> some View {
         // Resolved once per row: the log is where a buffered record is most likely to be read as
         // a plain timestamp, so the caveat has to travel with it (DetectionRow's provenance
-        // overline). This is the FIRST-seen basis; the time sections use the last-seen one.
-        let basis = paused ? (frozenExport?.basis(for: d.id) ?? .unknown) : ble.timeBasis(for: d.id)
+        // overline). It is the LAST-seen basis, for the time the row prints: a device heard live
+        // since its replay has an exact one, and only its details still show the replayed first-seen.
         let stamp = lensMemo.stamps[d.id]
-        let time = logRowTime(stamp, basis: paused ? (frozenExport?.lastSeenBasis(for: d.id) ?? .unknown)
-                                                   : ble.timeBasis(for: d.id, stamp: stamp))
+        let basis = paused ? (frozenExport?.lastSeenBasis(for: d.id) ?? .unknown)
+                           : ble.timeBasis(for: d.id, stamp: stamp)
+        // Sample rows are stamped once, so they say "now", as their details do (dossierLastSeenValue).
+        // A list paused before the tour still holds the real rows.
+        let time = ble.demoMode && !paused ? "last seen now" : logRowTime(stamp, basis: basis)
         if selecting {
             let selected = selection.contains(d.id)
             Button { toggle(d) } label: {

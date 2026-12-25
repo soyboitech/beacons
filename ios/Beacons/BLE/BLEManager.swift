@@ -2558,9 +2558,9 @@ final class BLEManager: NSObject, ObservableObject {
     var combinedCtx: CombinedUpdateContext?
     /// Drives the elapsed clock and polls the two sub-engines while the combined flow runs.
     var combinedTimer: Timer?
+    /// Keeps the device awake while any of the three update states runs (set up in init).
+    private var updateAwake: AnyCancellable?
     #if targetEnvironment(macCatalyst)
-    /// Holds this Mac awake while any of the three update states runs (set up in init).
-    private var macUpdateAwake: AnyCancellable?
     /// The number last put on the Dock (macUpdateDockBadge). Nil until init sends one, which
     /// replaces whatever a run that never reached willTerminate left there.
     private var macDockBadgeSent: Int?
@@ -3133,18 +3133,22 @@ final class BLEManager: NSObject, ObservableObject {
         @unknown default:
             connectionState = .unknown
         }
-        #if targetEnvironment(macCatalyst)
-        // A Mac that idles to sleep drops the link mid-update. While any update runs, hold off
-        // idle sleep of the Mac and its display, and App Nap while the window is hidden or
-        // minimized. Closing the lid still sleeps it: the update card says to keep the lid open.
+        // An update takes minutes, and nobody touches the device meanwhile. While any runs, hold off
+        // the auto-lock of an iPhone or iPad (the update card says not to lock it). A Mac that idles
+        // to sleep drops the link mid-update: hold off idle sleep of the Mac and its display, and App
+        // Nap while the window is hidden or minimized. Closing the lid still sleeps it: the card says
+        // to keep the lid open. TWIN: Android's update card, keepScreenOn.
         // @Published sends before the property changes, so read the values handed in.
+        #if targetEnvironment(macCatalyst)
         var activity: NSObjectProtocol?
-        macUpdateAwake = Publishers.CombineLatest3($otaState, $nrfDfuState, $combinedState)
+        #endif
+        updateAwake = Publishers.CombineLatest3($otaState, $nrfDfuState, $combinedState)
             .map { (ota: OTAState, nrf: NrfDfuState, combined: CombinedUpdatePhase) in
                 ota.isRunning || nrf.isRunning || combined.isRunning
             }
             .removeDuplicates()
             .sink { (running: Bool) in
+                #if targetEnvironment(macCatalyst)
                 if running, activity == nil {
                     activity = ProcessInfo.processInfo.beginActivity(
                         options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Beacon firmware update")
@@ -3152,7 +3156,11 @@ final class BLEManager: NSObject, ObservableObject {
                     ProcessInfo.processInfo.endActivity(held)
                     activity = nil
                 }
+                #else
+                ScreenHold.update.set(running)
+                #endif
             }
+        #if targetEnvironment(macCatalyst)
         macUpdateDockBadge()
         // Sent again once notifications may have been allowed: on each activation (System
         // Settings) and when the app's own prompt is allowed. The memo would otherwise hold back
@@ -5315,7 +5323,13 @@ final class BLEManager: NSObject, ObservableObject {
             let evict = storeEvictionVictims(
                 rows: Array(sorted.reversed()), overflow: sorted.count - liveFeedCap, now: lastPublish,
                 id: { $0.id }, isAmbient: { $0.type == .nearbyDevice },
-                isWatched: { $0.isListed(in: watchedMacs) },
+                // A record without a clock counts as watched here, so another row goes instead: it has no
+                // place before resolveBracketedHistory gives it one at the end of its drain, and the
+                // board does not send it again. Without a boot number it never gets one: not kept.
+                isWatched: { d in
+                    d.isListed(in: watchedMacs)
+                        || self.histBasis[d.id].map { $0.basis == .unknown && $0.boot != nil } ?? false
+                },
                 // Only a first-seen stamp that is a clock reading counts toward a flood. A bracketed
                 // or unknown replay row is re-keyed near the sync time by resolveBracketedHistory,
                 // so counting it would let a large offline replay evict itself. Android keeps those
@@ -5556,18 +5570,14 @@ final class BLEManager: NSObject, ObservableObject {
         var detections: [Detection] { rows.map(\.d) }
         var ids: Set<String> { Set(rows.map { $0.d.id }) }
 
-        func basis(for id: String) -> TimeBasis? {
-            rowByID[id]?.basis
-        }
-
         /// The frozen last-seen stamp, for the paused Log. TWIN: Android
         /// DetectionExportSnapshot.lastSeenMsById.
         func lastSeen(for id: String) -> Date? {
             rowByID[id]?.lastSeen
         }
 
-        /// The basis of the frozen last-seen stamp (not `basis(for:)`, which is the first-seen
-        /// one), for the paused Log's "earlier today" rule.
+        /// The basis of the frozen last-seen stamp (not the row's `basis`, which is the first-seen
+        /// one), for the paused Log's rows and its "earlier today" rule.
         func lastSeenBasis(for id: String) -> TimeBasis? {
             rowByID[id]?.lastSeenBasis
         }
@@ -8136,8 +8146,7 @@ final class BLEManager: NSObject, ObservableObject {
         return h.basis
     }
 
-    /// The basis on the row's first-sighting stamp, which is the one the log and the export
-    /// lead with.
+    /// The basis on the row's first-sighting stamp, which is the one the export leads with.
     func timeBasis(for id: String) -> TimeBasis { timeBasis(for: id, stamp: firstSeenAt[id]) }
 
     /// A row heard live that the replay of a later sighting, dated by a clock, then refiled
@@ -8993,7 +9002,9 @@ extension BLEManager: CBCentralManagerDelegate {
             }
             connectionState = (central.state == .poweredOn) ? .idle : .unknown
         }
-        writeWidgetSummary(force: true)   // home widget goes to "not connected" until the reconnect handshake completes
+        // Home widget goes to "not connected" until the reconnect handshake completes. A reconnect
+        // that failed on the way changed nothing there, and iOS allows only so many forced reloads a day.
+        writeWidgetSummary(force: wasReady || connectionState != .connecting)
         stopLocationIfIdle()   // no-op while Drive mode is on: a dropout must not cost us the residency
     }
 }

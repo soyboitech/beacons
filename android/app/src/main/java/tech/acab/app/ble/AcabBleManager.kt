@@ -603,8 +603,8 @@ internal const val STORE_FLOOD_COHORT_ROWS = 500
  * Which rows leave the detection store when it is [overflow] rows over its cap. [rows] is the
  * whole store in the order the call site ages it, oldest first: by last filing here within a
  * session (file() re-adds a row at the tail every time it files one, and a replay files at replay
- * time; rows reloaded at launch come back in their persisted sort-key order, first-seen for live
- * rows), by lastSeen on iOS.
+ * time; rows reloaded at launch come back by their last sighting, see reloadSortKey), by lastSeen on
+ * iOS.
  *
  * THE ATTACK THIS SHAPES (security review 2026-09-29). Rows are keyed type:mac, so a transmitter
  * that fakes default-on signatures (Flock names, Axon OUIs, Remote ID serials) from fresh addresses
@@ -1443,11 +1443,11 @@ internal fun frozenNewIdSet(
 internal fun liveSeenWatermark(stamps: List<Long>, nowMs: Long): Long =
     minOf(stamps.filter { it > AcabBleManager.HIST_PSEUDO_BASE }.maxOrNull() ?: nowMs, nowMs)
 
-/** What the app knows about a buffered row's time: how the stamp was arrived at, and the key
- *  the log orders it by. The two are deliberately separate. A bracketed or unbounded record
- *  carries the seq-derived pseudo stamp, which sits near 2001, so sorting on the stamp buries
- *  every one of them under the real history they actually belong beside. The sort key is an
- *  ordering device only and is never printed. */
+/** What the app knows about a buffered row's time: how the stamp was arrived at, and the key that
+ *  places a row without a clock time in the reloaded log. The two are deliberately separate. A
+ *  bracketed or unbounded record carries the seq-derived pseudo stamp, which sits near 2001, so
+ *  sorting on the stamp buries every one of them under the real history they actually belong
+ *  beside. The sort key is an ordering device only and is never printed. */
 internal class HistTime(val basis: TimeBasis, val sortKey: Long)
 
 /** One unanchored record held back until the drain closes and the boot bounds are known. */
@@ -1457,6 +1457,14 @@ private class PendingBracket(val id: String, val boot: Long, val ms: Long, val s
  *  existed. Never earlier than [firstSeen], whatever the file says. */
 internal fun storedLastSeen(o: JSONObject, firstSeen: Long): Long =
     o.optLong("_ls", firstSeen).coerceAtLeast(firstSeen)
+
+/** Where a stored row goes in the reloaded log: at its last sighting. A row the board could not
+ *  date holds the seq pseudo-stamp there, which sits near 2001 and would bury it under the whole
+ *  real log, so it goes by "_sk": its place inside its bracket, or still the bottom while nothing
+ *  bounds it. One written before that key existed goes by its first-seen. */
+internal fun reloadSortKey(o: JSONObject): Long =
+    storedLastSeen(o, o.optLong("_fs", 0L)).takeIf { it > AcabBleManager.HIST_PSEUDO_BASE }
+        ?: o.optLong("_sk", o.optLong("_fs", 0L))
 
 /** One lock-consistent row captured for the sealed detection-store write. Closest-approach
  * coordinate and RSSI are one pair: persisting either alone can move the pin on a weaker sample
@@ -4062,6 +4070,7 @@ class AcabBleManager(private val context: Context) {
     /** Drop [expected] from memory and prefs, unless a newer READY already replaced it. */
     private fun forgetRememberedBoard(expected: RememberedBoard) = synchronized(rememberedBoardLock) {
         if (rememberedBoard != expected) return@synchronized
+        BoardPresence.forgetDeclined(context, expected.address)
         rememberedBoard = null
         prefs.edit()
             .remove(PREF_REMEMBERED_BOARD_ADDRESS)
@@ -4724,6 +4733,7 @@ class AcabBleManager(private val context: Context) {
                             platformStateIsBonded = platformBonded,
                         )) return
                     handledBondedGeneration = attemptGeneration
+                    BoardPresence.forgetDeclined(context, devAddress)
                     // The OS bond is complete. Retire its deadline immediately and give the fresh
                     // encrypted reconnect plus service/CCCD readiness chain its own bounded window.
                     bondTimeoutJob?.cancel()
@@ -6804,8 +6814,8 @@ class AcabBleManager(private val context: Context) {
         // an airport-density Desert firehose nor a flood of faked signatures can push older
         // evidence out of the store. The store is insertion-ordered and file() re-adds its row at
         // the tail above, so within a session store.values is least recently FILED first (a replay
-        // files at replay time; rows reloaded at launch keep their persisted sort-key order; iOS
-        // ages by lastSeen instead, see storeEvictionVictims).
+        // files at replay time; rows reloaded at launch go by their last sighting, reloadSortKey; iOS
+        // ages by lastSeen throughout, see storeEvictionVictims).
         if (store.size > STORE_CAP) {
             val watched = managedListIndexes.watchedMacs
             val victims = storeEvictionVictims(
@@ -9837,7 +9847,8 @@ class AcabBleManager(private val context: Context) {
     private var persistSeqWritten = 0L   // guarded by persistMutex
 
     /** Snapshot the current store to disk as the same compact JSON the wire uses, tagged
-     *  with the firstSeen pseudo/real timestamp so the order is restored on reload. The log
+     *  with its first-seen and last-seen stamps and, for a replayed row, its sort key; reloadSortKey
+     *  orders the reloaded log by them. The log
      *  carries MACs + capture GPS + RID, so it is sealed at rest with the Keystore key (AND-SEC-1).
      *
      *  Only a cheap reference snapshot is taken on the CALLING thread under storeLock
@@ -9983,14 +9994,9 @@ class AcabBleManager(private val context: Context) {
             // whole history: parse each entry independently and keep every row that survives.
             // The top-level parse already happened in persistedLogRows; this runCatching is only
             // a last guard against an unexpected throw.
-            // Order on the SORT KEY, not the stamp. A bracketed or unbounded record carries the
-            // seq pseudo-stamp, which sits near 2001, so sorting on "_fs" buries every buffered
-            // row the board couldn't date under the whole real log, however recently it was
-            // captured. "_sk" is where the row actually belongs; rows written before it existed
-            // fall back to the stamp and reload exactly as they used to.
             val entries = (0 until arr.length())
                 .mapNotNull { runCatching { arr.getJSONObject(it) }.getOrNull() }
-                .sortedBy { it.optLong("_sk", it.optLong("_fs", 0L)) }   // oldest first, so asReversed() puts newest on top
+                .sortedBy(::reloadSortKey)   // oldest first, so asReversed() puts newest on top
             var skipped = 0
             var accepted = false
             synchronized(storeLock) {

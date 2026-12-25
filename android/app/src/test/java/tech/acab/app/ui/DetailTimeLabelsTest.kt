@@ -259,6 +259,10 @@ class DetailTimeLabelsTest {
             assertEquals("first seen: $first", derived, text(seen, offline = true, first))
         assertEquals(derived, text(seen, offline = false, TimeBasis.Reconstructed(seen, 2)))
         assertEquals("an ordering stamp is not a time", APPROX_TIME, text(1_000L, offline = true, TimeBasis.Unknown))
+        // FAILS IF the details have no time for a row whose Log line gives a range.
+        val range = TimeBasis.Bracketed(seen, now)
+        assertEquals(logRowTime(1_000L, offline = true, basis = range), "last seen " + text(1_000L, offline = true, range))
+        assertEquals("heard live since, so the range would be false", APPROX_TIME, text(1_000L, offline = false, range))
         assertEquals("no stamp, no claim", relativeAgo(null, now), text(null, offline = true, TimeBasis.Exact))
     }
 

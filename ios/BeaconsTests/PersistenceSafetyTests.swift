@@ -523,9 +523,9 @@ final class BufferKeyDurabilityTests: XCTestCase {
     /// The same barrier when iOS relaunched the app with the phone locked: the saved log has not
     /// been read and no load is running, yet a session can file rows (iOS completes the connect the
     /// ended process had parked). Here a replay arrives then, on a log file of the test's own.
-    /// FAILS if the file loses the saved row, before the unlock or while it cannot be opened, if the
-    /// unlock does not add the new row, or if the resume cursor is not committed with it (the board
-    /// would send that row again).
+    /// FAILS if the file loses the saved row, before the unlock or while it cannot be opened (at the
+    /// unlock or when the sample tour ends), if the unlock does not add the new row, or if the resume
+    /// cursor is not committed with it (the board would send that row again).
     func testAReplayOnALockedPhoneJoinsTheSavedLogAtTheUnlock() throws {
         try XCTSkipUnless(UIApplication.shared.isProtectedDataAvailable, "the unlock is simulated here")
         let log = ownFile()
@@ -573,15 +573,32 @@ final class BufferKeyDurabilityTests: XCTestCase {
         unlock { cursor() != nil }
         XCTAssertEqual(try savedNames(), ["earlier", "while locked"])
         XCTAssertEqual(cursor(), "7:1")
+
+        // The end of the sample tour reads the log again and leaves the question to the read itself.
+        // It also ends every Live Activity of the app, so never on a real phone.
+        #if targetEnvironment(simulator)
+        try mode(0)
+        ble.exitDemo()
+        replay("after the tour", mac: "00:00:5e:00:53:03", into: ble)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        try mode(0o600)
+        XCTAssertEqual(try savedNames(), ["earlier", "while locked"])
+        #endif
     }
 
     /// A drain that ends before the saved log was read is dated when the log lands
-    /// (ExportTests.testAReplayBeforeTheLogLandsEndsAsOneAfterIt). FAILS if it is dated at once.
+    /// (ExportTests.testAReplayBeforeTheLogLandsEndsAsOneAfterIt). FAILS if it is dated at once, or
+    /// if it still waits after the sample tour dropped its rows: its cursor would be saved without
+    /// them, and the board would not send them again.
     func testADrainIsNotDatedBeforeTheLogIsRead() {
         let ble = BLEManager(defaults: isolatedDefaults())
         ble.testOweProtectedLoad(log: ownFile())
         ble.testEndHistory(syncStartedAt: Date())
         XCTAssertTrue(ble.testHistoryResolveHeldForLoad)
+        #if targetEnvironment(simulator)   // exitDemo ends every Live Activity of the app
+        ble.exitDemo()
+        XCTAssertFalse(ble.testHistoryResolveHeldForLoad)
+        #endif
     }
 
     /// The mute and watch lists wait for the same load. FAILS if a list is saved while the saved

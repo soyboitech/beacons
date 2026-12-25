@@ -144,6 +144,28 @@ class AppReviewDataTest {
         assertEquals(1_000L, storedLastSeen(JSONObject().put("_ls", 10L), 1_000L))
     }
 
+    /** FAILS while a restart puts the Log back in first-seen order: a device first heard days ago and
+     *  again an hour ago stood below everything newer. A row without a clock time keeps the place its
+     *  sort key gives it, and one saved before either key existed the place of its first-seen. */
+    @Test
+    fun reloadedRowsStandAtTheirLastSighting() {
+        val hour = 3_600_000L
+        val now = 1_800_000_000_000L
+        fun row(id: String, first: Long, last: Long?, key: Long?) = JSONObject().put("id", id).put("_fs", first)
+            .apply { last?.let { put("_ls", it) }; key?.let { put("_sk", it) } }
+        val rows = listOf(
+            row("heard again", first = now - 72 * hour, last = now - hour, key = null),
+            row("replayed, then heard live", first = now - 9 * hour, last = now - 2 * hour, key = now - 9 * hour),
+            row("no clock time", first = 1_000L, last = 1_000L, key = now - 3 * hour),
+            // The phone's clock went back between two sightings: the row prints the later stamp.
+            row("clock set back", first = now - 7 * hour / 2, last = now - 8 * hour, key = null),
+            row("once", first = now - 4 * hour, last = now - 4 * hour, key = null),
+            row("old build", first = now - 5 * hour, last = null, key = null),
+        )
+        assertEquals(rows.map { it.getString("id") },
+            rows.shuffled(java.util.Random(7)).sortedByDescending(::reloadSortKey).map { it.getString("id") })
+    }
+
     /** FAILS on the old notifier, which kept the category and the name in the alert itself while
      *  redaction was on. The sentence is the iOS placeholder too (S6), so it is pinned literally. */
     @Test

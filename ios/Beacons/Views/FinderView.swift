@@ -1,6 +1,18 @@
 import Combine
 import SwiftUI
 
+/// Who needs the screen to stay on. iOS has one flag for all of them, so it is cleared only when the
+/// last one is done. MAIN THREAD.
+enum ScreenHold {
+    case finder, findBeacon, update
+    private static var held: Set<ScreenHold> = []
+
+    func set(_ on: Bool) {
+        if on { Self.held.insert(self) } else { Self.held.remove(self) }
+        UIApplication.shared.isIdleTimerDisabled = !Self.held.isEmpty
+    }
+}
+
 /// Full-screen hot/cold view for walking a tracker or a network camera down, opened from the
 /// dossier's SIGNAL panel ("Find it"). The live dBm is big enough to read at arm's length, the dial
 /// pulls the dot toward the middle as the signal strengthens, the history line is the dossier's
@@ -68,8 +80,8 @@ struct FinderView: View {
         }
         .background(ACABTheme.bg.ignoresSafeArea())
         .onReceive(tick) { now = $0 }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear { ScreenHold.finder.set(true) }
+        .onDisappear { ScreenHold.finder.set(false) }
         // A camera's focus: re-sent every 10 s because the board forgets it 30 s after the last
         // write, and cleared by the same task as it ends, so no late re-send can follow the clear.
         .task {
@@ -213,8 +225,8 @@ struct FindBeaconCard: View {
         .task(id: searching) {
             guard searching else { return }
             signal.clear()
-            UIApplication.shared.isIdleTimerDisabled = true
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            ScreenHold.findBeacon.set(true)
+            defer { ScreenHold.findBeacon.set(false) }
             while !Task.isCancelled {
                 ble.readLinkRssi()
                 try? await Task.sleep(for: .seconds(1))

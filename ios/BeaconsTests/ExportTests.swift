@@ -319,7 +319,7 @@ final class ExportTests: XCTestCase {
         manager.testSeedContributionDetection(d, firstSeen: Date(timeIntervalSince1970: 0),
                                               lastSeen: now)
         let snapshot = manager.detectionExportSnapshot()
-        XCTAssertEqual(snapshot.basis(for: d.id), .unknown)
+        XCTAssertEqual(snapshot.rows.first?.basis, .unknown)
         XCTAssertEqual(snapshot.lastSeenBasis(for: d.id), .exact)
         XCTAssertEqual(snapshot.lastSeen(for: d.id), now)
     }
@@ -501,6 +501,30 @@ final class ExportTests: XCTestCase {
                     XCTAssertEqual(state(before), state(after), "\(name), next launch")
                 }
             }
+        }
+    }
+
+    /// The same with a full log. FAILS if the log is trimmed of a record without a clock before the
+    /// record has its place: it sorts at the bottom until then, and the resume cursor saved at the end
+    /// of the drain tells the board not to send it again.
+    func testAFullLogKeepsTheUndatedRecordsOfADrain() throws {
+        func row(_ n: Int, _ more: String = "") throws -> Detection {
+            let mac = String(format: "44:19:b6:00:%02x:%02x", n >> 8, n & 0xff)
+            return try decode(#"{"t":10,"s":1,"meth":1,"c":65,"mac":"\#(mac)","rssi":-70,"n":1\#(more)}"#)
+        }
+        let cap = 10_000, savedAt = Date(timeIntervalSince1970: 1_780_000_000)
+        let manager = makeManager()
+        for n in 0..<cap {
+            manager.testSeedContributionDetection(try row(n), firstSeen: savedAt, lastSeen: savedAt)
+        }
+        for drainEnded in [false, true] {
+            let undated = try row(drainEnded ? cap + 1 : cap, #","hist":true,"seq":21,"boot":6"#)
+            try manager.testRelaunchRoundTrip(heardBeforeLoad: {
+                manager.testIngestHistory(undated)
+                if drainEnded { manager.testEndHistory(syncStartedAt: savedAt.addingTimeInterval(60)) }
+            })
+            XCTAssertEqual(manager.logDetections.count, cap, "control: the log was trimmed")
+            XCTAssertTrue(manager.logDetections.contains { $0.id == undated.id }, "drain ended: \(drainEnded)")
         }
     }
 
