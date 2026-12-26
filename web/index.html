@@ -218,14 +218,14 @@
   <div class="grid">
     <div class="card" id="oui-spy">
       <h2>OUI-Spy <span class="tag">APP</span></h2>
-      <p>An app-controlled scanner that streams detections to the beacons phone apps (iPhone and Android) over BLE
+      <p>An app-controlled scanner that streams detections to the beacons apps (iPhone, iPad, Mac and Android) over BLE
          and beeps a distinct tone for each target class. Runs on the Colonel Panic OUI-Spy (XIAO ESP32-S3).</p>
       <ul>
         <li>BLE + WiFi scanning</li>
         <li>ACAB GATT service</li>
         <li>buzzer / LED alerts</li>
       </ul>
-      <p class="steps">The board pairs with the <b>beacons</b> iPhone and Android apps for live detections
+      <p class="steps">The board pairs with the <b>beacons</b> iPhone, iPad, Mac and Android apps for live detections
          and controls. Get them free on the
          <a href="https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861" target="_blank" rel="noopener">App Store</a>
          and <a href="https://play.google.com/store/apps/details?id=tech.soyboi.beacons" target="_blank" rel="noopener">Google Play</a>.</p>
@@ -286,10 +286,11 @@
         <li>ACAB GATT service</li>
         <li>USB updates only (no over-the-air image)</li>
       </ul>
-      <p class="steps"><b>Seeed XIAO ESP32-C5:</b> buzzer on D2 (GPIO25), the user LED on GPIO27.
+      <p class="steps"><b>Seeed XIAO ESP32-C5:</b> an optional passive piezo goes between D2 (GPIO25) and GND; the
+         user LED is on GPIO27.
          <b>Espressif ESP32-C5-DevKitC-1 (N8R4 or N8R8):</b> built for
          <a href="https://github.com/soyboitech/beacons/issues/2" target="_blank" rel="noopener">issue #2</a>
-         where a community member confirmed it flashes and scans (we do not own the kit). Either
+         where a community member confirmed that firmware 2.2.0 flashes and scans (we do not own the kit). Either
          USB-C port flashes it; detections print on the port marked UART (Serial is UART0 on this
          kit), so open the monitor there. The onboard RGB LED is the status light, and an optional
          passive piezo goes between GPIO23 and GND. If something misbehaves, open an issue.</p>

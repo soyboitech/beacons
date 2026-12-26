@@ -130,10 +130,11 @@ service UUID, never on the address:
   mints a second entry in the picker until the stale-row prune drops the old one. Whether
   Android's scan results resolve a *bonded* board's rotated address was not measured.
 
-**Bond budget.** The S3 builds keep up to 8 bonds and beacon-c5 keeps 4: the C5's controller
+**Bond budget.** The S3 builds keep up to 8 bonds and beacon-c5 has room for 4: the C5's controller
 resolves a bonded phone's rotating address from a list of 5 entries, one of them NimBLE's own,
 and a bond without an entry would reconnect as a stranger. Past the cap a new bond evicts the
-oldest, with nothing on the wire to say so. Because the apps subscribe to all three
+oldest, with nothing on the wire to say so. Up to firmware 2.3.1, beacon-c5
+keeps only the phone that paired last. Because the apps subscribe to all three
 NOTIFY characteristics on connect, each fully-subscribed bond costs 3 CCCD records, and the
 CCCD store (32 records on both chips) is sized to match. The S3 limits are set in
 `firmware/platformio.ini`, whose comment explains why they are not independent of each other;
