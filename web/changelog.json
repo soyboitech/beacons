@@ -19,7 +19,7 @@
           ]
         },
         {
-          "text": "the board now shows up as c5-ACAB instead of beacon in your Bluetooth settings and in the pairing request, so you can tell it apart from a beacon.",
+          "text": "the board's Bluetooth name is now c5-ACAB instead of beacon, so you can tell it apart from a beacon when you pair it. for now, the app's list still says beacon. if the board was paired before, your Bluetooth settings can keep saying beacon too.",
           "builds": [
             "beacon c5",
             "beacon c5 devkitc"

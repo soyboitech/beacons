@@ -22,10 +22,11 @@ the apps resolve one per board in this order:
 1. the connected board's Status `fw` label, by prefix: `beacon` (`beacon board`, its rev-B,
    `beacon c5` and `beacon c5 devkitc`), `ACAB-ouispy`, `mesh-detect`. This is the only source the apps store, on the
    remembered board, from the first Status frame of a ready session. The released 2.1.x apps
-   match `beacon board` only, so they name a C5 from its advert instead;
+   match `beacon board` only, so they name a C5 from its advert (`beacon`, before firmware 2.3.1)
+   or not at all;
 2. a hint from the REAL advertised local name the scan heard for that board: exactly `beacon` or
-   `c5-ACAB`, exactly `ACAB`, or a name starting `ACAB-mes`. Apps up to 2.3.3 do not know
-   `c5-ACAB`, so such a board stays unknown until it connects (worded as a beacon, see 4). A
+   `c5-ACAB`, exactly `ACAB`, or a name starting `ACAB-mes`. To apps up to 2.3.3, which do not
+   know `c5-ACAB`, such a board is unknown before it connects (worded as a beacon, see 4). A
    nameless advert gives no hint, so the app's own `ACAB` display fallback never reads as an
    OUI-Spy. The live hint outranks the stored kind, so a remembered board reflashed with another
    image reads as its new kind before it connects;
