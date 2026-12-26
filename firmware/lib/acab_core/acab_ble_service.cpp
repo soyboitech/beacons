@@ -27,6 +27,7 @@
 #if __has_include(<NimBLECppVersion.h>)
 #include <NimBLECppVersion.h>   // 2.x only (env:beacon-c5); defines NIMBLE_CPP_VERSION_MAJOR
 #endif
+#include "peer_bond.h"      // the connect gate's "known", asked as the library asks (host-tested)
 #if defined(NIMBLE_CPP_VERSION_MAJOR) && NIMBLE_CPP_VERSION_MAJOR >= 2
 #define ACAB_NIMBLE2 1
 #else
@@ -351,8 +352,13 @@ static int acabGapTap(ble_gap_event* ev, void*) {
 // extern "C" and NON-weak on purpose: a weak default is a fail-open the linker can pick silently.
 // odid-sim, which links the patched library without this file, defines its own in its main.cpp.
 extern "C" bool acabRepeatPairingAllowed(void) {
-    if (!acabBlePairWindowOpen()) {
-        Serial.println("[ACAB] repeat pairing refused (window closed)");
+    // Only a peer with a bond of its own has one to replace.
+    ble_gap_conn_desc peer;
+    const bool own = ble_gap_conn_find(gConnHandle, &peer) == 0 ? acabPeerBonded(&peer.peer_id_addr)
+                                                                : ACAB_NIMBLE2;
+    if (!own || !acabBlePairWindowOpen()) {
+        Serial.println(own ? "[ACAB] repeat pairing refused (window closed)"
+                           : "[ACAB] repeat pairing refused (no bond of its own)");
         if (gConnHandle != 0xffff) ble_gap_terminate(gConnHandle, BLE_ERR_REM_USER_CONN_TERM);
         return false;
     }
@@ -753,17 +759,17 @@ class ServerCb : public NimBLEServerCallbacks {
         // address resolves to a bond (so it passes here as known) and then asks to pair again. See
         // the pairing-window notes in acab_ble_service.h.
         //
-        // Both addresses are checked because a bonded phone can present either: peer_id_addr is the
-        // resolved identity once the controller matched its IRK, peer_ota_addr is what is on air
-        // (still the rotating RPA when resolution has not happened). Treating "known" as the OR of
-        // the two is what lets an existing iPhone reconnect outside the window.
-        bool known = false;
+        // peer_id_addr is the phone's identity once the controller matched its IRK, else the address
+        // on air. Looked up as the library does (peer_bond.h).
+        const bool known = d && acabPeerBonded(&d->peer_id_addr);
         // The sticky flag, OR the live store: the store can only ADD protection here (a bond the
         // flag somehow missed), never remove it, so an emptied store leaves an owned board owned.
         const bool boardOwned = gBoardOwned.on || acabBleBondCount() > 0;
+        // This link's flags, set before any return.
+        gPeerKnownAtConnect = known;
+        gBoardOwnedAtConnect = boardOwned;
+        gFreshPairingOnLink = false;
         if (d) {
-            known = NimBLEDevice::isBonded(NimBLEAddress(d->peer_id_addr)) ||
-                    NimBLEDevice::isBonded(NimBLEAddress(d->peer_ota_addr));
             // See acabPairAdmit for what each input means and why. Short version: the only peer
             // ever refused is a stranger, outside the window, on a board that ALREADY has an owner.
             // A board never owned pairs freely, so an out-of-box unit never makes the customer
@@ -781,9 +787,6 @@ class ServerCb : public NimBLEServerCallbacks {
         gConnected = false;
         gConnHandle = d ? d->conn_handle : 0xffff;
         gAuthStartedMs = millis();
-        gPeerKnownAtConnect = known;
-        gBoardOwnedAtConnect = boardOwned;
-        gFreshPairingOnLink = false;
         gPeerMtu = 23;   // reset to the BLE default; the MTU exchange bumps it right after connect
         gIgnoreStageN = 0; gWatchStageN = 0;   // fresh connection: drop any half-staged chunk sequence
         gIgnoreHadContent = false; gWatchHadContent = false;   // and this peer has proved nothing yet
@@ -822,11 +825,10 @@ class ServerCb : public NimBLEServerCallbacks {
             // peer_id_addr is the one this pairing just wrote: delete it, or the peer comes back
             // as "known" and restores it at leisure. A stranger that connected inside the window
             // and stalled SMP past its close used to leave exactly that bond behind. The owner's
-            // EXISTING bond is never on this path, but the owner's late re-pair is: a person who
-            // tapped the phone's pairing prompt after the window ran out loses this new bond on
-            // the board while the phone keeps its half, so the phone must forget the beacon
-            // before the next window. The line below says so; the connect-gate line already says
-            // power-cycle.
+            // late re-pair is on this path too: a person who tapped the phone's pairing prompt
+            // after the window ran out loses this new bond on the board while the phone keeps its
+            // half, so the phone must forget the beacon before the next window. The line below
+            // says so; the connect-gate line already says power-cycle.
             //
             // ble_store_util_delete_peer (host/ble_store.h, the primitive the library's own
             // REPEAT_PAIRING case uses), not NimBLEDevice::deleteBond: on the C5 envs deleteBond
@@ -834,14 +836,14 @@ class ServerCb : public NimBLEServerCallbacks {
             // whenever the bond carries an IRK (phones distribute one) and a scan or advert is
             // active, and acab_scanner's bleScanTask keeps the on-chip scan running through the
             // connection, so there it deleted nothing. The resolving-list entry the primitive
-            // leaves behind is harmless: that RPA then resolves to an identity with no bond,
-            // isBonded says false, and the connect gate treats the peer as a stranger.
+            // leaves behind is harmless: that RPA then resolves to an identity with no bond, which
+            // the connect gate treats as a stranger.
             const bool freshBond = desc->sec_state.encrypted && desc->sec_state.bonded;
             Serial.println(freshBond
                 ? "[ACAB] pairing finished after the window closed; its bond is dropped. Forget the "
                   "beacon in the phone's Bluetooth settings, power-cycle, then pair within two minutes"
                 : "[ACAB] pairing failed to establish an encrypted bond; disconnecting");
-            if (freshBond) {
+            if (freshBond && !acabNobody(&desc->peer_id_addr)) {
                 const int rc = ble_store_util_delete_peer(&desc->peer_id_addr);
                 if (rc != 0) Serial.printf("[ACAB] refused fresh bond NOT deleted (rc=%d)\n", rc);
             }

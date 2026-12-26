@@ -4,6 +4,14 @@
       "version": "2.3.1",
       "notes": [
         {
+          "text": "security fix: closed gaps in the two-minute pairing window.",
+          "builds": [
+            "beacon board",
+            "beacon board rev-B",
+            "ACAB-ouispy"
+          ]
+        },
+        {
           "text": "network cameras, and nearby devices in Desert mode, could stay missing from the app if the beacon heard them before your phone connected, or heard too many at once. now they show up."
         },
         {

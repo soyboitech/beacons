@@ -105,8 +105,9 @@ CANARIES = {
     # beacon boards only, and the Desert labels travel as the number "k".
     "2.3.0": None,
     # 2.3.1: the drone maker added on 2026-12-21 (drone_signatures.h), in every image through the
-    # shared core. It also catches a 2.3.1 image built before that day, without the new blocks.
-    "2.3.1": ["Performance Drone Works"],
+    # shared core, and a text of the pairing fix (acab_ble_service.cpp), which every production
+    # image links. They also catch a 2.3.1 image built before either change.
+    "2.3.1": ["Performance Drone Works", "repeat pairing refused (no bond of its own)"],
 }
 
 HERE = os.path.dirname(os.path.abspath(__file__))
