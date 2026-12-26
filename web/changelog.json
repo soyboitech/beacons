@@ -19,6 +19,13 @@
           ]
         },
         {
+          "text": "the board now shows up as c5-ACAB instead of beacon in your Bluetooth settings and in the pairing request, so you can tell it apart from a beacon.",
+          "builds": [
+            "beacon c5",
+            "beacon c5 devkitc"
+          ]
+        },
+        {
           "text": "security fix: closed gaps in the two-minute pairing window.",
           "builds": [
             "beacon board",

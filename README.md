@@ -102,6 +102,7 @@ every board is built from the same detector engine and has the same detector swi
 
 - the DevKitC-1 needs 8 MB of flash (N8R4 or N8R8). the 4 MB kits cannot hold the firmware's layout. a community member tested firmware 2.2.0 on an N8R8 in [issue #2](https://github.com/soyboitech/beacons/issues/2); we do not have that board ourselves.
 - wire the piezo between D2 and GND on the XIAO, or between GPIO23 and GND on the DevKitC-1.
+- its Bluetooth name is `c5-ACAB` (`beacon` before firmware 2.3.1).
 - up to firmware 2.3.1, the board remembers one phone. pairing another one removes the first, which then has to forget the board and pair again.
 
 </details>

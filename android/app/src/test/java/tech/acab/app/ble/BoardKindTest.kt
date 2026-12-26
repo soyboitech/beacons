@@ -36,6 +36,7 @@ class BoardKindTest {
 
     @Test fun advertNameIsOnlyAHint() {
         assertEquals(BoardKind.BEACON, BoardKind.fromAdvertName("beacon"))
+        assertEquals(BoardKind.BEACON, BoardKind.fromAdvertName("c5-ACAB"))
         assertEquals(BoardKind.OUI_SPY, BoardKind.fromAdvertName("ACAB"))
         assertEquals(BoardKind.MESH_DETECT, BoardKind.fromAdvertName("ACAB-mesh"))
         assertEquals(BoardKind.MESH_DETECT, BoardKind.fromAdvertName("ACAB-mes"))

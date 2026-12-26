@@ -5,8 +5,8 @@ SwiftUI iOS app and the Android app). Every build exposes one service.
 
 **Advertised name.** The v2 beacon board advertises as **`beacon`** and reports the
 `fw` label **`beacon board`** (rev-B: `beacon board rev-B`); the ESP32-C5 builds (single-radio
-beacons on one XIAO ESP32-C5 or ESP32-C5-DevKitC-1, USB-flashed only) also advertise as `beacon`
-and report `beacon c5` or `beacon c5 devkitc`;
+beacons on one XIAO ESP32-C5 or ESP32-C5-DevKitC-1, USB-flashed only) advertise as **`c5-ACAB`**
+from firmware 2.3.1 (`beacon` before) and report `beacon c5` or `beacon c5 devkitc`;
 the legacy Colonel Panic oui-spy
 build advertises as **`ACAB`** and reports `ACAB-ouispy`; the Colonel Panic Mesh-Detect build
 advertises as **`ACAB-mesh`** in its scan response (the primary advert carries the shortened
@@ -23,10 +23,12 @@ the apps resolve one per board in this order:
    `beacon c5` and `beacon c5 devkitc`), `ACAB-ouispy`, `mesh-detect`. This is the only source the apps store, on the
    remembered board, from the first Status frame of a ready session. The released 2.1.x apps
    match `beacon board` only, so they name a C5 from its advert instead;
-2. a hint from the REAL advertised local name the scan heard for that board: exactly `beacon`,
-   exactly `ACAB`, or a name starting `ACAB-mes`. A nameless advert gives no hint, so the app's
-   own `ACAB` display fallback never reads as an OUI-Spy. The live hint outranks the stored kind,
-   so a remembered board reflashed with another image reads as its new kind before it connects;
+2. a hint from the REAL advertised local name the scan heard for that board: exactly `beacon` or
+   `c5-ACAB`, exactly `ACAB`, or a name starting `ACAB-mes`. Apps up to 2.3.3 do not know
+   `c5-ACAB`, so such a board stays unknown until it connects (worded as a beacon, see 4). A
+   nameless advert gives no hint, so the app's own `ACAB` display fallback never reads as an
+   OUI-Spy. The live hint outranks the stored kind, so a remembered board reflashed with another
+   image reads as its new kind before it connects;
 3. the kind stored on the remembered board, for that board only;
 4. otherwise unknown, which the apps word exactly as a beacon.
 

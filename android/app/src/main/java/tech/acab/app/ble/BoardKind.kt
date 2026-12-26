@@ -53,11 +53,13 @@ enum class BoardKind(
         /** A PRE-CONNECT HINT only, from a REAL advertised local name (ScanRecord.deviceName, never
          *  BluetoothDevice.name, a cached GAP name, and never the scan callback's "ACAB" fallback
          *  for a nameless advert, which would read every stealth board as an OUI-Spy). The dual
-         *  board advertises "beacon", the single-radio OUI-Spy "ACAB", and Mesh-Detect "ACAB-mes"
-         *  in its primary advert and "ACAB-mesh" in its scan response. Anything else is null. */
+         *  board advertises "beacon", the ESP32-C5 builds "c5-ACAB", the single-radio OUI-Spy "ACAB",
+         *  and Mesh-Detect "ACAB-mes" in its primary advert and "ACAB-mesh" in its scan response.
+         *  Anything else is null. */
         fun fromAdvertName(name: String?): BoardKind? = when {
             name == null -> null
             name == "beacon" -> BEACON
+            name == "c5-ACAB" -> BEACON   // both ESP32-C5 builds, from firmware 2.3.1
             name == "ACAB" -> OUI_SPY
             name.startsWith("ACAB-mes") -> MESH_DETECT
             else -> null
