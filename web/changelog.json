@@ -4,7 +4,19 @@
       "version": "2.3.1",
       "notes": [
         {
-          "text": "on iPhone, iPad and Android, update the app to 2.3.3 or later before you install this. an older iPhone app can lose saved detections, and on some Android phones the update can fail or look failed."
+          "text": "on iPhone, iPad and Android, update the app to 2.3.3 or later before you install this. an older iPhone app can lose saved detections, and on some Android phones the update can fail or look failed.",
+          "builds": [
+            "beacon board",
+            "beacon board rev-B",
+            "ACAB-ouispy"
+          ]
+        },
+        {
+          "text": "on iPhone, iPad and Android, update the app to 2.3.3 or later before you install this. an older iPhone app can lose saved detections.",
+          "builds": [
+            "beacon c5",
+            "beacon c5 devkitc"
+          ]
         },
         {
           "text": "security fix: closed gaps in the two-minute pairing window.",
