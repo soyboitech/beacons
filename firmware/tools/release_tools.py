@@ -612,8 +612,6 @@ def ota_rotation_for_versions(shared_version: str, beacon_version: str) -> Optio
 HELD_BUILDS = {
     "mesh-detect": "2.2.3",         # shelved by the owner 2026-12-12
     "mesh-detect-ch1": "2.2.3",
-    "beacon-c5": "2.2.3",           # nothing newer has run on a C5
-    "beacon-c5-devkitc": "2.2.3",
 }
 
 

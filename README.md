@@ -276,7 +276,7 @@ pio device monitor -b 115200
 
 the source here is usually ahead of what is published. the store listings, the app's firmware screen, and the DIY flasher show what you can install today. app 2.4.0, the first with CarPlay, is in the source but not in the stores yet; app 2.3.3 comes before it, without CarPlay.
 
-new firmware goes to the beacon and the OUI-Spy. the published Mesh-Detect and ESP32-C5 firmware is 2.2.3.
+new firmware goes to the beacon, the OUI-Spy, and the ESP32-C5. the published Mesh-Detect firmware is 2.2.3.
 
 versions are set in `firmware/lib/acab_core/acab_version.h`, `firmware/platformio.ini` (the beacon), `android/app/build.gradle.kts`, and `ios/project.yml`.
 
