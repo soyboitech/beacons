@@ -1,8 +1,8 @@
 # app guide
 
-the iPhone and Android apps connect to the beacon, OUI-Spy, Mesh-Detect, or a DIY ESP32-C5 board and show what the board hears. live detection requires a board; the known ALPR map, sample data, and your saved Log remain available without one. see the [project overview](../README.md) for supported hardware and detection limits.
+the iPhone, Mac and Android apps connect to the beacon, OUI-Spy, Mesh-Detect, or a DIY ESP32-C5 board and show what the board hears. live detection requires a board; the known ALPR map, sample data, and your saved Log remain available without one. see the [project overview](../README.md) for supported hardware and detection limits.
 
-install from the [App Store](https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861) for iOS 18 or newer, or [Google Play](https://play.google.com/store/apps/details?id=tech.soyboi.beacons) for Android 8 or newer. both apps currently use English. developer instructions are in [ios/README.md](../ios/README.md) and [android/README.md](../android/README.md).
+install from the [App Store](https://apps.apple.com/us/app/beacons-surveillance-scanner/id6781841861) for iOS 18 or newer and for a Mac with macOS 27.2 or newer and Apple M1 or later, or [Google Play](https://play.google.com/store/apps/details?id=tech.soyboi.beacons) for Android 8 or newer. the apps currently use English. the Mac app has no Live Mode, no widget, no vibration, and no larger text. developer instructions are in [ios/README.md](../ios/README.md) and [android/README.md](../android/README.md).
 
 ## try it or connect a board
 
@@ -13,10 +13,10 @@ tap **Known ALPR Map** to see the community-mapped cameras with no board connect
 to connect:
 
 1. power the board and keep it near your phone, with Bluetooth on.
-2. grant the requested connection access, tap **Scan for Beacons**, choose the board, and approve the system pairing prompt.
+2. tap **Continue** (**Scan for Beacons** once access is granted), allow the access it asks for, choose the board, and approve the system pairing prompt.
 3. review the setup checklist that opens after the first connection. it confirms the encrypted pairing and how many detectors are on, then lists optional Location, phone notifications, Live Mode, and offline buffer rows. detection already runs, so **Done** closes it without changing anything. **Replay the setup checklist** under **Help + support** shows it again, read-only.
 
-connection needs Bluetooth access on iPhone, Nearby devices on Android 12 or newer, or Location on Android 8 through 11. newer Android versions and iPhone let you decline Location and still detect and keep a Log. location adds observation pins and place mutes; iPhone also requires it to start Live Mode. Android Live Mode does not request background Location.
+connection needs Bluetooth access on iPhone and Mac, Nearby devices on Android 12 or newer, or Location on Android 8 through 11. newer Android versions and iPhone let you decline Location and still detect and keep a Log. location adds observation pins and place mutes; iPhone also requires it to start Live Mode. Android Live Mode does not request background Location.
 
 make the first pairing in trusted surroundings: an unowned board accepts its first phone at any time. already-bonded phones can reconnect normally. a new phone, or a phone that has forgotten the beacon in its Bluetooth settings, can pair only during the two-minute window after a physical power-on. turn the board off and on to reopen it; a firmware-update restart does not reopen the window. if pairing finishes after the two minutes are up, the beacon drops that pairing: forget it in your phone's Bluetooth settings, turn the beacon off and on, and pair again within two minutes. once a board has been paired it stays in this mode even if its stored pairings are lost.
 

@@ -43,7 +43,8 @@ record the assigned number, the runtime tag, and where the evidence lives.
   Connect Technologies LLC) first came from an external copy of the SIG list and was
   re-confirmed on 2026-11-30 against the SIG's own `company_identifiers.yaml`.
 - OUI and heuristic changes live in the firmware, so they take effect after a
-  reflash from the web flasher, not instantly.
+  firmware update (in the app, or over USB on an ESP32-C5), not instantly. The published
+  Mesh-Detect firmware stays at 2.2.3, so changes made after that version do not reach it.
 - `FS-100`-style white-label names and a `Flock-Party`-shaped hotspot are structurally
   excluded since 2026-10-11, not confidence-capped: the `FS-` BLE name and the `Flock-` SSID
   both need a hex-only tail of at least four digits (`FLOCK_HEX_TAIL_MIN` in

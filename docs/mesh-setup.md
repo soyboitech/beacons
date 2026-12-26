@@ -23,10 +23,6 @@ maps link (`| https://maps.google.com/?q=34.05012,-118.24001`), which is where t
 was seen. That is your own location, so the firmware never attaches it on the public
 channel (channel 0 / TEXTMSG), and the public build also sends no boot ping.
 
-> The Heltec/Meshtastic side (installing the Meshtastic CLI, the optional
-> mesh-mapper web app, screen and Bluetooth options) is written up in the
-> companion guide:
-> **https://github.com/soyboitech/meshdetect-macOS/blob/main/macOS.md**.
 > This page focuses on the wiring, the channel choice, and the ACAB firmware on
 > the XIAO.
 
@@ -67,8 +63,8 @@ private, and whether they can carry your phone's position (private only).
 
 ## 1. Configure the Heltec (Meshtastic)
 
-Install the Meshtastic CLI first (Homebrew + pipx), per
-[the macOS guide](https://github.com/soyboitech/meshdetect-macOS/blob/main/macOS.md#1-install-homebrew-pipx-and-the-meshtastic-cli).
+Install the Meshtastic CLI first, per
+[Meshtastic's own guide](https://meshtastic.org/docs/software/python/cli/installation/).
 
 ### Find the Heltec's port
 
@@ -210,11 +206,11 @@ A non-zero `ACAB_MESH_CHANNEL` makes the firmware send over PROTO automatically,
 matching the Heltec's PROTO mode. Then wire the two boards per the table above and
 power both.
 
-> **Pair the beacons app (2.0.5+).** The XIAO also serves the beacons app over BLE,
-> but a phone it has never bonded with can only pair during a ~2-minute window right
-> after a physical power-on. Connect the app within two minutes of plugging the XIAO
-> in. If that window has lapsed, unplug and replug the XIAO, then connect within two
-> minutes. Already-paired phones reconnect anytime; a warm restart (OTA, panic,
+> **Pair the beacons app (2.0.5+).** The XIAO also serves the beacons app over BLE.
+> A board that has never been paired accepts its first phone at any time, so pair it
+> yourself first, somewhere you trust. After that, pair a new phone in the ~2-minute
+> window right after a physical power-on: unplug and replug the XIAO, then
+> connect within two minutes. Already-paired phones reconnect anytime; a warm restart (OTA, panic,
 > watchdog) does not reopen the window.
 
 ## 3. Test it
@@ -259,11 +255,9 @@ the Heltec. Then check a node on the target channel for the incoming
 > so you get one message per device, not a stream. To fire again, restart the
 > advertiser or wait a minute.
 
-> From firmware 2.2.5, only categories that are switched on are relayed. With Desert mode
-> on, the app also shows devices from categories you switched off, and ordinary nearby
-> devices; none of those go out over the mesh. Firmware 2.2.4 and earlier can also relay
-> devices from categories you switched off while Desert mode is on, so leave Desert mode
-> off on an older board.
+> The published Mesh-Detect firmware (2.2.3) can also relay devices from categories you
+> switched off while Desert mode is on, so leave Desert mode off. A build of your own from
+> this source (2.2.5 or later) relays only the categories that are switched on.
 
 ## Troubleshooting
 
