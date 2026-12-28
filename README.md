@@ -276,7 +276,7 @@ pio device monitor -b 115200
 
 ## project status
 
-the source here is usually ahead of what is published. the store listings, the app's firmware screen, and the DIY flasher show what you can install today. app 2.4.0, the first with CarPlay, is in the source but not in the stores yet.
+the source here is usually ahead of what is published. the store listings, the app's firmware screen (not for an ESP32-C5), and the DIY flasher show what you can install today. app 2.4.0, the first with CarPlay, is in the source but not in the stores yet.
 
 new firmware goes to the beacon, the OUI-Spy, and the ESP32-C5. the published Mesh-Detect firmware is 2.2.3.
 
