@@ -22,12 +22,15 @@
  * (both after-the-fact diagnostics; cid is BLE-only and ch WiFi-only, so on a WiFi row ch goes
  * first), then the Desert kind (a label, worth more than either and less than the sighting; never on
  * a Remote ID row), and operator position LAST, since on a drone record it is the most useful field to a
- * person deciding what to do. Never elidable, because users and parsers depend on them: type,
+ * person deciding what to do. No level drops these, because users and parsers depend on them: type,
  * source, method, confidence, MAC, RSSI, name, detail, the UAS id, the subject lat/lon, the
  * sighting count, and the new flag. One exception: a Desert Wi-Fi client's name is the network it
  * WANTS, and only the kind says so, so at the kind's level that row gives up the name and keeps the
  * kind (acabElideDropsWantedName); without its kind the app reads the wanted network as the device's
  * own name. Change this order only with the test that pins it, in the same commit, saying why here.
+ *
+ * ONE RUNG PAST THE LADDER, for a row that would otherwise be skipped: acabBleNotifyDetection drops
+ * lat, lon and gage together (off a drone they are the phone's own fix), or a drone's detail.
  */
 #ifndef ACAB_DETECT_ELIDE_H
 #define ACAB_DETECT_ELIDE_H
@@ -42,7 +45,7 @@ enum AcabElideLevel : uint8_t {
     ACAB_ELIDE_NONE = 0,  ///< full record
     ACAB_ELIDE_CID,       ///< BLE company ID: pure diagnostics, FIRST to go
     ACAB_ELIDE_CH,        ///< WiFi channel: diagnostics, never on the same record as cid
-    ACAB_ELIDE_KIND,      ///< Desert kind: the last thing a non-Remote-ID row can give up
+    ACAB_ELIDE_KIND,      ///< Desert kind: the last level a non-Remote-ID row uses
     ACAB_ELIDE_PALT,      ///< operator altitude: least actionable number in the set
     ACAB_ELIDE_HGT,       ///< height above ground
     ACAB_ELIDE_VSPD,      ///< vertical speed
@@ -112,8 +115,9 @@ inline const char* acabElideKey(AcabElidableField field) {
     }
 }
 
-/// The keys that must survive every level. Kept here, beside the order, so a test can assert the
-/// invariant against ONE list instead of restating it (a restated list is how the two drift).
+/// The keys that must survive every level (the rung past the last one may still take lat and lon, or
+/// a drone's det). Kept here, beside the order, so a test can assert the invariant against ONE list
+/// instead of restating it (a restated list is how the two drift).
 inline const char* const* acabElideMandatoryKeys(size_t* n) {
     static const char* const kKeys[] = {
         "t", "s", "meth", "c", "mac", "rssi", "name", "det", "id", "lat", "lon", "n", "new"

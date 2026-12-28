@@ -43,6 +43,7 @@ final class BoardKindTests: XCTestCase {
     /// OUI-Spy here; a nameless advert is nil.
     func testAdvertNameIsOnlyAHint() {
         XCTAssertEqual(BoardKind.fromAdvertName("beacon"), .beacon)
+        XCTAssertEqual(BoardKind.fromAdvertName("c5-ACAB"), .beacon, "never an OUI-Spy, despite the ACAB")
         XCTAssertEqual(BoardKind.fromAdvertName("ACAB"), .ouiSpy)
         XCTAssertEqual(BoardKind.fromAdvertName("ACAB-mesh"), .meshDetect)
         XCTAssertEqual(BoardKind.fromAdvertName("ACAB-mes"), .meshDetect, "the shortened primary advert")

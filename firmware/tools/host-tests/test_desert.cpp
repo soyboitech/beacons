@@ -201,12 +201,12 @@ int main() {
           d.detail, "OUI unknown"); }
 
     // ------------------------------------------------- label width is a WIRE CONTRACT
-    { // The live BLE notify can only elide RID fields, which a Nearby row never carries, so a row
-      // that outgrows the iPhone-class 182-byte notify cap is a LOST live sighting. The three
-      // BLE labels are held to the widths that shipped before 2.0.7: "randomized MAC" is the
-      // 14-byte worst case, and the two labels that stand in for the old "hardware OUI" stay at
+    { // A Nearby row over the 182 bytes a link with 185-byte packets carries gives up its company
+      // ID and kind, then the phone's fix (acabBleNotifyDetection), so a wider label costs content.
+      // The three BLE labels are held to the widths that shipped before 2.0.7: "randomized MAC" is
+      // the 14-byte worst case, and the two labels that stand in for the old "hardware OUI" stay at
       // its 12 bytes, so no row's name budget moves. A 20-byte draft of the third label once cut
-      // the deliverable name length on GPS-stamped rows from 24 to 16 chars.
+      // the name length that fits beside the fix from 24 to 16 chars.
       std::vector<uint8_t> a;
       runBle(macOui, a, &d, ACAB_BLE_ADDR_PUBLIC);  size_t lp = strlen(d.detail);
       runBle(macOui, a, &d, ACAB_BLE_ADDR_RANDOM);  size_t lr = strlen(d.detail);

@@ -27,6 +27,7 @@
 #if __has_include(<NimBLECppVersion.h>)
 #include <NimBLECppVersion.h>   // 2.x only (env:beacon-c5); defines NIMBLE_CPP_VERSION_MAJOR
 #endif
+#include "peer_bond.h"      // the connect gate's "known", asked as the library asks (host-tested)
 #if defined(NIMBLE_CPP_VERSION_MAJOR) && NIMBLE_CPP_VERSION_MAJOR >= 2
 #define ACAB_NIMBLE2 1
 #else
@@ -239,8 +240,8 @@ static volatile uint64_t gPairWindowUntilUs = 0;
 static volatile bool     gAdvIntended = false;
 
 // Live-notify MTU accounting, reported by the rate-limited serial warnings in
-// acabBleNotifyDetection. gNotifyElided: sent after dropping optional enrichment (cid, ch, RID).
-// gNotifyOverCap: even the minimal record did not fit, a lost live sighting.
+// acabBleNotifyDetection. gNotifyElided: sent shorter than the full record (the detect_elide.h
+// ladder, then the last rung past it). gNotifyOverCap: too long even so, a lost live sighting.
 static std::atomic<uint32_t> gNotifyElided{0};
 static std::atomic<uint32_t> gNotifyOverCap{0};
 // The same for the offline-buffer REPLAY: fully trimmed records that still did not fit, reported by
@@ -351,8 +352,13 @@ static int acabGapTap(ble_gap_event* ev, void*) {
 // extern "C" and NON-weak on purpose: a weak default is a fail-open the linker can pick silently.
 // odid-sim, which links the patched library without this file, defines its own in its main.cpp.
 extern "C" bool acabRepeatPairingAllowed(void) {
-    if (!acabBlePairWindowOpen()) {
-        Serial.println("[ACAB] repeat pairing refused (window closed)");
+    // Only a peer with a bond of its own has one to replace.
+    ble_gap_conn_desc peer;
+    const bool own = ble_gap_conn_find(gConnHandle, &peer) == 0 ? acabPeerBonded(&peer.peer_id_addr)
+                                                                : ACAB_NIMBLE2;
+    if (!own || !acabBlePairWindowOpen()) {
+        Serial.println(own ? "[ACAB] repeat pairing refused (window closed)"
+                           : "[ACAB] repeat pairing refused (no bond of its own)");
         if (gConnHandle != 0xffff) ble_gap_terminate(gConnHandle, BLE_ERR_REM_USER_CONN_TERM);
         return false;
     }
@@ -753,17 +759,17 @@ class ServerCb : public NimBLEServerCallbacks {
         // address resolves to a bond (so it passes here as known) and then asks to pair again. See
         // the pairing-window notes in acab_ble_service.h.
         //
-        // Both addresses are checked because a bonded phone can present either: peer_id_addr is the
-        // resolved identity once the controller matched its IRK, peer_ota_addr is what is on air
-        // (still the rotating RPA when resolution has not happened). Treating "known" as the OR of
-        // the two is what lets an existing iPhone reconnect outside the window.
-        bool known = false;
+        // peer_id_addr is the phone's identity once the controller matched its IRK, else the address
+        // on air. Looked up as the library does (peer_bond.h).
+        const bool known = d && acabPeerBonded(&d->peer_id_addr);
         // The sticky flag, OR the live store: the store can only ADD protection here (a bond the
         // flag somehow missed), never remove it, so an emptied store leaves an owned board owned.
         const bool boardOwned = gBoardOwned.on || acabBleBondCount() > 0;
+        // This link's flags, set before any return.
+        gPeerKnownAtConnect = known;
+        gBoardOwnedAtConnect = boardOwned;
+        gFreshPairingOnLink = false;
         if (d) {
-            known = NimBLEDevice::isBonded(NimBLEAddress(d->peer_id_addr)) ||
-                    NimBLEDevice::isBonded(NimBLEAddress(d->peer_ota_addr));
             // See acabPairAdmit for what each input means and why. Short version: the only peer
             // ever refused is a stranger, outside the window, on a board that ALREADY has an owner.
             // A board never owned pairs freely, so an out-of-box unit never makes the customer
@@ -781,9 +787,6 @@ class ServerCb : public NimBLEServerCallbacks {
         gConnected = false;
         gConnHandle = d ? d->conn_handle : 0xffff;
         gAuthStartedMs = millis();
-        gPeerKnownAtConnect = known;
-        gBoardOwnedAtConnect = boardOwned;
-        gFreshPairingOnLink = false;
         gPeerMtu = 23;   // reset to the BLE default; the MTU exchange bumps it right after connect
         gIgnoreStageN = 0; gWatchStageN = 0;   // fresh connection: drop any half-staged chunk sequence
         gIgnoreHadContent = false; gWatchHadContent = false;   // and this peer has proved nothing yet
@@ -822,11 +825,10 @@ class ServerCb : public NimBLEServerCallbacks {
             // peer_id_addr is the one this pairing just wrote: delete it, or the peer comes back
             // as "known" and restores it at leisure. A stranger that connected inside the window
             // and stalled SMP past its close used to leave exactly that bond behind. The owner's
-            // EXISTING bond is never on this path, but the owner's late re-pair is: a person who
-            // tapped the phone's pairing prompt after the window ran out loses this new bond on
-            // the board while the phone keeps its half, so the phone must forget the beacon
-            // before the next window. The line below says so; the connect-gate line already says
-            // power-cycle.
+            // late re-pair is on this path too: a person who tapped the phone's pairing prompt
+            // after the window ran out loses this new bond on the board while the phone keeps its
+            // half, so the phone must forget the beacon before the next window. The line below
+            // says so; the connect-gate line already says power-cycle.
             //
             // ble_store_util_delete_peer (host/ble_store.h, the primitive the library's own
             // REPEAT_PAIRING case uses), not NimBLEDevice::deleteBond: on the C5 envs deleteBond
@@ -834,14 +836,14 @@ class ServerCb : public NimBLEServerCallbacks {
             // whenever the bond carries an IRK (phones distribute one) and a scan or advert is
             // active, and acab_scanner's bleScanTask keeps the on-chip scan running through the
             // connection, so there it deleted nothing. The resolving-list entry the primitive
-            // leaves behind is harmless: that RPA then resolves to an identity with no bond,
-            // isBonded says false, and the connect gate treats the peer as a stranger.
+            // leaves behind is harmless: that RPA then resolves to an identity with no bond, which
+            // the connect gate treats as a stranger.
             const bool freshBond = desc->sec_state.encrypted && desc->sec_state.bonded;
             Serial.println(freshBond
                 ? "[ACAB] pairing finished after the window closed; its bond is dropped. Forget the "
                   "beacon in the phone's Bluetooth settings, power-cycle, then pair within two minutes"
                 : "[ACAB] pairing failed to establish an encrypted bond; disconnecting");
-            if (freshBond) {
+            if (freshBond && !acabNobody(&desc->peer_id_addr)) {
                 const int rc = ble_store_util_delete_peer(&desc->peer_id_addr);
                 if (rc != 0) Serial.printf("[ACAB] refused fresh bond NOT deleted (rc=%d)\n", rc);
             }
@@ -2003,8 +2005,9 @@ void acabBleNotifyDetection(const AcabDetection& d, bool isNew) {
     // optional enrichment one field at a time in the documented order until it fits, instead of
     // skipping the sighting. An elided field is LOST, not deferred: StoredDet persists none of
     // the elidable fields, so replay cannot restore them. The live notify's job is the alert,
-    // not the archive, and the fields it depends on are never elidable. See detect_elide.h.
+    // not the archive. See detect_elide.h; the one step past its ladder is below.
     uint8_t used = ACAB_ELIDE_NONE;
+    const char* lastRung = nullptr;   // what the step past the ladder gave up, for the serial line
     // Levels past KIND only drop Remote ID fields, each guarded by its own truthiness test in
     // serializeDetection, so a record with none of them stops after KIND instead of rebuilding the
     // same bytes seven more times (a GPS-stamped Desert Nearby row is the common case).
@@ -2021,12 +2024,28 @@ void acabBleNotifyDetection(const AcabDetection& d, bool isNew) {
         if (len == 0) return;
     }
     if (len > notifyCap()) {
-        // Even the minimal record does not fit. Rare, not impossible: on an iPhone link (182 B)
-        // a GPS-stamped Nearby row has nothing to elide, and with a 12-byte detail the name
-        // budget is about 24 chars, so a longer BLE local name (one such device in the
-        // 2026-09-02 Santa Barbara log) lands here. That is why every Desert label is held to
-        // its pre-2.0.7 width (test_desert.cpp). A gap in the live feed must stay visible rather than
-        // becoming silence. The serial warning below carries the running count.
+        // LAST RUNG, past the ladder. Without it such a row was skipped: the board beeped and a
+        // phone on a link with 185-byte packets showed nothing (an Arlo hub, a probe for a Flock
+        // network, a drone that sends an operator ID, a nearby device with a long name).
+        // A non-drone row gives up the phone's own fix, which handleDetection stamps on it at any
+        // age; both apps put the phone's current fix first anyway. lat, lon and gage leave as ONE
+        // step, as on the replay ladder (HIST_TRIM_FIX): both apps read a coordinate with no gage
+        // as a current fix. A drone's lat/lon is the aircraft, so that row gives up the operator
+        // ID in det instead. Pinned by test_live_notify.cpp.
+        AcabDetection s = d;
+        uint8_t lvl = used;                       // a drone row stays at the level it reached
+        if (s.type == ACAB_DRONE) { s.detail[0] = 0; lastRung = "det"; }
+        else { s.lat = 0; s.lon = 0; s.gpsAgeMs = 0; lastRung = "lat/lon/gage"; lvl = ACAB_ELIDE_NONE; }
+        // Without the fix there is room again: cid, ch and k come back when they fit.
+        do len = serializeDetection(s, isNew, buf, sizeof(buf), /*hist=*/false, 0, 0, 0, 0, lvl);
+        while (len > notifyCap() && lvl++ < used);
+        if (len == 0) return;
+    }
+    if (len > notifyCap()) {
+        // Even that does not fit: a name over 33 characters beside the longest detail (Meta), or
+        // text that is mostly characters JSON has to escape (test_live_notify.cpp holds both). A
+        // gap in the live feed must stay visible rather than becoming silence. The serial warning
+        // below carries the running count.
         gNotifyOverCap++;
         static uint32_t sLastWarn = 0;
         if (millis() - sLastWarn > 5000) {
@@ -2044,7 +2063,8 @@ void acabBleNotifyDetection(const AcabDetection& d, bool isNew) {
         if (millis() - sLastElideWarn > 5000) {
             sLastElideWarn = millis();
             Serial.printf("[ACAB] live notify elided through %s to fit MTU cap %u (%u total)\n",
-                          acabElideKey((AcabElidableField)(used - 1)), (unsigned)notifyCap(),
+                          lastRung ? lastRung : acabElideKey((AcabElidableField)(used - 1)),
+                          (unsigned)notifyCap(),
                           (unsigned)gNotifyElided);
         }
     }

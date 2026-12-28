@@ -150,8 +150,8 @@ void acabBleNotifyDetection(const AcabDetection& d, bool isNew);
 // which treats a fresh pairing on an owned board as a new owner needing the window. Until
 // 2026-10-11 a peer replaying the owner phone's address could take the bond over this way.
 //
-// The window length (ACAB_PAIR_WINDOW_MS) and the admission rules live in pair_window.h, where
-// they are host-tested.
+// The window length (ACAB_PAIR_WINDOW_MS) and the admission rules live in pair_window.h, the bond
+// lookup behind "known" in peer_bond.h. Both are host-tested.
 
 // Enforcement is unconditional: on every boot strangers are refused on an owned board and bonded
 // phones reconnect. Open the window ONCE, only when acabPhysicalStart says a person just started
@@ -171,8 +171,9 @@ uint32_t acabBlePairWindowRemainingMs();
 // can only add protection, so an emptied store cannot reopen the board.
 int acabBleBondCount();
 // Called by the patched NimBLE-Arduino REPEAT_PAIRING handler (tools/patch_nimble_repeat_pairing.py)
-// before it deletes a bond. True only while the window is open; false also drops the link. Defined
-// NON-weak in acab_ble_service.cpp, and in src/odid-sim/main.cpp for the simulator.
+// before it deletes a bond. True only while the window is open, for a peer with a bond of its own;
+// false also drops the link. Defined NON-weak in acab_ble_service.cpp, and in src/odid-sim/main.cpp
+// for the simulator.
 extern "C" bool acabRepeatPairingAllowed(void);
 
 void acabBleUpdateStatus();

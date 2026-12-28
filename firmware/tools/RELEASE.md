@@ -1,6 +1,8 @@
 # Firmware release gate
 
 `release.sh` builds, stages, and verifies a release. It does not commit, tag, push, or publish.
+On a fresh checkout run `pio run -e beacon-board` in `firmware/` once before it: the host tests run
+ahead of the release builds, and `test_live_notify.cpp` needs the ArduinoJson a build downloads.
 
 For a beacon release, rev-A and rev-B are separate products at the artifact boundary:
 
@@ -77,7 +79,8 @@ the version it stays published at. `web/build-flasher.sh` does not build, sign, 
 build, so its parts, its manifest and its `firmware-latest.json` entry stay as published, and the
 verifier checks it against its held version instead of the source's. The page footer names the
 version that ships. Delete the row to ship the build again. Since 2026-12-12 both Mesh-Detect
-builds (shelved) and both ESP32-C5 builds (nothing newer has run on one) are held at 2.2.3.
+builds (shelved) are held at 2.2.3. Both ESP32-C5 builds were held there too until 2.3.1, which ran
+on a XIAO on 2026-12-26; the DevKitC-1 build differs only in pins and label and was not tried.
 
 ## New wire strings ship app-first
 

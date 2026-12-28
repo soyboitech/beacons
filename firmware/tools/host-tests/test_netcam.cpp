@@ -6,8 +6,8 @@
 //   1. THE DETAIL STRING. Both apps parse "<Vendor> on wifi" and split on the " on wifi" suffix to
 //      show the maker. Change the format string, drop the space, capitalise the "W", and the board
 //      still detects the camera while the app shows a blank or garbled vendor. "Anker/eufy" keeps
-//      its slash on purpose (see netcam_signatures.h): the block is Fantasia Trading's whole
-//      catalogue, so the slash is the ambiguity being handed to the user, NOT a typo to clean up.
+//      its slash on purpose (see netcam_signatures.h): its blocks also cover Anker's chargers and
+//      speakers, so the slash is the ambiguity being handed to the user, NOT a typo to clean up.
 //   2. THE CONFIDENCE TIER. 65 registry-only vs 75 field-validated. The apps sort and colour by it.
 //   3. THE OPT-IN. Default OFF is the zero-cost-when-off promise. A regression that defaults it ON
 //      widens the WiFi promiscuous filter to DATA frames on every board that boots.
@@ -262,6 +262,17 @@ int main() {
         { "SkyBell",   {0x68,0xf0,0xd0,0x12,0x34,0x56} },
         { "SkyBell",   {0x9c,0x54,0xda,0x12,0x34,0x56} },
         { "Canary",    {0xd8,0x42,0xe2,0x12,0x34,0x56} },
+        // Added 2026-12-21. The first five are registered to Smart Innovation LLC.
+        { "Anker/eufy", {0x8c,0x85,0x80,0x12,0x34,0x56} },
+        { "Anker/eufy", {0x10,0x2c,0xb1,0x12,0x34,0x56} },
+        { "Anker/eufy", {0x2c,0x8d,0x48,0x12,0x34,0x56} },
+        { "Anker/eufy", {0x04,0x17,0xb6,0x12,0x34,0x56} },
+        { "Anker/eufy", {0x90,0xbf,0xd9,0x12,0x34,0x56} },
+        { "Anker/eufy", {0x4c,0x0b,0xf5,0x12,0x34,0x56} },
+        { "Anker/eufy", {0x5c,0xd1,0x9c,0x12,0x34,0x56} },
+        { "Hikvision",  {0xb4,0x71,0x7e,0x12,0x34,0x56} },
+        { "Dahua",      {0x40,0x12,0x33,0x12,0x34,0x56} },
+        { "Ezviz",      {0x08,0x53,0xb1,0x12,0x34,0x56} },
     };
     for (const VendorCase& v : additionalOuis) {
         std::vector<uint8_t> f = uplink(v.mac);
@@ -369,9 +380,11 @@ int main() {
     // three separate MA-M blocks. The capture review then adds twelve MA-L blocks across
     // Blink, Night Owl, SkyBell and Juan OEM, plus WUUK's MA-M. 2026-10-03 completes two vendors:
     // SkyBell's other two MA-L blocks, Canary's MA-L, and Canary's MA-M (194 -> 197, 4 -> 5).
+    // 2026-12-21 adds ten MA-L blocks: Anker/eufy 7, and one each for Hikvision, Dahua and Ezviz
+    // (197 -> 207).
     // If this failed, read the DELIBERATELY ABSENT block at the bottom of netcam_signatures.h
     // before you bump the number.
-    chkBool("table holds exactly 197 MA-L OUIs", CAMERA_VENDOR_OUI_COUNT == 197);
+    chkBool("table holds exactly 207 MA-L OUIs", CAMERA_VENDOR_OUI_COUNT == 207);
     chkBool("fallback holds exactly 5 narrower prefixes", CAMERA_VENDOR_PREFIX_COUNT == 5);
     { note[0] = 0;
       for (size_t i = 0; i < CAMERA_VENDOR_OUI_COUNT; i++) {

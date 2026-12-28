@@ -4,10 +4,52 @@
       "version": "2.3.1",
       "notes": [
         {
+          "text": "on iPhone, iPad and Android, update the app to 2.3.3 or later before you install this. an older iPhone app can lose saved detections, and on some Android phones the update can fail or look failed.",
+          "builds": [
+            "beacon board",
+            "beacon board rev-B",
+            "ACAB-ouispy"
+          ]
+        },
+        {
+          "text": "on iPhone, iPad and Android, update the app to 2.3.3 or later before you install this. an older iPhone app can lose saved detections.",
+          "builds": [
+            "beacon c5",
+            "beacon c5 devkitc"
+          ]
+        },
+        {
+          "text": "the board's Bluetooth name is now c5-ACAB instead of beacon, so you can tell it apart from a beacon when you pair it. for now, the app's list still says beacon. if the board was paired before, your Bluetooth settings can keep saying beacon too.",
+          "builds": [
+            "beacon c5",
+            "beacon c5 devkitc"
+          ]
+        },
+        {
+          "text": "security fix: closed gaps in the two-minute pairing window.",
+          "builds": [
+            "beacon board",
+            "beacon board rev-B",
+            "ACAB-ouispy"
+          ]
+        },
+        {
           "text": "network cameras, and nearby devices in Desert mode, could stay missing from the app if the beacon heard them before your phone connected, or heard too many at once. now they show up."
         },
         {
           "text": "the beacon could stay silent about a camera, drone or body cam it first heard while your phone was connecting or disconnecting. now it alerts you."
+        },
+        {
+          "text": "on some phones, a detection with a long name or many details could make the beacon beep without showing up in the app. now it shows up, if needed with fewer details."
+        },
+        {
+          "text": "with network cameras turned on, the beacon can now spot more eufy devices, such as doorbells, indoor cameras and the HomeBase hub, and some Hikvision, Dahua and Ezviz devices it missed before."
+        },
+        {
+          "text": "with non-broadcasting drones turned on, the beacon now recognizes gear from the drone maker Performance Drone Works."
+        },
+        {
+          "text": "a Meta Quest headset should no longer show up as possible recording glasses. Desert mode still lists it as a nearby device."
         },
         {
           "text": "a faulty battery reading no longer shows as a full battery. the battery level is hidden instead.",

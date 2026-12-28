@@ -323,6 +323,7 @@ int main() {
     const uint8_t macInspiredMam[6] = {0x34, 0xb5, 0xf3, 0x2a, 0x02, 0x03};
     const uint8_t macInspiredNeighbor[6] = {0x34, 0xb5, 0xf3, 0x3a, 0x02, 0x03};
     const uint8_t macShieldAi[6] = {0x14, 0xdd, 0x48, 0x01, 0x02, 0x03};
+    const uint8_t macPdw[6] = {0xc8, 0x50, 0x91, 0x01, 0x02, 0x03};
     const uint8_t macAndurilMam[6] = {0xe8, 0xb4, 0x70, 0xc1, 0x02, 0x03};
     const uint8_t macAndurilNeighbor[6] = {0xe8, 0xb4, 0x70, 0xb1, 0x02, 0x03};
     const uint8_t macNearMiss[6] = {0x60, 0x60, 0x1e, 0x01, 0x02, 0x03};  // one below DJI's block
@@ -657,6 +658,7 @@ int main() {
           {macAeroMas, "AeroVironment gear, no Remote ID"},
           {macInspiredMam, "Inspired Flight gear, no Remote ID"},
           {macShieldAi, "Shield AI gear, no Remote ID"},
+          {macPdw, "Performance Drone Works gear, no Remote ID"},
           {macAndurilMam, "Anduril gear, no Remote ID"},
       };
       for (const VendorCase& c : cases) {

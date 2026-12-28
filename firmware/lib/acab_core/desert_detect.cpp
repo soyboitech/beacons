@@ -39,10 +39,10 @@ static inline bool isRandomMac(const uint8_t* m) { return (m[0] & 0x02) != 0; }
 // bits 01 or 11, the resolvable-private and static-random ranges. The apps render this
 // string verbatim on the row, so it is user-facing copy: lowercase-first, no em-dash.
 // WIDTH IS A WIRE CONTRACT: "OUI unknown" is 11 bytes, one under the 12-byte "hardware
-// OUI" it replaces, so no Desert live row grows. The live notify can only elide RID
-// fields, which a t=7 row never has, so a row that outgrows the iPhone-class 182-byte
-// notify cap is a LOST live sighting (acab_ble_service.cpp, gNotifyOverCap); a 20-byte
-// draft of this label pushed GPS-stamped rows with mid-length names over that cap.
+// OUI" it replaces, so no Desert live row grows. A row over the 182 bytes a link with
+// 185-byte packets carries gives up cid and k, then the phone's fix (acab_ble_service.cpp,
+// acabBleNotifyDetection); a 20-byte draft of this label pushed GPS-stamped rows with
+// mid-length names over that cap.
 static const char* bleAddrLabel(const uint8_t* mac, AcabBleAddrType t) {
     if (isRandomMac(mac) || t == ACAB_BLE_ADDR_RANDOM) return "randomized MAC";
     if (t == ACAB_BLE_ADDR_PUBLIC) return "hardware OUI";

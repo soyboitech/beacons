@@ -45,7 +45,7 @@ The two ESP32-C5 builds are USB-only: they have no entry in `firmware-latest.jso
 never offer them an over-the-air image and an update means flashing again from this page. Their
 bootloader part goes to 0x2000, where the ESP32-C5 ROM looks for it; the other parts keep the S3
 offsets. The DevKitC-1 image was built for GitHub issue #2 on a board nobody here owns; the
-reporter confirmed on 2026-10-08 that it flashes and scans.
+reporter confirmed on 2026-10-08 that firmware 2.2.0 flashes and scans.
 
 ## One canonical privacy policy
 

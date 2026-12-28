@@ -98,10 +98,12 @@ every board is built from the same detector engine and has the same detector swi
 **Mesh-Detect** sends its alerts to everyone on the mesh's public channel unless you set up a private one. read [privacy](#privacy) first, then [mesh setup](docs/mesh-setup.md) for the wiring and the channels. the apps keep working with its 2.2.3 firmware.
 
 <details>
-<summary>ESP32-C5: flash size and piezo wiring</summary>
+<summary>ESP32-C5: flash size, piezo wiring, and pairing</summary>
 
-- the DevKitC-1 needs 8 MB of flash (N8R4 or N8R8). the 4 MB kits cannot hold the firmware's layout. a community member tested it on an N8R8 in [issue #2](https://github.com/soyboitech/beacons/issues/2); we do not have that board ourselves.
+- the DevKitC-1 needs 8 MB of flash (N8R4 or N8R8). the 4 MB kits cannot hold the firmware's layout. a community member tested firmware 2.2.0 on an N8R8 in [issue #2](https://github.com/soyboitech/beacons/issues/2); we do not have that board ourselves.
 - wire the piezo between D2 and GND on the XIAO, or between GPIO23 and GND on the DevKitC-1.
+- its Bluetooth name is `c5-ACAB` (`beacon` before firmware 2.3.1). apps up to 2.3.3 list it as "beacon" either way.
+- up to firmware 2.3.1, the board remembers one phone. pairing another one removes the first, which then has to forget the board and pair again.
 
 </details>
 
@@ -167,7 +169,7 @@ a drone that broadcasts its own position is pinned where it is; most other pins 
 
 - **watch or mute a device.** permanent mutes also work on the board. timed and place mutes work only in the app, so the board can still beep for that device.
 - **notify you** per category. every category starts off.
-- **find a misplaced beacon.** **Find beacon** shows how strongly your phone hears it. on the beacon and OUI-Spy, from firmware 2.3.0, it also plays loud beeps, even when alerts are muted.
+- **find a misplaced beacon.** **Find beacon** shows how strongly your phone hears it. on the beacon, the OUI-Spy, and an ESP32-C5 with a piezo, from firmware 2.3.0, it also plays loud beeps, even when alerts are muted.
 - **warn you about a low battery.** the app suggests charging the beacon battery from 20% down, but sends no notification. from firmware 2.3.0 the board also chimes at 10% and 5%, and turns itself off at 0%.
 - **show counts at a glance** with Live Mode and home-screen widgets (not on the Mac).
 - **CarPlay** (iPhone, from app 2.4.0; see [project status](#project-status)): the board's state, recent alerts, a button for its sound, and a map of the nearest ALPR cameras.
@@ -218,7 +220,7 @@ you normally update in the app. if a beacon needs recovery over USB, use the pag
 2. open the [DIY flasher](https://soyboitech.github.io/beacons/) and pick the firmware for your board.
 3. select the board when prompted and wait for flashing to finish.
 
-the app cannot update an ESP32-C5; flash it again from the same page. the [web flasher docs](web/README.md) cover hosting it yourself and rebuilding the images.
+the app cannot update an ESP32-C5 and does not tell you when newer firmware is out: check the same page and flash it again from there. the [web flasher docs](web/README.md) cover hosting it yourself and rebuilding the images.
 
 ### updating an older board
 
@@ -246,7 +248,7 @@ good places to start:
 these checks need no board:
 
 ```bash
-firmware/tools/host-tests/run.sh                  # the detectors
+firmware/tools/host-tests/run.sh                  # the detectors (build the firmware once first)
 python3 firmware/tools/check-signature-drift.py   # what the firmware and both apps must agree on
 (cd android && ./gradlew :app:testDebugUnitTest)  # the Android app
 ```
@@ -276,7 +278,7 @@ pio device monitor -b 115200
 
 the source here is usually ahead of what is published. the store listings, the app's firmware screen, and the DIY flasher show what you can install today. app 2.4.0, the first with CarPlay, is in the source but not in the stores yet.
 
-new firmware goes to the beacon and the OUI-Spy. the published Mesh-Detect and ESP32-C5 firmware is 2.2.3.
+new firmware goes to the beacon, the OUI-Spy, and the ESP32-C5. the published Mesh-Detect firmware is 2.2.3.
 
 versions are set in `firmware/lib/acab_core/acab_version.h`, `firmware/platformio.ini` (the beacon), `android/app/build.gradle.kts`, and `ios/project.yml`.
 

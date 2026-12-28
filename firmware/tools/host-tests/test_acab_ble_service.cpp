@@ -830,21 +830,21 @@ int main() {
         // #if in front of the connect gate (the old P1-1 shape), and the refusal branches really
         // disconnect before the link is marked secured.
         const size_t cbStart = flat.find("void connectBody(NimBLEServer* srv, ble_gap_conn_desc* d) {");
-        const size_t cbGate = flat.find("bool known = false;", cbStart);
+        const size_t cbGate = flat.find("const bool known = d && ", cbStart);
         const std::string cbPre = cbStart == std::string::npos || cbGate == std::string::npos ? "#if return"
             : flat.substr(cbStart, cbGate - cbStart);
+        // This link's flags, set before any return.
         const size_t cbCall = flat.find(
-            "const bool boardOwned = gBoardOwned.on || acabBleBondCount() > 0; if (d) { "
-            "known = NimBLEDevice::isBonded(NimBLEAddress(d->peer_id_addr)) || "
-            "NimBLEDevice::isBonded(NimBLEAddress(d->peer_ota_addr)); "
-            "if (!acabPairAdmit(boardOwned, known, acabBlePairWindowOpen())) {", cbGate);
+            "const bool known = d && acabPeerBonded(&d->peer_id_addr); "
+            "const bool boardOwned = gBoardOwned.on || acabBleBondCount() > 0; "
+            "gPeerKnownAtConnect = known; gBoardOwnedAtConnect = boardOwned; gFreshPairingOnLink = false; "
+            "if (d) { if (!acabPairAdmit(boardOwned, known, acabBlePairWindowOpen())) {", cbGate);
         const size_t cbLinkUp = flat.find("gLinkConnected = true;", cbCall);
-        ok("connect gate: sticky owned flag or live store, both peer addresses, refusal returns",
+        ok("connect gate: sticky owned flag or live store, the library's own bond lookup, flags set, refusal returns",
            cbPre.find("return") == std::string::npos && cbPre.find("#if") == std::string::npos &&
            cbCall != std::string::npos && cbLinkUp != std::string::npos &&
            flat.find("srv->disconnect(d->conn_handle); return;", cbCall) < cbLinkUp &&
-           flat.find("gBoardOwnedAtConnect = boardOwned; gFreshPairingOnLink = false;", cbLinkUp) !=
-               std::string::npos &&
+           flat.find("gConnHandle = d ? d->conn_handle : 0xffff;", cbLinkUp) != std::string::npos &&
            flat.find("int acabBleBondCount() { return NimBLEDevice::getNumBonds(); }") != std::string::npos);
         const size_t authCall = flat.find(
             "if (!acabAuthAdmit(gBoardOwnedAtConnect, gPeerKnownAtConnect, gFreshPairingOnLink, "
@@ -860,10 +860,12 @@ int main() {
                      authCall) < authSecured &&
            flat.find("pairing finished after the window closed; its bond is dropped. Forget the",
                      authCall) < authSecured &&
-           flat.find("if (freshBond) { const int rc = ble_store_util_delete_peer(&desc->peer_id_addr); "
+           flat.find("if (freshBond && !acabNobody(&desc->peer_id_addr)) { "
+                     "const int rc = ble_store_util_delete_peer(&desc->peer_id_addr); "
                      "if (rc != 0) Serial.printf(\"[ACAB] refused fresh bond NOT deleted (rc=%d)\\n\", rc); }",
                      authCall) < authSecured &&
            flat.find("NimBLEDevice::deleteBond") == std::string::npos &&
+           flat.find("isBonded(") == std::string::npos &&   // the gate asks acabPeerBonded (peer_bond.h)
            flat.find("gServer->disconnect(gConnHandle); return; }", authCall) < authSecured &&
            flat.find("if (desc->sec_state.bonded && gBoardOwned.set(true))", authCall) < authSecured &&
            // the takeover rule must not come back beside the new one
@@ -880,14 +882,19 @@ int main() {
         // (ble_gap_repeat_pairing_event calls only the server callback), so the one application
         // hook is the library case that tools/patch_nimble_repeat_pairing.py rewrites to call
         // acabRepeatPairingAllowed first. Pin: the hook refuses and drops the link while the
-        // window is closed and flags a fresh pairing while it is open; it is not weak; the dead
-        // listener case stays deleted; the pre-build patch is wired into every env; and odid-sim,
-        // which links the patched library without acab_core, defines the symbol too.
+        // window is closed or if the peer has no bond of its own, and else flags a fresh pairing;
+        // it is not weak; the dead listener case stays deleted; the pre-build patch is wired into
+        // every env; and odid-sim, which links the patched library without acab_core, defines the
+        // symbol too.
         const std::string ini = slurp("../../platformio.ini");
         const std::string odidFlat = codeFlat(slurp("../../src/odid-sim/main.cpp"));
-        ok("repeat pairing is refused outside the window from the library's hook, non-weak, and wired",
-           flat.find("extern \"C\" bool acabRepeatPairingAllowed(void) { if (!acabBlePairWindowOpen()) { "
-                     "Serial.println(\"[ACAB] repeat pairing refused (window closed)\"); "
+        ok("repeat pairing: only inside the window, only with a bond of its own, non-weak, and wired",
+           flat.find("extern \"C\" bool acabRepeatPairingAllowed(void) { ble_gap_conn_desc peer; "
+                     "const bool own = ble_gap_conn_find(gConnHandle, &peer) == 0 ? "
+                     "acabPeerBonded(&peer.peer_id_addr) : ACAB_NIMBLE2; "
+                     "if (!own || !acabBlePairWindowOpen()) { "
+                     "Serial.println(own ? \"[ACAB] repeat pairing refused (window closed)\" "
+                     ": \"[ACAB] repeat pairing refused (no bond of its own)\"); "
                      "if (gConnHandle != 0xffff) ble_gap_terminate(gConnHandle, BLE_ERR_REM_USER_CONN_TERM); "
                      "return false; } gFreshPairingOnLink = true;") != std::string::npos &&
            src.find("weak)) bool acabRepeatPairingAllowed") == std::string::npos &&

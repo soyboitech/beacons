@@ -106,6 +106,7 @@ static const DroneOui DRONE_VENDOR_OUI[] = {
     DRONE_MAM(0xb4, 0x4d, 0x43, 0x0a, "UAV Navigation"),
     DRONE_MAL(0x14, 0xdd, 0x48, "Shield AI"),
     DRONE_MAM(0xe8, 0xb4, 0x70, 0x0c, "Anduril"),
+    DRONE_MAL(0xc8, 0x50, 0x91, "Performance Drone Works"),   // added 2026-12-21; makes the C100
 };
 static const size_t DRONE_VENDOR_OUI_COUNT = sizeof(DRONE_VENDOR_OUI) / sizeof(DRONE_VENDOR_OUI[0]);
 

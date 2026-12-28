@@ -643,6 +643,42 @@ Counts below deduplicate full WiFi MAC addresses across `firmware/tools/detectio
 All 4 entries keep `validated=0` and `NETCAM_OUI_CONFIDENCE` (65). The Canary MA-M row lives
 in `CAMERA_VENDOR_PREFIX` and keeps all 28 registered bits.
 
+### eufy's second registrant (2026-12-21)
+
+Anker, which owns eufy, registers its blocks under two other names, and the table had only the
+first, Fantasia Trading LLC. These 10 assignments add the second and the blocks missing from four
+registrants already listed. OUI-Master-Database supplied the leads; each was checked against the
+[IEEE MA-L registry](https://standards-oui.ieee.org/oui/oui.csv) that day, and the table now holds
+every block these five registrants have.
+
+| Vendor label | Exact IEEE registrant | Registered prefixes |
+|---|---|---|
+| Anker/eufy | Smart Innovation LLC | `8C:85:80:00:00:00/24`, `10:2C:B1:00:00:00/24`, `2C:8D:48:00:00:00/24`, `04:17:B6:00:00:00/24`, `90:BF:D9:00:00:00/24` |
+| Anker/eufy | Fantasia Trading LLC | `4C:0B:F5:00:00:00/24`, `5C:D1:9C:00:00:00/24` |
+| Hikvision | Hangzhou Hikvision Digital Technology Co.,Ltd. | `B4:71:7E:00:00:00/24` |
+| Dahua | ZHEJIANG DAHUA TECHNOLOGYCO.,LTD | `40:12:33:00:00:00/24` |
+| Ezviz | Hangzhou Ezviz Software Co.,Ltd. | `08:53:B1:00:00:00/24` |
+
+The registry does not say that Smart Innovation LLC is Anker. Public reports do:
+
+- `90:BF:D9`: a [security write-up](https://adepts.of0x.cc/eufy-doorbell-hacking/) finds a eufy
+  doorbell and its HomeBase hub both on this block.
+- `8C:85:80`: an owner on [eufy's forum](https://community.eufy.com/t/psa-indoor-cam-2k-mac-address-wrong/252715)
+  says eufy indoor devices start with it.
+- No block given: another owner's router
+  [lists a eufy doorbell](https://community.eufy.com/t/mac-address-for-wired-2k-doorbelll/338055)
+  as a "Smart Innovation LLC" device.
+
+`2C:8D:48` and `04:17:B6` have the same registered address as those two blocks. `10:2C:B1` is
+registered at a Bellevue, WA address that
+[shipping records](https://panjiva.com/Power-Mobile-Life-Llc/86373080) give for Power Mobile Life
+LLC, which imports from Anker Innovations.
+
+Our own captures hear all five Smart Innovation blocks over WiFi, and none of the other five. No
+device was visually confirmed as a camera, so all 10 entries keep `validated=0` and
+`NETCAM_OUI_CONFIDENCE` (65). A hit may be the HomeBase and not a camera, and whether this
+registrant also covers Anker's other products is not known, so the label stays "Anker/eufy".
+
 ### ADMITTED 2026-08-05: Arlo, and the base-station SSID rule
 
 The first netcam vendor admitted on **our own field capture** rather than on a registry pull.
@@ -777,6 +813,7 @@ drone one, so it lives in the body-cam section below.
 | UAV Navigation | MAC OUI, no RID decoded | MA-M `B4:4D:43:A` | IEEE (UAV Navigation) |
 | Shield AI | MAC OUI, no RID decoded | `14:DD:48` | IEEE (Shield AI) |
 | Anduril | MAC OUI, no RID decoded | MA-M `E8:B4:70:C` | IEEE (Anduril Industries) |
+| Performance Drone Works | MAC OUI, no RID decoded | `C8:50:91` | IEEE (Performance Drone Works) |
 
 Every block above is the vendor's OWN corporate IEEE registration, not commodity module
 silicon, so each passes the same no-shared-silicon rule that keeps the Falcon Wi-Fi OUI list at
@@ -1518,7 +1555,7 @@ namespace, so a device that advertises no manufacturer data at all can still be 
 | Product | Match on | Value | Registrant | Shipped? | Public source |
 |---|---|---|---|---|---|
 | Meta hardware (corporate registrant, same as `0x01AB`) | 16-bit SIG member service UUID | `0xFEB7` (conf 45) | Meta Platforms, Inc. | on by default | Bluetooth SIG `member_uuids.yaml` |
-| Meta hardware (corporate registrant, same as `0x01AB`) | 16-bit SIG member service UUID | `0xFEB8` (conf 45) | Meta Platforms, Inc. | on by default | Bluetooth SIG `member_uuids.yaml` |
+| Meta hardware (corporate registrant, same as `0x01AB`) | 16-bit SIG member service UUID | `0xFEB8` (conf 45 if ever enabled) | Meta Platforms, Inc. | **gated OFF** (heard only from Quest headsets) | Bluetooth SIG `member_uuids.yaml` |
 | Meta hardware (Quest registrant, same as `0x058E`) | 16-bit SIG member service UUID | `0xFD5F` (conf 49 if ever enabled) | Meta Platforms Technologies, LLC | **gated OFF** | Bluetooth SIG `member_uuids.yaml` |
 | Snap Spectacles | 16-bit SIG member service UUID | `0xFE45` (conf 49, "Snap device, possible glasses", same grade as `0x03C2`) | Snapchat Inc | on by default | Bluetooth SIG `member_uuids.yaml` |
 | HeyCyan-SDK glasses (Nilox Smart AI Glasses and rebrands) | 128-bit service UUID, **full 16 bytes**, both byte orders | `7905FFF0-B5CE-4E99-A40F-4B1E122D00D0` (conf 68) | n/a, a vendor SDK UUID rather than a SIG allocation | on by default | yj_nearbyglasses README; HeyCyanSmartGlassesSDK |
@@ -1529,13 +1566,15 @@ namespace, so a device that advertises no manufacturer data at all can still be 
   third-party repo. That list contains exactly these Meta/Snap allocations and no others. The
   third-party source that supplied `0xFD5F`/`0xFEB7`/`0xFEB8` missed Snap's `0xFE45` and cited
   nothing.
-- **The gate follows the registrant, exactly as it does for the company IDs.** "Meta Platforms,
-  Inc." is the registrant of `0x01AB`, the ID confirmed on real worn glasses, so `0xFEB7`/`0xFEB8`
-  ship un-gated at the same weak-match confidence (45). "Meta Platforms Technologies, LLC" is the
-  registrant of `0x058E`, the documented Quest ID, so `0xFD5F` is gated off for the same Quest
-  false-positive reason. This is an inference by registrant, **not** a capture of these UUIDs:
-  none of them has been observed in any capture here, and the CSV export carries no service
-  UUIDs, so the 2026-07-31 capture could neither confirm nor refute them.
+- **The gate follows the registrant, with one exception from our own captures.** "Meta Platforms,
+  Inc." is the registrant of `0x01AB`, the ID confirmed on real worn glasses, so `0xFEB7` ships
+  un-gated at the same weak-match confidence (45). `0xFEB8` has the same registrant but is gated
+  off since 2026-12-21 (source 2.3.1): every raw advert carrying it (33, from 19 addresses) was
+  named Quest 2, 3 or 3S, and none also carried `0x01AB`. "Meta Platforms Technologies, LLC" is
+  the registrant of `0x058E`, the documented Quest ID, so `0xFD5F` is gated off for the same Quest
+  false-positive reason; our captures heard it only beside `0x01AB`, which matches on its own. For
+  `0xFEB7` and `0xFE45` the rule is still an inference by registrant: no raw capture here holds
+  either.
 - **The HeyCyan UUID's base is Apple's ANCS, and that is why it must only ever match on the full
   16 bytes.** Apple's Notification Center Service is `7905F431-B5CE-4E99-A40F-4B1E122D00D0`: the
   same entire 96-bit base and the same leading `7905`, differing only `F431` to `FFF0` (`0xFFF0`

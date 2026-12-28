@@ -195,26 +195,29 @@ static const uint8_t GLASSES_HEYCYAN_UUID_BE[GLASSES_HEYCYAN_UUID_LEN] = {
 // pulled from bitbucket.org/bluetooth-SIG/public), not taken on trust from a third-party
 // repo. That list contains EXACTLY these Meta/Snap allocations and no others.
 //
-// The gating rule is identical to the company-ID table and keyed on the same registrant
-// split that the 2026-07-31 ground-truth capture established:
+// The gating rule starts from the same registrant split as the company-ID table, which the
+// 2026-07-31 ground-truth capture established:
 //   - "Meta Platforms, Inc."             = the registrant of company ID 0x01AB, the one
-//                                          CONFIRMED on real glasses -> ungated.
+//                                          CONFIRMED on real glasses -> ungated,
+//                                          except 0xFEB8, which our captures heard only
+//                                          from Quest headsets -> GATED.
 //   - "Meta Platforms Technologies, LLC" = the registrant of company ID 0x058E, the
 //                                          documented Quest ID -> GATED, same as 0x058E.
-// This is an inference by registrant, not a capture of these UUIDs specifically. None of
-// them has been observed in any capture here; the CSV export carries no service UUIDs, so
-// the 2026-07-31 capture could neither confirm nor refute them.
+// For 0xFEB7 and 0xFE45 this is still an inference by registrant: no raw capture here holds
+// either. 0xFD5F rides beside company ID 0x01AB in our captures, which matches on its own.
 // src: Bluetooth SIG member_uuids.yaml; NullPxl/banrays (which supplied FD5F/FEB7/FEB8 but
 // missed Snap's FE45, and cited nothing).
 struct GlassesSvcUuid {
     uint16_t    uuid;         // 16-bit SIG member UUID
     uint8_t     confidence;
-    bool        sharedId;     // true = registrant also ships the Quest -> bare match gated OFF
+    bool        sharedId;     // true = Quest hardware advertises it, or its registrant ships the Quest -> gated OFF
     const char* detail;
 };
 static const GlassesSvcUuid GLASSES_SVC_UUIDS[] = {
     { 0xFEB7, 45, false, "Meta: possible recording glasses or Quest" },
-    { 0xFEB8, 45, false, "Meta: possible recording glasses or Quest" },
+    // GATED 2026-12-21 on our own captures: every raw advert carrying it (33, from 19 addresses)
+    // was named Quest 2, 3 or 3S, and none also carried 0x01AB (docs/false-positives.md).
+    { 0xFEB8, 45, true,  "Meta: possible recording glasses or Quest" },
     // Same registrant as company ID 0x058E (the Quest). Gated for the same reason.
     { 0xFD5F, 49, true,  "Meta: possible recording glasses or Quest" },
     // Snapchat's member UUID, the service-UUID twin of company ID 0x03C2: same registrant, same

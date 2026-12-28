@@ -113,6 +113,7 @@ enum BoardKind: String, CaseIterable, Equatable {
     static func fromAdvertName(_ name: String?) -> BoardKind? {
         guard let name else { return nil }
         if name == "beacon" { return .beacon }
+        if name == "c5-ACAB" { return .beacon }   // both ESP32-C5 builds, from firmware 2.3.1
         if name == "ACAB" { return .ouiSpy }
         if name.hasPrefix("ACAB-mes") { return .meshDetect }
         return nil
