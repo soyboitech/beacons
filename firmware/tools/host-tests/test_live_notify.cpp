@@ -138,7 +138,7 @@ int main() {
     {
         const uint8_t mac[6] = {0x60, 0x60, 0x1f, 0x12, 0x34, 0x56};
         AcabDetection d; acabInit(&d, ACAB_DRONE, SRC_REMOTEID, mac, -67); d.method = M_REMOTE_ID; d.confidence = 99;
-        snprintf(d.id, sizeof d.id, "1581F4XFC2283003L4JY"); snprintf(d.detail, sizeof d.detail, "op FRA1234567890abcdefg");
+        snprintf(d.id, sizeof d.id, "1581F5FKD229C00A1234"); snprintf(d.detail, sizeof d.detail, "op FRA1234567890abcdefg");
         d.lat = -34.4208312; d.lon = -119.6981912; d.altitude = 1250; d.pilotLat = -34.4201111; d.pilotLon = -119.6979999;
         d.pilotAlt = 35; d.speedH = 12; d.speedV = 1; d.heading = 270; d.heightAGL = 80; d.ridStatus = 2; d.count = 65535;
         const uint32_t over = gNotifyOverCap, elided = gNotifyElided;
